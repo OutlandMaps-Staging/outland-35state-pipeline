@@ -491,6 +491,49 @@ _DEFAULT_ACRES_KEYS: tuple[str, ...] = (
     "CALC_ACRES", "CALCACRES", "LAND_ACRES", "LOT_SIZE", "ACREAGE", "CACREAGE",
     "TOTACRES", "LEGAL_AREA", "ACRES_POLY",
 )
+_EXTRA_PARCEL_KEYS: tuple[str, ...] = (
+    "CAREOF", "CARE_OF", "OWN_CO", "CO_OWNER", "OWNNAME2", "OWNER2", "ADD_OWNER",
+    "PROPTYPE", "PROP_TYPE", "PARCELTYPE", "LANDUSE", "USE_DESC", "CLASS_DESC", "OWNERSHIP_TYPE",
+    "TOTALVALUE", "TOT_VAL", "ASSESSVALUE", "MKT_VAL", "TOTAL_VALUE", "AV_TOTAL",
+    "LANDVALUE", "LAND_VAL", "LAND_VALUE", "AV_LAND",
+    "BLDGVALUE", "IMPR_VAL", "BLDG_VAL", "BUILDING_VALUE", "AV_BLDG",
+    "TAXYEAR", "TAX_YEAR", "ASSESS_YR", "YR_ASSESSED",
+    "SUBDIV", "SUBDIVISION", "SUB_NAME", "PLAT_NAME",
+    "TRS", "TRS_SECTION", "PLSS", "SEC_TWP_RNG",
+    "LEGAL", "LEGAL_DESC", "LEGALDESC", "LEGAL_DESCRIPTION",
+    "LND_SQFOOT", "SQFT", "LOT_SQFT", "AREA_SQFT",
+)
+
+
+def parcel_relevant_column_names(field_hints: dict[str, list[str]] | None = None) -> list[str]:
+    """Return all candidate raw column names inspected by `normalize_parcel_properties()`.
+
+    Used to prune wide statewide FGDB/GPKG/SHP parcel schemas (often 80-150 columns)
+    down to only fields relevant to Outland Maps, cutting I/O and memory dramatically.
+    """
+    seen: set[str] = set()
+    cols: list[str] = []
+    if isinstance(field_hints, dict):
+        for group in ("id", "owner", "address", "mailing", "acres", "muni"):
+            for k in field_hints.get(group) or []:
+                c = str(k).strip()
+                if c and c.lower() not in seen:
+                    seen.add(c.lower())
+                    cols.append(c)
+    for group_keys in (
+        _DEFAULT_OWNER_KEYS,
+        _DEFAULT_SITUS_KEYS,
+        _DEFAULT_MAIL_KEYS,
+        _DEFAULT_COUNTY_KEYS,
+        _DEFAULT_ID_KEYS,
+        _DEFAULT_ACRES_KEYS,
+        _EXTRA_PARCEL_KEYS,
+    ):
+        for k in group_keys:
+            if k.lower() not in seen:
+                seen.add(k.lower())
+                cols.append(k)
+    return cols
 
 
 def normalize_parcel_properties(
@@ -841,6 +884,177 @@ def normalize_access_feature(
     }
 
 
+class StreamingGeoParquetWriter:
+    """Bounded-memory EPSG:4326 Zstd GeoParquet v1.1.0 writer for fixed schemas.
+
+    Flushes fixed-size Arrow row groups directly to disk (default 25,000 rows,
+    ~15-30 MiB peak RAM even for 5M+ statewide parcel files) and writes the
+    final GeoParquet v1.1.0 `geo` footer metadata (`bbox`, `geometry_types`,
+    EPSG:4326 PROJJSON) on `close()` without rewriting any data bytes.
+    """
+
+    def __init__(
+        self,
+        out_path: Path,
+        columns_schema: list[tuple[str, pa.DataType]],
+        *,
+        compression: str = "zstd",
+        batch_size: int = 25_000,
+    ) -> None:
+        self.out_path = Path(out_path)
+        self.out_path.parent.mkdir(parents=True, exist_ok=True)
+        self.columns_schema = list(columns_schema)
+        self.compression = compression
+        self.batch_size = max(1, int(batch_size))
+
+        fields = [pa.field(name, dtype) for name, dtype in self.columns_schema]
+        fields.append(pa.field("geometry", pa.binary()))
+        self._schema = pa.schema(fields)
+        self._writer = pq.ParquetWriter(
+            self.out_path,
+            self._schema,
+            compression=self.compression,
+            store_schema=False,
+        )
+        self._buf_cols: dict[str, list[Any]] = {name: [] for name, _ in self.columns_schema}
+        self._buf_wkb: list[bytes] = []
+        self._geom_types: set[str] = set()
+        self._minx = 1e9
+        self._miny = 1e9
+        self._maxx = -1e9
+        self._maxy = -1e9
+        self.row_count: int = 0
+        self.bbox: list[float] | None = None
+        self._closed: bool = False
+
+    def __enter__(self) -> "StreamingGeoParquetWriter":
+        return self
+
+    def __exit__(self, exc_type, exc_val, exc_tb) -> None:
+        if not self._closed:
+            if exc_type is None:
+                self.close()
+            else:
+                self.abort()
+
+    def write_feature(
+        self,
+        feature: dict[str, Any],
+        *,
+        geom_shape: Any | None = None,
+    ) -> bool:
+        """Append one GeoJSON feature dict; flushes a row group automatically when full."""
+        if self._closed:
+            raise RuntimeError("Cannot write to a closed StreamingGeoParquetWriter")
+        g = feature.get("geometry")
+        if not g and geom_shape is None:
+            return False
+        try:
+            shp = geom_shape if geom_shape is not None else shape(g)
+            if shp.is_empty:
+                return False
+            wkb = to_wkb(shp)
+            b = shp.bounds
+        except Exception:
+            return False
+
+        if b[0] < self._minx:
+            self._minx = b[0]
+        if b[1] < self._miny:
+            self._miny = b[1]
+        if b[2] > self._maxx:
+            self._maxx = b[2]
+        if b[3] > self._maxy:
+            self._maxy = b[3]
+        self._geom_types.add(shp.geom_type)
+
+        props = feature.get("properties") or {}
+        for name, dtype in self.columns_schema:
+            v = props.get(name)
+            if v is not None:
+                if pa.types.is_string(dtype):
+                    v = str(v)
+                elif pa.types.is_boolean(dtype):
+                    v = bool(v)
+                elif pa.types.is_integer(dtype):
+                    try:
+                        v = int(v)
+                    except (TypeError, ValueError):
+                        v = None
+                elif pa.types.is_floating(dtype):
+                    try:
+                        v = float(v)
+                    except (TypeError, ValueError):
+                        v = None
+            self._buf_cols[name].append(v)
+        self._buf_wkb.append(wkb)
+        self.row_count += 1
+
+        if len(self._buf_wkb) >= self.batch_size:
+            self._flush()
+        return True
+
+    def _flush(self) -> None:
+        if not self._buf_wkb:
+            return
+        arrays: dict[str, pa.Array] = {
+            name: pa.array(self._buf_cols[name], type=dtype)
+            for name, dtype in self.columns_schema
+        }
+        arrays["geometry"] = pa.array(self._buf_wkb, type=pa.binary())
+        self._writer.write_table(pa.table(arrays, schema=self._schema))
+        for lst in self._buf_cols.values():
+            lst.clear()
+        self._buf_wkb.clear()
+
+    def close(self) -> tuple[int, list[float] | None]:
+        """Flush remaining rows, embed GeoParquet v1.1.0 footer metadata, and close."""
+        if self._closed:
+            return self.row_count, self.bbox
+        self._flush()
+        if self.row_count == 0:
+            empty_arrays: dict[str, pa.Array] = {
+                name: pa.array([], type=dtype)
+                for name, dtype in self.columns_schema
+            }
+            empty_arrays["geometry"] = pa.array([], type=pa.binary())
+            self._writer.write_table(pa.table(empty_arrays, schema=self._schema))
+        self.bbox = (
+            [round(self._minx, 6), round(self._miny, 6), round(self._maxx, 6), round(self._maxy, 6)]
+            if self.row_count > 0 and self._minx <= self._maxx
+            else None
+        )
+        geo_meta: dict[str, Any] = {
+            "version": "1.1.0",
+            "primary_column": "geometry",
+            "columns": {
+                "geometry": {
+                    "encoding": "WKB",
+                    "geometry_types": sorted(self._geom_types),
+                    "crs": EPSG_4326_PROJJSON,
+                }
+            },
+        }
+        if self.bbox:
+            geo_meta["columns"]["geometry"]["bbox"] = self.bbox
+        self._writer.add_key_value_metadata({
+            b"geo": json.dumps(geo_meta, separators=(",", ":")).encode("utf-8"),
+        })
+        self._writer.close()
+        self._closed = True
+        return self.row_count, self.bbox
+
+    def abort(self) -> None:
+        """Close and delete partial Parquet file after an aborted stream."""
+        if not self._closed:
+            try:
+                self._writer.close()
+            except Exception:
+                pass
+            self._closed = True
+        self.out_path.unlink(missing_ok=True)
+
+
 def write_geoparquet(
     features: Iterable[dict[str, Any]],
     out_path: Path,
@@ -855,6 +1069,12 @@ def write_geoparquet(
     """
     out_path = Path(out_path)
     out_path.parent.mkdir(parents=True, exist_ok=True)
+
+    if columns_schema:
+        with StreamingGeoParquetWriter(out_path, columns_schema, compression=compression) as writer:
+            for f in features:
+                writer.write_feature(f)
+        return writer.row_count, writer.bbox
 
     feat_list = list(features)
     geom_wkb: list[bytes | None] = []
@@ -890,52 +1110,23 @@ def write_geoparquet(
     n_rows = len(geom_wkb)
     bbox = [round(minx, 6), round(miny, 6), round(maxx, 6), round(maxy, 6)] if n_rows > 0 and minx <= maxx else None
 
-    if columns_schema:
-        fields = [pa.field(name, dtype) for name, dtype in columns_schema]
-        fields.append(pa.field("geometry", pa.binary()))
-        schema = pa.schema(fields)
-        arrays: dict[str, pa.Array] = {}
-        for name, dtype in columns_schema:
-            vals = []
-            for pr in prop_rows:
-                v = pr.get(name)
-                if v is not None:
-                    if pa.types.is_string(dtype):
-                        v = str(v)
-                    elif pa.types.is_boolean(dtype):
-                        v = bool(v)
-                    elif pa.types.is_integer(dtype):
-                        try:
-                            v = int(v)
-                        except (TypeError, ValueError):
-                            v = None
-                    elif pa.types.is_floating(dtype):
-                        try:
-                            v = float(v)
-                        except (TypeError, ValueError):
-                            v = None
-                vals.append(v)
-            arrays[name] = pa.array(vals, type=dtype)
-        arrays["geometry"] = pa.array(geom_wkb, type=pa.binary())
-        table = pa.table(arrays, schema=schema)
-    else:
-        col_names: list[str] = []
-        seen_c: set[str] = set()
-        for pr in prop_rows:
-            for k in pr:
-                if k != "geometry" and k not in seen_c:
-                    seen_c.add(k)
-                    col_names.append(k)
-        arrays = {}
-        for c in col_names:
-            vals = [pr.get(c) for pr in prop_rows]
-            # Normalize mixed types cleanly to string if heterogeneous
-            non_null_types = {type(v) for v in vals if v is not None}
-            if len(non_null_types) > 1 and not (non_null_types <= {int, float}):
-                vals = [str(v) if v is not None else None for v in vals]
-            arrays[c] = pa.array(vals)
-        arrays["geometry"] = pa.array(geom_wkb, type=pa.binary())
-        table = pa.table(arrays)
+    col_names: list[str] = []
+    seen_c: set[str] = set()
+    for pr in prop_rows:
+        for k in pr:
+            if k != "geometry" and k not in seen_c:
+                seen_c.add(k)
+                col_names.append(k)
+    arrays: dict[str, pa.Array] = {}
+    for c in col_names:
+        vals = [pr.get(c) for pr in prop_rows]
+        # Normalize mixed types cleanly to string if heterogeneous
+        non_null_types = {type(v) for v in vals if v is not None}
+        if len(non_null_types) > 1 and not (non_null_types <= {int, float}):
+            vals = [str(v) if v is not None else None for v in vals]
+        arrays[c] = pa.array(vals)
+    arrays["geometry"] = pa.array(geom_wkb, type=pa.binary())
+    table = pa.table(arrays)
 
     geo_meta: dict[str, Any] = {
         "version": "1.1.0",

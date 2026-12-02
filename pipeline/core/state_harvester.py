@@ -25,7 +25,7 @@ import struct
 import subprocess
 import time
 from pathlib import Path
-from typing import Any
+from typing import Any, Iterator
 
 import pyarrow as pa
 import pyarrow.parquet as pq
@@ -47,6 +47,7 @@ from .config import (
 from .download import compute_sha256, download_file_async, normalize_url_list
 from .national_bulk import (
     clip_geoparquet_to_geometry,
+    iter_vector_features_4326,
     load_gnis_for_state,
     read_vector_features_4326,
     resolve_openfreemap_version,
@@ -54,6 +55,7 @@ from .national_bulk import (
 )
 from .schema import (
     PUBLIC_HUNT_LAYERS,
+    StreamingGeoParquetWriter,
     approx_centroid,
     clean_str,
     compute_bbox,
@@ -70,6 +72,7 @@ from .schema import (
     normalize_public_land_feature,
     normalize_trail_feature,
     normalize_wilderness_feature,
+    parcel_relevant_column_names,
     parse_gnis_zip_for_states,
     write_geoparquet,
 )
@@ -410,13 +413,13 @@ def extract_state_basemap(
     raise RuntimeError(f"OpenFreeMap basemap extract failed for {state_code}: {last_err}")
 
 
-def _read_parquet_parcels_raw(
+def _iter_parquet_parcels_raw(
     parquet_path: Path,
     *,
     clip_bbox: tuple[float, float, float, float] | None = None,
     max_features: int | None = None,
-) -> list[dict[str, Any]]:
-    """Fast direct GeoParquet parcel reader (e.g. VT `vt-parcels-wgs84.parquet`)."""
+) -> Iterator[dict[str, Any]]:
+    """Streaming GeoParquet parcel reader (e.g. VT `vt-parcels-wgs84.parquet`)."""
     pf = pq.ParquetFile(parquet_path)
     meta = pf.schema_arrow.metadata or {}
     geom_col = "geometry"
@@ -433,7 +436,7 @@ def _read_parquet_parcels_raw(
                 break
 
     clip_shp = box(*clip_bbox) if clip_bbox else None
-    out: list[dict[str, Any]] = []
+    yielded = 0
     for batch in pf.iter_batches(batch_size=10_000):
         tbl = pa.Table.from_batches([batch])
         prop_cols = [c for c in tbl.column_names if c != geom_col]
@@ -449,12 +452,22 @@ def _read_parquet_parcels_raw(
                 if clip_shp is not None and not shp.intersects(clip_shp):
                     continue
                 props = {c: py_cols[c][i] for c in prop_cols if py_cols[c][i] is not None}
-                out.append({"type": "Feature", "geometry": mapping(shp), "properties": props})
-                if max_features is not None and len(out) >= max_features:
-                    return out
+                yield {"type": "Feature", "geometry": mapping(shp), "properties": props}
+                yielded += 1
+                if max_features is not None and yielded >= max_features:
+                    return
             except Exception:
                 continue
-    return out
+
+
+def _read_parquet_parcels_raw(
+    parquet_path: Path,
+    *,
+    clip_bbox: tuple[float, float, float, float] | None = None,
+    max_features: int | None = None,
+) -> list[dict[str, Any]]:
+    """Fast direct GeoParquet parcel reader (e.g. VT `vt-parcels-wgs84.parquet`)."""
+    return list(_iter_parquet_parcels_raw(parquet_path, clip_bbox=clip_bbox, max_features=max_features))
 
 
 async def _harvest_state_parcels(
@@ -471,7 +484,7 @@ async def _harvest_state_parcels(
     cleanup_temp: bool = True,
     build_pmtiles: bool = True,
 ) -> dict[str, Any]:
-    """Bulk-first + async OID-range REST fallback state parcel harvester."""
+    """Bounded-memory streaming bulk-first + async OID-range REST state parcel harvester."""
     st_upper = state_code.upper()
     norm_pq = norm_dir / f"{state_code}_parcels.parquet"
     norm_seq = work_dir / f"{state_code}_parcels_norm.geojsonl"
@@ -484,15 +497,100 @@ async def _harvest_state_parcels(
     rest_urls = list(state_cfg.get("parcelUrls") or [])
     fallback_urls = list(state_cfg.get("parcelFallbackUrls") or [])
     out_fields = derive_projected_parcel_out_fields(state_cfg)
+    relevant_cols = parcel_relevant_column_names(hints)
     extra_where = str(state_cfg.get("parcelWhere") or "1=1").strip() or "1=1"
     verified_status = str(state_cfg.get("verifiedStatus") or "").lower()
 
-    pid_counter = itertools.count(1)
-    raw_features: list[dict[str, Any]] = []
+    clip_shp = box(*clip_bbox) if clip_bbox else None
     used_source_type = "none"
     used_urls: list[str] = []
     slice_failure_pct: float = 0.0
     caveats: list[str] = []
+
+    # Streaming state: normalize straight to disk (.geojsonl + GeoParquet row groups) with ~150 MiB peak RAM
+    pid_counter = itertools.count(1)
+    parcel_search_candidates: list[tuple[float, str, str, float, float]] = []
+    ingested_count = 0
+    seq_fh: Any = None
+    pq_writer: StreamingGeoParquetWriter | None = None
+
+    def _open_stream_outputs() -> None:
+        nonlocal pid_counter, ingested_count, seq_fh, pq_writer
+        pid_counter = itertools.count(1)
+        parcel_search_candidates.clear()
+        ingested_count = 0
+        norm_seq.parent.mkdir(parents=True, exist_ok=True)
+        seq_fh = norm_seq.open("w", encoding="utf-8")
+        pq_writer = StreamingGeoParquetWriter(
+            norm_pq,
+            columns_schema=PARCELS_PARQUET_SCHEMA,
+            batch_size=25_000,
+        )
+
+    def _reset_stream_outputs() -> None:
+        nonlocal seq_fh, pq_writer, ingested_count
+        if seq_fh is not None:
+            try:
+                seq_fh.close()
+            except Exception:
+                pass
+            seq_fh = None
+        if pq_writer is not None:
+            pq_writer.abort()
+            pq_writer = None
+        norm_seq.unlink(missing_ok=True)
+        parcel_search_candidates.clear()
+        ingested_count = 0
+
+    def _ingest_parcel_feature(ft: dict[str, Any]) -> bool:
+        nonlocal ingested_count
+        if max_features is not None and ingested_count >= max_features:
+            return False
+        geom = ft.get("geometry")
+        if not geom:
+            return False
+        try:
+            shp = shape(geom)
+            if shp.is_empty:
+                return False
+            if clip_shp is not None and not shp.intersects(clip_shp):
+                return False
+        except Exception:
+            return False
+
+        norm_props, bb = normalize_parcel_properties(
+            ft.get("properties") or {},
+            geom,
+            state_upper=st_upper,
+            fallback_id=f"{st_upper}-{next(pid_counter)}",
+            field_hints=hints,
+        )
+        norm_ft = {"type": "Feature", "geometry": geom, "properties": norm_props}
+        assert seq_fh is not None and pq_writer is not None
+        if not pq_writer.write_feature(norm_ft, geom_shape=shp):
+            return False
+        seq_fh.write(json.dumps(norm_ft, separators=(",", ":")) + "\n")
+        ingested_count += 1
+        if ingested_count % 250_000 == 0:
+            print(f"[parcels][{state_code}] streamed {ingested_count:,} normalized features...", flush=True)
+
+        if bb and not norm_props.get("isGov"):
+            owner = norm_props.get("ownerName", "")
+            acres = float(norm_props.get("acres") or 0.0)
+            county = norm_props.get("countyName") or state_cfg["name"]
+            lat = round((bb[1] + bb[3]) * 0.5, 5)
+            lon = round((bb[0] + bb[2]) * 0.5, 5)
+            if owner and owner != "Private Landowner":
+                if acres >= 35.0 or any(k in owner.upper() for k in ("RANCH", "LLC", "TRUST", "FARM", "TIMBER", "LAND")):
+                    sub = f"{county}, {st_upper}" + (f" \u2022 {acres:,.1f} ac" if acres > 0 else "")
+                    parcel_search_candidates.append((acres, owner, sub, lat, lon))
+            else:
+                # Redacted-owner fallback (VA/NJ/MD/DE/RI/WA/NE): index rural subdivision/situs >= 50 ac
+                alt_title = norm_props.get("subdivision") or norm_props.get("situsAddress")
+                if alt_title and acres >= 50.0:
+                    sub = f"{county}, {st_upper} \u2022 {acres:,.1f} ac"
+                    parcel_search_candidates.append((acres, alt_title, sub, lat, lon))
+        return True
 
     # When micro-testing with an explicit small clip_bbox AND REST endpoints exist, prefer fast bbox-filtered REST
     # if the bulk download is huge (>100 MB), so smoke tests finish in seconds instead of downloading 3 GB!
@@ -501,177 +599,158 @@ async def _harvest_state_parcels(
         clip_bbox is not None and max_features is not None and rest_urls and (bulk_bytes_est == 0 or bulk_bytes_est > 50_000_000)
     )
 
-    # Tier 1: Bulk Download (GeoParquet / FGDB / GPKG / SHP ZIP — supports multi-URL list like MS!)
-    if bulk_urls and not prefer_rest_for_micro_clip:
-        bulk_ok = True
-        for idx, b_url in enumerate(bulk_urls):
-            ext = ".parquet" if "parquet" in bulk_fmt else (".gpkg" if bulk_fmt == "gpkg" else ".zip")
-            local_bulk = work_dir / f"{state_code}_parcels_bulk_{idx}{ext}"
-            try:
-                await download_file_async(
-                    b_url,
-                    local_bulk,
-                    connections=8,
-                    min_free_gb=min_free_gb,
-                    accept_ranges=bulk_accept_ranges,
-                    extra_headers=extra_headers,
-                )
-                if local_bulk.suffix.lower() == ".parquet":
-                    feats = _read_parquet_parcels_raw(local_bulk, clip_bbox=clip_bbox, max_features=max_features)
-                    used_source_type = "bulk_geoparquet"
-                else:
-                    feats = read_vector_features_4326(
-                        local_bulk,
-                        scratch_dir=work_dir,
-                        bbox_4326=clip_bbox,
-                        max_features=max_features,
-                    )
-                    if "gpkg" in bulk_fmt:
-                        used_source_type = "bulk_gpkg"
-                    elif "gdb" in bulk_fmt:
-                        used_source_type = "bulk_gdb"
-                    else:
-                        used_source_type = "bulk_shp_zip"
-                raw_features.extend(feats)
-                used_urls.append(b_url)
-            except Exception as exc:
-                caveats.append(f"Bulk parcel source failed ({b_url}): {exc}")
-                bulk_ok = False
-                break
-            finally:
-                if cleanup_temp and local_bulk.exists():
-                    local_bulk.unlink(missing_ok=True)
-        if not bulk_ok:
-            raw_features.clear()
-            used_urls.clear()
-            used_source_type = "none"
-
-        # Maine special merge: append MRS/LUPC Unorganized Territory parcels from REST (`ARCHITECTURE.md` §3.2)
-        if bulk_ok and state_code == "me" and rest_urls:
-            for r_url in rest_urls:
-                if "unorganized" in r_url.lower() or "lupc" in r_url.lower() or "mrs" in r_url.lower():
-                    tmp_jl = work_dir / f"{state_code}_me_ut.geojsonl"
-                    try:
-                        await harvest_arcgis_layer_async(
-                            r_url,
-                            tmp_jl,
-                            out_fields=out_fields,
-                            geometry_bbox=",".join(map(str, clip_bbox)) if clip_bbox else None,
-                            concurrency=min(concurrency, 8),
-                            max_features=max_features,
-                            min_free_gb=min_free_gb,
-                        )
-                        if tmp_jl.exists():
-                            with tmp_jl.open("r", encoding="utf-8") as fh:
-                                for line in fh:
-                                    if line.strip():
-                                        raw_features.append(json.loads(line))
-                            used_urls.append(r_url)
-                        if cleanup_temp:
-                            tmp_jl.unlink(missing_ok=True)
-                    except Exception as exc:
-                        caveats.append(f"ME LUPC merge warning: {exc}")
-
-    # Tier 2: Async Parallel OID-Range ArcGIS REST Fallback (or primary for REST-only states like DE/RI/TN/AK)
-    primary_source_failed = False
-    if bulk_urls and not prefer_rest_for_micro_clip and not raw_features and not rest_urls:
-        primary_source_failed = True
-        slice_failure_pct = 100.0
-
-    if not raw_features and (rest_urls or fallback_urls):
-        using_primary_rest = bool(rest_urls)
-        target_rest = rest_urls if using_primary_rest else fallback_urls
-        if not using_primary_rest and fallback_urls:
-            caveats.append("No unified statewide parcel layer; using verified public parcelFallbackUrls.")
-        bbox_csv = ",".join(map(str, clip_bbox)) if clip_bbox else None
-        total_slices = 0
-        failed_slices = 0
-        rest_errors = 0
-        for idx, r_url in enumerate(target_rest):
-            tmp_jl = work_dir / f"{state_code}_parcels_rest_{idx}.geojsonl"
-            try:
-                stats: HarvestStats = await harvest_arcgis_layer_async(
-                    r_url,
-                    tmp_jl,
-                    where=extra_where,
-                    out_fields=out_fields,
-                    geometry_bbox=bbox_csv,
-                    concurrency=concurrency,
-                    max_features=max_features,
-                    min_free_gb=min_free_gb,
-                    max_error_ratio=0.02,
-                )
-                total_slices += stats.total_slices
-                failed_slices += stats.failed_slices
-                if tmp_jl.exists():
-                    with tmp_jl.open("r", encoding="utf-8") as fh:
-                        for line in fh:
-                            if line.strip():
-                                raw_features.append(json.loads(line))
-                used_urls.append(r_url)
-                used_source_type = "arcgis_rest_oid_parallel"
-                # Only remove partial output after full harvest+read succeeds (preserves --resume on crash!)
-                if cleanup_temp:
-                    tmp_jl.unlink(missing_ok=True)
-            except Exception as exc:
-                rest_errors += 1
-                caveats.append(f"REST parcel fetch failed ({r_url}): {exc}")
-                if using_primary_rest:
-                    primary_source_failed = True
-            if max_features is not None and len(raw_features) >= max_features:
-                break
-        if total_slices > 0:
-            slice_failure_pct = round((100.0 * failed_slices) / total_slices, 2)
-        if primary_source_failed:
-            # Fail closed on >2% slice error or primary REST source failure
-            slice_failure_pct = max(slice_failure_pct, 100.0) if total_slices == 0 else max(slice_failure_pct, 100.0 * rest_errors / max(1, len(target_rest)))
-
-    # Normalize every parcel feature & collect rural/entity search candidates
-    normalized_feats: list[dict[str, Any]] = []
-    parcel_search_candidates: list[tuple[float, str, str, float, float]] = []  # (sort_acres, title, subtitle, lat, lon)
-    clip_shp = box(*clip_bbox) if clip_bbox else None
-
-    with norm_seq.open("w", encoding="utf-8") as fout:
-        for ft in raw_features:
-            geom = ft.get("geometry")
-            if not geom:
-                continue
-            if clip_shp is not None:
+    _open_stream_outputs()
+    try:
+        # Tier 1: Bulk Download (GeoParquet / FGDB / GPKG / SHP ZIP — streamed in 25k-row Arrow batches!)
+        if bulk_urls and not prefer_rest_for_micro_clip:
+            bulk_ok = True
+            for idx, b_url in enumerate(bulk_urls):
+                if max_features is not None and ingested_count >= max_features:
+                    break
+                ext = ".parquet" if "parquet" in bulk_fmt else (".gpkg" if bulk_fmt == "gpkg" else ".zip")
+                local_bulk = work_dir / f"{state_code}_parcels_bulk_{idx}{ext}"
+                rem_limit = (max_features - ingested_count) if max_features is not None else None
                 try:
-                    if not shape(geom).intersects(clip_shp):
-                        continue
-                except Exception:
-                    continue
-            norm_props, bb = normalize_parcel_properties(
-                ft.get("properties") or {},
-                geom,
-                state_upper=st_upper,
-                fallback_id=f"{st_upper}-{next(pid_counter)}",
-                field_hints=hints,
-            )
-            norm_ft = {"type": "Feature", "geometry": geom, "properties": norm_props}
-            normalized_feats.append(norm_ft)
-            fout.write(json.dumps(norm_ft, separators=(",", ":")) + "\n")
+                    await download_file_async(
+                        b_url,
+                        local_bulk,
+                        connections=8,
+                        min_free_gb=min_free_gb,
+                        accept_ranges=bulk_accept_ranges,
+                        extra_headers=extra_headers,
+                    )
+                    if local_bulk.suffix.lower() == ".parquet":
+                        feat_iter = _iter_parquet_parcels_raw(
+                            local_bulk, clip_bbox=clip_bbox, max_features=rem_limit
+                        )
+                        used_source_type = "bulk_geoparquet"
+                    else:
+                        feat_iter = iter_vector_features_4326(
+                            local_bulk,
+                            scratch_dir=work_dir,
+                            bbox_4326=clip_bbox,
+                            columns=relevant_cols,
+                            max_features=rem_limit,
+                            batch_size=25_000,
+                        )
+                        if "gpkg" in bulk_fmt:
+                            used_source_type = "bulk_gpkg"
+                        elif "gdb" in bulk_fmt:
+                            used_source_type = "bulk_gdb"
+                        else:
+                            used_source_type = "bulk_shp_zip"
+                    for ft in feat_iter:
+                        _ingest_parcel_feature(ft)
+                        if max_features is not None and ingested_count >= max_features:
+                            break
+                    used_urls.append(b_url)
+                except Exception as exc:
+                    caveats.append(f"Bulk parcel source failed ({b_url}): {exc}")
+                    bulk_ok = False
+                    break
+                finally:
+                    if cleanup_temp and local_bulk.exists():
+                        local_bulk.unlink(missing_ok=True)
+            if not bulk_ok:
+                _reset_stream_outputs()
+                _open_stream_outputs()
+                used_urls.clear()
+                used_source_type = "none"
 
-            if bb and not norm_props.get("isGov"):
-                owner = norm_props.get("ownerName", "")
-                acres = float(norm_props.get("acres") or 0.0)
-                county = norm_props.get("countyName") or state_cfg["name"]
-                lat = round((bb[1] + bb[3]) * 0.5, 5)
-                lon = round((bb[0] + bb[2]) * 0.5, 5)
-                if owner and owner != "Private Landowner":
-                    if acres >= 35.0 or any(k in owner.upper() for k in ("RANCH", "LLC", "TRUST", "FARM", "TIMBER", "LAND")):
-                        sub = f"{county}, {st_upper}" + (f" \u2022 {acres:,.1f} ac" if acres > 0 else "")
-                        parcel_search_candidates.append((acres, owner, sub, lat, lon))
-                else:
-                    # Redacted-owner fallback (VA/NJ/MD/DE/RI/WA/NE): index rural subdivision/situs >= 50 ac
-                    alt_title = norm_props.get("subdivision") or norm_props.get("situsAddress")
-                    if alt_title and acres >= 50.0:
-                        sub = f"{county}, {st_upper} \u2022 {acres:,.1f} ac"
-                        parcel_search_candidates.append((acres, alt_title, sub, lat, lon))
+            # Maine special merge: append MRS/LUPC Unorganized Territory parcels from REST (`ARCHITECTURE.md` §3.2)
+            if bulk_ok and state_code == "me" and rest_urls:
+                for r_url in rest_urls:
+                    if "unorganized" in r_url.lower() or "lupc" in r_url.lower() or "mrs" in r_url.lower():
+                        tmp_jl = work_dir / f"{state_code}_me_ut.geojsonl"
+                        try:
+                            await harvest_arcgis_layer_async(
+                                r_url,
+                                tmp_jl,
+                                out_fields=out_fields,
+                                geometry_bbox=",".join(map(str, clip_bbox)) if clip_bbox else None,
+                                concurrency=min(concurrency, 8),
+                                max_features=max_features,
+                                min_free_gb=min_free_gb,
+                            )
+                            if tmp_jl.exists():
+                                with tmp_jl.open("r", encoding="utf-8") as fh:
+                                    for line in fh:
+                                        if line.strip():
+                                            _ingest_parcel_feature(json.loads(line))
+                                            if max_features is not None and ingested_count >= max_features:
+                                                break
+                                used_urls.append(r_url)
+                            if cleanup_temp:
+                                tmp_jl.unlink(missing_ok=True)
+                        except Exception as exc:
+                            caveats.append(f"ME LUPC merge warning: {exc}")
 
-    # Write 100% raw-complete normalized GeoParquet
-    pq_rows, pq_bbox = write_geoparquet(normalized_feats, norm_pq, columns_schema=PARCELS_PARQUET_SCHEMA)
+        # Tier 2: Async Parallel OID-Range ArcGIS REST Fallback (or primary for REST-only states like DE/RI/TN/AK)
+        primary_source_failed = False
+        if bulk_urls and not prefer_rest_for_micro_clip and ingested_count == 0 and not rest_urls:
+            primary_source_failed = True
+            slice_failure_pct = 100.0
+
+        if ingested_count == 0 and (rest_urls or fallback_urls):
+            using_primary_rest = bool(rest_urls)
+            target_rest = rest_urls if using_primary_rest else fallback_urls
+            if not using_primary_rest and fallback_urls:
+                caveats.append("No unified statewide parcel layer; using verified public parcelFallbackUrls.")
+            bbox_csv = ",".join(map(str, clip_bbox)) if clip_bbox else None
+            total_slices = 0
+            failed_slices = 0
+            rest_errors = 0
+            for idx, r_url in enumerate(target_rest):
+                tmp_jl = work_dir / f"{state_code}_parcels_rest_{idx}.geojsonl"
+                rem_limit = (max_features - ingested_count) if max_features is not None else None
+                try:
+                    stats: HarvestStats = await harvest_arcgis_layer_async(
+                        r_url,
+                        tmp_jl,
+                        where=extra_where,
+                        out_fields=out_fields,
+                        geometry_bbox=bbox_csv,
+                        concurrency=concurrency,
+                        max_features=rem_limit,
+                        min_free_gb=min_free_gb,
+                        max_error_ratio=0.02,
+                    )
+                    total_slices += stats.total_slices
+                    failed_slices += stats.failed_slices
+                    if tmp_jl.exists():
+                        with tmp_jl.open("r", encoding="utf-8") as fh:
+                            for line in fh:
+                                if line.strip():
+                                    _ingest_parcel_feature(json.loads(line))
+                                    if max_features is not None and ingested_count >= max_features:
+                                        break
+                    used_urls.append(r_url)
+                    used_source_type = "arcgis_rest_oid_parallel"
+                    # Only remove partial output after full harvest+read succeeds (preserves --resume on crash!)
+                    if cleanup_temp:
+                        tmp_jl.unlink(missing_ok=True)
+                except Exception as exc:
+                    rest_errors += 1
+                    caveats.append(f"REST parcel fetch failed ({r_url}): {exc}")
+                    if using_primary_rest:
+                        primary_source_failed = True
+                if max_features is not None and ingested_count >= max_features:
+                    break
+            if total_slices > 0:
+                slice_failure_pct = round((100.0 * failed_slices) / total_slices, 2)
+            if primary_source_failed:
+                # Fail closed on >2% slice error or primary REST source failure
+                slice_failure_pct = max(slice_failure_pct, 100.0) if total_slices == 0 else max(slice_failure_pct, 100.0 * rest_errors / max(1, len(target_rest)))
+
+        # Finalize streamed GeoJSONL + GeoParquet v1.1.0 outputs
+        assert seq_fh is not None and pq_writer is not None
+        seq_fh.close()
+        seq_fh = None
+        pq_rows, pq_bbox = pq_writer.close()
+        pq_writer = None
+    except Exception:
+        _reset_stream_outputs()
+        raise
 
     # Determine honest parcel coverage status
     if pq_rows == 0:
@@ -699,15 +778,18 @@ async def _harvest_state_parcels(
             min_free_gb=min_free_gb,
             work_dir=work_dir,
         )
-        # Mega-state >1.0 GiB safeguard (`ARCHITECTURE.md` §3.2): re-tile with `acres >= 0.5`
+        # Mega-state >1.0 GiB safeguard (`ARCHITECTURE.md` §3.2): stream-filter on disk with `acres >= 0.5`
         if out_pmtiles.exists() and out_pmtiles.stat().st_size > 1_073_741_824 and pq_rows > 100_000:
             filt_seq = work_dir / f"{state_code}_parcels_rural.geojsonl"
             kept_rural = 0
-            with filt_seq.open("w", encoding="utf-8") as fout:
-                for ft in normalized_feats:
-                    ac = ft["properties"].get("acres")
+            with norm_seq.open("r", encoding="utf-8") as fin, filt_seq.open("w", encoding="utf-8") as fout:
+                for line in fin:
+                    if not line.strip():
+                        continue
+                    ft = json.loads(line)
+                    ac = (ft.get("properties") or {}).get("acres")
                     if ac is None or float(ac) >= 0.5:
-                        fout.write(json.dumps(ft, separators=(",", ":")) + "\n")
+                        fout.write(line)
                         kept_rural += 1
             if kept_rural > 0:
                 compile_info = compile_parcels_pmtiles(

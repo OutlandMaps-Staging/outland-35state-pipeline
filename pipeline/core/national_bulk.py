@@ -18,7 +18,7 @@ import tempfile
 import urllib.request
 import zipfile
 from pathlib import Path
-from typing import Any, Callable
+from typing import Any, Callable, Iterator
 
 import pyarrow as pa
 import pyarrow.compute as pc
@@ -99,7 +99,12 @@ def _open_vector_source_path(src_path: Path, scratch_dir: Path) -> tuple[str, Pa
             names = zf.namelist()
             uncompressed_total = sum(info.file_size for info in zf.infolist())
         # Check for nested .gdb directory inside ZIP (try zero-copy /vsizip/ first!)
-        gdb_dirs = sorted({n.split("/")[0] for n in names if ".gdb/" in n.lower()})
+        gdb_dirs = sorted({
+            m.group(1)
+            for n in names
+            if not n.startswith("__MACOSX")
+            and (m := re.search(r"(.+?\.gdb)/", n, flags=re.IGNORECASE))
+        })
         if gdb_dirs:
             vsi_cand = f"/vsizip/{src_path.as_posix()}/{gdb_dirs[0]}"
             try:
@@ -162,7 +167,45 @@ def _is_geographic_lonlat_crs(crs_str: str | None) -> bool:
     )
 
 
-def read_vector_features_4326(
+def _resolve_arrow_geom_col(meta: dict[str, Any], col_names: list[str]) -> str:
+    geom_col = meta.get("geometry_name") or "wkb_geometry"
+    if geom_col not in col_names:
+        for cand in ("wkb_geometry", "geometry", "SHAPE", "geom"):
+            if cand in col_names:
+                return cand
+    return geom_col
+
+
+def _iter_arrow_batch_features_4326(
+    batch: Any,
+    geom_col: str,
+    transformer: Callable[[Any], Any] | None,
+) -> Iterator[dict[str, Any]]:
+    """Convert one Arrow RecordBatch or Table into EPSG:4326 GeoJSON feature dicts."""
+    if batch.num_rows == 0:
+        return
+    col_names = batch.schema.names if hasattr(batch, "schema") else batch.column_names
+    wkb_list = batch[geom_col].to_pylist()
+    prop_cols = [c for c in col_names if c != geom_col]
+    py_cols = {c: batch[c].to_pylist() for c in prop_cols}
+    for i, wkb in enumerate(wkb_list):
+        if not wkb:
+            continue
+        try:
+            shp = force_2d(from_wkb(wkb))
+            if shp.is_empty:
+                continue
+            if transformer is not None:
+                shp = transformer(shp)
+                if shp is None or shp.is_empty:
+                    continue
+            props = {c: py_cols[c][i] for c in prop_cols if py_cols[c][i] is not None}
+            yield {"type": "Feature", "geometry": mapping(shp), "properties": props}
+        except Exception:
+            continue
+
+
+def iter_vector_features_4326(
     src_path: Path,
     *,
     scratch_dir: Path,
@@ -170,8 +213,14 @@ def read_vector_features_4326(
     bbox_4326: tuple[float, float, float, float] | None = None,
     columns: list[str] | None = None,
     max_features: int | None = None,
-) -> list[dict[str, Any]]:
-    """Read any OGR vector dataset (FGDB/GPKG/SHP/GeoJSON/ZIP) reprojected to EPSG:4326 via pyogrio."""
+    batch_size: int = 25_000,
+) -> Iterator[dict[str, Any]]:
+    """Stream any OGR vector dataset (FGDB/GPKG/SHP/GeoJSON/ZIP) in bounded Arrow batches.
+
+    Uses `pyogrio.open_arrow(..., batch_size=25_000, use_pyarrow=True)` so massive
+    statewide parcel FileGDBs (WA/NY/NJ/MD/PA/TX/CA, 3M-6M polygons) stay under ~150 MiB RAM
+    instead of loading the entire table + Python feature dicts into memory at once.
+    """
     ds_path, cleanup_dir = _open_vector_source_path(src_path, scratch_dir)
     try:
         layers = pyogrio.list_layers(ds_path)
@@ -186,7 +235,13 @@ def read_vector_features_4326(
         use_cols = None
         if columns:
             avail_map = {f.lower(): f for f in avail_fields}
-            matched = [avail_map[c.lower()] for c in columns if c.lower() in avail_map]
+            seen_lc: set[str] = set()
+            matched: list[str] = []
+            for c in columns:
+                lc = c.lower()
+                if lc in avail_map and lc not in seen_lc:
+                    seen_lc.add(lc)
+                    matched.append(avail_map[lc])
             use_cols = matched if matched else None
 
         needs_reproject = not _is_geographic_lonlat_crs(src_crs)
@@ -194,48 +249,75 @@ def read_vector_features_4326(
             "layer": layer,
             "columns": use_cols,
         }
-        if max_features is not None and max_features > 0:
-            read_kwargs["max_features"] = max_features
         if bbox_4326 and not needs_reproject:
             read_kwargs["bbox"] = bbox_4326
 
-        meta, arrow_tbl = pyogrio.read_arrow(ds_path, **read_kwargs)
-        if arrow_tbl.num_rows == 0:
-            return []
-
-        geom_col = meta.get("geometry_name") or "wkb_geometry"
-        if geom_col not in arrow_tbl.column_names:
-            for cand in ("wkb_geometry", "geometry", "SHAPE", "geom"):
-                if cand in arrow_tbl.column_names:
-                    geom_col = cand
-                    break
-
-        wkb_list = arrow_tbl[geom_col].to_pylist()
-        prop_cols = [c for c in arrow_tbl.column_names if c != geom_col]
-        py_cols = {c: arrow_tbl[c].to_pylist() for c in prop_cols}
-
         transformer = _make_reprojector(str(src_crs)) if needs_reproject else None
+        yielded = 0
+        eff_batch = max(1, int(batch_size))
+        if max_features is not None and max_features > 0:
+            eff_batch = min(eff_batch, max_features)
 
-        features: list[dict[str, Any]] = []
-        for i, wkb in enumerate(wkb_list):
-            if not wkb:
-                continue
-            try:
-                shp = force_2d(from_wkb(wkb))
-                if shp.is_empty:
-                    continue
-                if transformer is not None:
-                    shp = transformer(shp)
-                    if shp is None or shp.is_empty:
-                        continue
-                props = {c: py_cols[c][i] for c in prop_cols if py_cols[c][i] is not None}
-                features.append({"type": "Feature", "geometry": mapping(shp), "properties": props})
-            except Exception:
-                continue
-        return features
+        if hasattr(pyogrio, "open_arrow"):
+            with pyogrio.open_arrow(
+                ds_path,
+                batch_size=eff_batch,
+                use_pyarrow=True,
+                **read_kwargs,
+            ) as (meta, reader):
+                geom_col = _resolve_arrow_geom_col(meta, list(reader.schema.names))
+                for batch in reader:
+                    for feat in _iter_arrow_batch_features_4326(batch, geom_col, transformer):
+                        yield feat
+                        yielded += 1
+                        if max_features is not None and yielded >= max_features:
+                            return
+        else:
+            # Chunked read_arrow fallback if running on an older pyogrio without open_arrow
+            offset = 0
+            while True:
+                remaining = (max_features - yielded) if (max_features is not None and max_features > 0) else eff_batch
+                if remaining <= 0:
+                    return
+                chunk_limit = min(eff_batch, remaining)
+                chunk_kwargs = {**read_kwargs, "skip_features": offset, "max_features": chunk_limit}
+                meta, arrow_tbl = pyogrio.read_arrow(ds_path, **chunk_kwargs)
+                if arrow_tbl.num_rows == 0:
+                    return
+                geom_col = _resolve_arrow_geom_col(meta, list(arrow_tbl.column_names))
+                for feat in _iter_arrow_batch_features_4326(arrow_tbl, geom_col, transformer):
+                    yield feat
+                    yielded += 1
+                    if max_features is not None and yielded >= max_features:
+                        return
+                offset += arrow_tbl.num_rows
+                if arrow_tbl.num_rows < chunk_limit:
+                    return
     finally:
         if cleanup_dir and cleanup_dir.exists():
             shutil.rmtree(cleanup_dir, ignore_errors=True)
+
+
+def read_vector_features_4326(
+    src_path: Path,
+    *,
+    scratch_dir: Path,
+    layer: str | None = None,
+    bbox_4326: tuple[float, float, float, float] | None = None,
+    columns: list[str] | None = None,
+    max_features: int | None = None,
+) -> list[dict[str, Any]]:
+    """Read any OGR vector dataset (FGDB/GPKG/SHP/GeoJSON/ZIP) reprojected to EPSG:4326 via pyogrio."""
+    return list(
+        iter_vector_features_4326(
+            src_path,
+            scratch_dir=scratch_dir,
+            layer=layer,
+            bbox_4326=bbox_4326,
+            columns=columns,
+            max_features=max_features,
+        )
+    )
 
 
 def _make_reprojector(src_crs_str: str) -> Callable[[Any], Any] | None:
