@@ -260,53 +260,60 @@ def main() -> int:
                         log(f"DISPATCHED stage-national.yml -> {url}")
 
             # 2. Feed Wave 1 Core batches (once National is ready, max 1 Core workflow active at a time)
-            if nat_ok and pending["core"] and spare >= 2 and dispatched_this_pass < args.max_dispatches_per_pass:
+            # NOTE: stage-core.yml uses static strategy.max-parallel=4 (1 job per state), so cap
+            # batch_sz strictly <= spare and deduct exact batch_sz from spare!
+            if nat_ok and pending["core"] and spare >= 1 and dispatched_this_pass < args.max_dispatches_per_pass:
                 if "Stage Wave 1 —" not in " ".join(active_wf_names):
-                    # Filter out recently dispatched states
                     avail_core = [s for s in pending["core"] if now_ts - recently_dispatched.get(f"core:{s}", 0) > COOLDOWN_SEC]
                     if avail_core:
-                        batch_sz = min(4, len(avail_core))
+                        batch_sz = min(4, spare, len(avail_core))
                         batch = avail_core[:batch_sz]
-                        mp = min(3, spare, batch_sz)
                         url = dispatch_workflow("stage-core.yml", {
                             "states": ",".join(batch),
                             "layers": "all",
                             "include_sat_base": "true",
                             "include_terrain_base": "true",
-                            "max_parallel": str(mp),
+                            "max_parallel": str(batch_sz),
                             "resume": "true",
                             "dry_run": "false",
                         })
                         for s in batch:
                             recently_dispatched[f"core:{s}"] = now_ts
                         dispatched_this_pass += 1
-                        spare -= mp
-                        log(f"DISPATCHED stage-core.yml states={','.join(batch)} max_parallel={mp} -> {url}")
+                        spare -= batch_sz
+                        log(f"DISPATCHED stage-core.yml states={','.join(batch)} real_slots={batch_sz} -> {url}")
 
             # 3. Feed Wave 1C LiDAR batches (max 1 LiDAR workflow active at a time)
-            if pending["lidar"] and spare >= 2 and dispatched_this_pass < args.max_dispatches_per_pass:
+            # NOTE: stage-lidar.yml uses static strategy.max-parallel=4; require spare >= 4
+            # (or >= 5 if include_base=true for 1 state) and deduct full worst-case slot cost!
+            if pending["lidar"] and spare >= 4 and dispatched_this_pass < args.max_dispatches_per_pass:
                 if "Stage Wave 1C" not in " ".join(active_wf_names):
                     avail_lidar = [s for s in pending["lidar"] if now_ts - recently_dispatched.get(f"lidar:{s}", 0) > COOLDOWN_SEC]
                     if avail_lidar:
-                        batch = avail_lidar[:2]
-                        mp = min(2, spare)
-                        url = dispatch_workflow("stage-lidar.yml", {
-                            "states": ",".join(batch),
-                            "source": "mapterhorn",
-                            "include_base": "true",
-                            "max_parallel": str(mp),
-                            "download_threads": "16",
-                            "resume": "true",
-                            "dry_run": "false",
-                        })
-                        for s in batch:
-                            recently_dispatched[f"lidar:{s}"] = now_ts
-                        dispatched_this_pass += 1
-                        spare -= mp
-                        log(f"DISPATCHED stage-lidar.yml states={','.join(batch)} max_parallel={mp} -> {url}")
+                        st_lidar = avail_lidar[0]
+                        has_base_lidar = bool(
+                            r2_sync.object_exists(f"states/{st_lidar}/ready/{st_lidar}_terrain_z0_12.pmtiles", min_bytes=100_000)
+                        )
+                        need_base = not has_base_lidar
+                        slot_cost = 5 if need_base else 4
+                        if spare >= slot_cost:
+                            url = dispatch_workflow("stage-lidar.yml", {
+                                "states": st_lidar,
+                                "source": "mapterhorn",
+                                "include_base": "true" if need_base else "false",
+                                "max_parallel": "4",
+                                "download_threads": "16",
+                                "resume": "true",
+                                "dry_run": "false",
+                            })
+                            recently_dispatched[f"lidar:{st_lidar}"] = now_ts
+                            dispatched_this_pass += 1
+                            spare -= slot_cost
+                            log(f"DISPATCHED stage-lidar.yml state={st_lidar} include_base={need_base} real_slots={slot_cost} -> {url}")
 
-            # 4. Feed Waves 2-3 HD + z17 Sat (once Core & LiDAR have headroom, max 1 Sat workflow active while other repos active)
-            if pending["sat"] and spare >= 2 and dispatched_this_pass < args.max_dispatches_per_pass:
+            # 4. Feed Waves 2-3 HD + z17 Sat (max 1 Sat workflow active while other repos active)
+            # NOTE: stage-sat.yml uses static strategy.max-parallel=4; strictly require spare >= 4 and deduct 4!
+            if pending["sat"] and spare >= 4 and dispatched_this_pass < args.max_dispatches_per_pass:
                 active_sat_count = sum(1 for r in budget["pipeline_active_runs"] if "Stage Waves 2-3" in (r.get("workflow") or ""))
                 max_sat_wf = 1 if budget["other_repos_active_jobs"] > 0 else 2
                 if active_sat_count < max_sat_wf:
@@ -314,22 +321,21 @@ def main() -> int:
                     if avail_sat:
                         st = avail_sat[0]
                         layers = "hd" if st == "ak" else "hd,z17"
-                        mp = min(3 if budget["other_repos_active_jobs"] == 0 else 2, spare)
                         url = dispatch_workflow("stage-sat.yml", {
                             "state": st,
                             "layers": layers,
                             "regions": "all",
                             "max_tiles_per_part": "160000",
                             "threads": "8",
-                            "max_parallel": str(mp),
+                            "max_parallel": "4",
                             "prefer_state_cog": "false",
                             "resume": "true",
                             "dry_run": "false",
                         })
                         recently_dispatched[f"sat:{st}"] = now_ts
                         dispatched_this_pass += 1
-                        spare -= mp
-                        log(f"DISPATCHED stage-sat.yml state={st} layers={layers} max_parallel={mp} -> {url}")
+                        spare -= 4
+                        log(f"DISPATCHED stage-sat.yml state={st} layers={layers} real_slots=4 -> {url}")
 
             if not pending["core"] and not pending["lidar"] and not pending["sat"]:
                 log("ALL 35 STATES COMPLETE ACROSS CORE, LIDAR, AND SAT!")
