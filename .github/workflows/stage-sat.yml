@@ -99,7 +99,7 @@ concurrency:
 
 jobs:
   plan:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 15
     outputs:
       parts_json: ${{ steps.meta.outputs.parts_json }}
@@ -172,7 +172,7 @@ jobs:
   stage-sat-part:
     needs: [plan]
     if: ${{ needs.plan.outputs.part_count != '0' }}
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 180
     strategy:
       fail-fast: false
@@ -197,7 +197,7 @@ jobs:
           set -euo pipefail
           sudo apt-get update -qq
           sudo apt-get install -y -qq gdal-bin curl python3-pip
-          python3 -m pip install --break-system-packages -q \
+          python3 -m pip install --break-system-packages --prefer-binary -q \
             boto3 aiohttp requests rasterio numpy pillow shapely mercantile pmtiles pystac-client planetary-computer
 
           if python3 -m pipeline.orchestrator.r2_sync download \
@@ -265,7 +265,7 @@ jobs:
   publish-manifests:
     needs: [plan, stage-sat-part]
     if: ${{ !cancelled() && needs.plan.result == 'success' }}
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4

@@ -53,7 +53,7 @@ concurrency:
 
 jobs:
   plan:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 15
     outputs:
       states_json: ${{ steps.meta.outputs.states_json }}
@@ -90,7 +90,7 @@ jobs:
 
   stage-core:
     needs: [plan]
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 210
     strategy:
       fail-fast: false
@@ -115,7 +115,7 @@ jobs:
           set -euo pipefail
           sudo apt-get update -qq
           sudo apt-get install -y -qq gdal-bin sqlite3 aria2 zstd curl unzip python3-pip
-          python3 -m pip install --break-system-packages -q \
+          python3 -m pip install --break-system-packages --prefer-binary -q \
             boto3 aiohttp requests pyarrow pyogrio pyproj shapely duckdb jsonschema pmtiles mercantile pillow rasterio numpy zstandard
 
           # Fast path: pull precompiled tippecanoe + go-pmtiles from R2 national/tools/ (~2s at 175 MB/s)

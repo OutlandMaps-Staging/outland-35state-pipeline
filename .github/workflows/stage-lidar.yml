@@ -54,7 +54,7 @@ concurrency:
 
 jobs:
   plan:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 15
     outputs:
       shards_json: ${{ steps.meta.outputs.shards_json }}
@@ -69,8 +69,9 @@ jobs:
           INPUT_SOURCE: ${{ inputs.source || 'auto' }}
         run: |
           set -euo pipefail
-          python3 - << 'PYEOF' > /tmp/lidar_plan_out.json
+          python3 - << 'PYEOF'
           import json, math, os, subprocess, sys
+          from pathlib import Path
           from pipeline.orchestrator.safety import validate_state_code
           from pipeline.orchestrator.orchestrator import PRIORITY_FAST_FIRST
 
@@ -101,9 +102,10 @@ jobs:
                       "--source", source,
                       "--out", plan_file,
                   ],
+                  stdout=subprocess.DEVNULL,
                   check=True,
               )
-              p = json.loads(open(plan_file, encoding="utf-8").read())
+              p = json.loads(Path(plan_file).read_text(encoding="utf-8"))
               blocks = []
               for b in p.get("blocks") or p.get("shards") or []:
                   if isinstance(b, dict):
@@ -124,7 +126,10 @@ jobs:
               # Fallback: one job per state if still above 240
               all_shards = [{"state": st, "blocks": "all"} for st in states]
 
-          print(json.dumps({"states": states, "shards": all_shards}))
+          Path("/tmp/lidar_plan_out.json").write_text(
+              json.dumps({"states": states, "shards": all_shards}) + "\n",
+              encoding="utf-8",
+          )
           PYEOF
           STATES_JSON=$(python3 -c 'import json; d=json.load(open("/tmp/lidar_plan_out.json")); print(json.dumps(d["states"]))')
           SHARDS_JSON=$(python3 -c 'import json; d=json.load(open("/tmp/lidar_plan_out.json")); print(json.dumps(d["shards"]))')
@@ -135,7 +140,7 @@ jobs:
   stage-lidar-base:
     needs: [plan]
     if: ${{ inputs.include_base }}
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 45
     strategy:
       fail-fast: false
@@ -201,7 +206,7 @@ jobs:
 
   stage-lidar:
     needs: [plan]
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 180
     strategy:
       fail-fast: false
@@ -226,7 +231,7 @@ jobs:
           set -euo pipefail
           sudo apt-get update -qq
           sudo apt-get install -y -qq gdal-bin curl python3-pip
-          python3 -m pip install --break-system-packages -q \
+          python3 -m pip install --break-system-packages --prefer-binary -q \
             boto3 aiohttp requests rasterio numpy pillow shapely mercantile pmtiles zstandard
 
           if python3 -m pipeline.orchestrator.r2_sync download \
@@ -295,7 +300,7 @@ jobs:
   publish-manifests:
     needs: [plan, stage-lidar-base, stage-lidar]
     if: ${{ !cancelled() && needs.plan.result == 'success' }}
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
