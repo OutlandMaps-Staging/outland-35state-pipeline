@@ -1,0 +1,571 @@
+{
+  "ar": {
+    "name": "Arkansas",
+    "agency": "AGFC",
+    "unitLabel": "Zone",
+    "bbox": [-94.65, 32.98, -89.60, 36.52],
+    "coreSubtitle": "All 75 AR counties parcels (CAMP bulk FGDB), AGFC WMAs & Deer Zones, Ozark/Ouachita NF & search",
+    "bulkParcelUrl": "https://geostor-vectors.s3.amazonaws.com/Planning_Cadastre/FGDB/PARCEL_POLYGON_CAMP.gdb.zip",
+    "bulkParcelFormat": "FGDB_ZIP",
+    "bulkPublicLandUrls": [
+      {
+        "url": "https://geostor-vectors.s3.amazonaws.com/Boundaries/FGDB/ST_WILDLIFE_MNGMNT_AGFC.gdb.zip",
+        "format": "FGDB_ZIP",
+        "agency": "AGFC",
+        "sizeMb": 0.87
+      },
+      {
+        "url": "https://geostor-vectors.s3.amazonaws.com/Boundaries/FGDB/NHC_NATURAL_AREAS.gdb.zip",
+        "format": "FGDB_ZIP",
+        "agency": "ANHC",
+        "sizeMb": 0.09
+      },
+      {
+        "url": "https://geostor-vectors.s3.amazonaws.com/Boundaries/FGDB/OZARKNFS_WILDERNESS_AREA_NFS.gdb.zip",
+        "format": "FGDB_ZIP",
+        "agency": "USFS",
+        "sizeMb": 3.78
+      }
+    ],
+    "bulkGmuUrl": null,
+    "bulkAccessUrl": "https://geostor-vectors.s3.amazonaws.com/Environment/FGDB/WMA_MANAGEMENT_FEATURES.gdb.zip",
+    "parcelUrls": [
+      "https://gis.arkansas.gov/arcgis/rest/services/FEATURESERVICES/Planning_Cadastre/FeatureServer/6"
+    ],
+    "parcelOutFields": "objectid,countyfips,parcelid,ownername,adrlabel,adrcity,adrzip5,parceltype,assessvalue,landvalue",
+    "publicLandUrls": [
+      {
+        "url": "https://gisec2.agfc.com/arcgis/rest/services/GIS/AGFC_DATA/FeatureServer/11",
+        "agency": "AGFC"
+      },
+      {
+        "url": "https://gis.arkansas.gov/arcgis/rest/services/FEATURESERVICES/Boundaries/FeatureServer/21",
+        "agency": "ANHC"
+      }
+    ],
+    "gmuUrl": "https://gisec2.agfc.com/arcgis/rest/services/GIS/AGFC_DATA/FeatureServer/12",
+    "accessUrl": "https://gisec2.agfc.com/arcgis/rest/services/GIS/AGFC_DATA/FeatureServer/1",
+    "bmaUrl": null,
+    "verifiedStatus": "verified_bulk",
+    "notes": "Statewide CAMP parcels (2,149,446 polygons, updated 2026-10-01) available as direct S3 FGDB ZIP (414.52 MB, Accept-Ranges: bytes) or SHP ZIP (https://geostor-vectors.s3.amazonaws.com/Planning_Cadastre/SHP/PARCEL_POLYGON_CAMP.zip, 531.36 MB). ALWAYS prefer S3 bulk over REST fallback because gis.arkansas.gov caps maxRecordCount=200. AGFC REST server (gisec2.agfc.com, maxRecordCount=4000) returns WMA Boundaries (193 polygons, more current than Boundaries/37's 138), Deer Zones (315 polygons), and Public Use Facilities (3,370 points) in single-shot requests; layer 13 also provides Public Access lines (4,357 features). Additional S3 bulk FGDBs: AGFC_GATES_AND_BARRIERS.gdb.zip (0.07 MB) and ARKANSAS_TRAILS.gdb.zip (0.42 MB). Leased timberland WMAs are included directly in AGFC WMA Boundaries (no separate BMA program).",
+    "regions": [
+      {
+        "id": "r1",
+        "title": "Region 1 \u2014 Ozarks & Northwest",
+        "subtitle": "Fayetteville, Harrison, Mountain Home, Buffalo National River, Ozark NF",
+        "bbox": [-94.65, 35.10, -91.80, 36.52]
+      },
+      {
+        "id": "r2",
+        "title": "Region 2 \u2014 Northeast & Crowley's Ridge",
+        "subtitle": "Jonesboro, Batesville, Paragould, Black River, Bayou DeView",
+        "bbox": [-92.00, 34.60, -89.60, 36.52]
+      },
+      {
+        "id": "r3",
+        "title": "Region 3 \u2014 Ouachitas & Southwest",
+        "subtitle": "Hot Springs, Fort Smith, Mena, Texarkana, Ouachita NF, Muddy Creek WMA",
+        "bbox": [-94.65, 32.98, -92.10, 35.30]
+      },
+      {
+        "id": "r4",
+        "title": "Region 4 \u2014 Delta & Southeast",
+        "subtitle": "Little Rock, Stuttgart, Pine Bluff, Monticello, White River NWR, Felsenthal",
+        "bbox": [-92.30, 32.98, -90.10, 35.15]
+      }
+    ],
+    "seedPlaces": [
+      ["Little Rock", "Pulaski County \u2022 AR Capital", "CITY", 34.7465, -92.2896],
+      ["Fayetteville", "Washington County \u2022 Ozark Highlands", "CITY", 36.0626, -94.1574],
+      ["Stuttgart", "Arkansas County \u2022 Grand Prairie & Bayou Meto", "CITY", 34.5004, -91.5526],
+      ["Hot Springs", "Garland County \u2022 Ouachita Mountains", "CITY", 34.5037, -93.0552],
+      ["Jonesboro", "Craighead County \u2022 Crowley's Ridge", "CITY", 35.8423, -90.7043],
+      ["Mountain Home", "Baxter County \u2022 Bull Shoals & Norfork", "TOWN", 36.3359, -92.3852]
+    ]
+  },
+  "ks": {
+    "name": "Kansas",
+    "agency": "KDWP",
+    "unitLabel": "DMU",
+    "bbox": [-102.08, 36.96, -94.55, 40.04],
+    "coreSubtitle": "KDWP Wildlife Areas, WIHA Walk-In Hunting Access (3,592 tracts), 18 Deer Management Units, Cimarron NG & search",
+    "bulkParcelUrl": null,
+    "bulkParcelFormat": null,
+    "bulkPublicLandUrls": [],
+    "bulkGmuUrl": null,
+    "bulkAccessUrl": null,
+    "parcelUrls": [],
+    "parcelFallbackUrls": [
+      "https://services1.arcgis.com/q2CglofYX6ACNEeu/arcgis/rest/services/Kansas_PLSS_View/FeatureServer/0",
+      "https://services.kansasgis.org/arcgis3/rest/services/forka/EagleView_Parcels/MapServer/0"
+    ],
+    "publicLandUrls": [
+      {
+        "url": "https://services1.arcgis.com/q2CglofYX6ACNEeu/arcgis/rest/services/KDWPT_Wildlife_Areas_view/FeatureServer/0",
+        "agency": "KDWP"
+      },
+      {
+        "url": "https://services1.arcgis.com/q2CglofYX6ACNEeu/arcgis/rest/services/protected_areas/FeatureServer/0",
+        "agency": "AUTO"
+      },
+      {
+        "url": "https://services1.arcgis.com/q2CglofYX6ACNEeu/arcgis/rest/services/Cimmaron_National_Grasslands/FeatureServer/0",
+        "agency": "USFS"
+      }
+    ],
+    "gmuUrl": "https://services1.arcgis.com/q2CglofYX6ACNEeu/arcgis/rest/services/Kansas_Deer_Management_Units/FeatureServer/0",
+    "accessUrl": "https://services1.arcgis.com/q2CglofYX6ACNEeu/arcgis/rest/services/Res_SFL_CFAP_NoFee_Current2022/FeatureServer/0",
+    "bmaUrl": "https://services1.arcgis.com/q2CglofYX6ACNEeu/arcgis/rest/services/24_25_7_29/FeatureServer/0",
+    "verifiedStatus": "verified_rest_wildlife_no_open_statewide_parcels",
+    "notes": "PARCEL GAP: Kansas does not publish a free open statewide bulk parcel download; statewide ORKA parcels are gated behind county-by-county approval via DASC's PORKA request portal (2-3 week turnaround; some counties charge fees or require DUAs). Best free public fallbacks: statewide Kansas PLSS sections (Kansas_PLSS_View/FeatureServer/0, 82,896 polygons) and partial 3-county ORKA sample (forka/EagleView_Parcels/MapServer/0, 16,462 parcels in EK/GY/CQ counties) plus national PAD-US. WILDLIFE & WIHA (all verified HTTP 200 on Kansas AGOL, maxRecordCount=2000, fast 1-2 shot fetches): KDWPT_Wildlife_Areas_view (274 polygons), KDWP protected_areas (993 polygons), Cimarron National Grassland (1 polygon), Kansas Deer Management Units (18 DMU polygons), and 2026-2027 WIHA Walk-In Hunting Access (bmaUrl 24_25_7_29/FeatureServer/0, 3,592 private-land walk-in tracts). Spring WIHA (1,182 tracts) is also live at https://services1.arcgis.com/q2CglofYX6ACNEeu/arcgis/rest/services/KDWP_Spring_WIHA/FeatureServer/0; Waterfowl Zones at https://services1.arcgis.com/q2CglofYX6ACNEeu/arcgis/rest/services/Waterfowl_Zones/FeatureServer/0; Res_SFL_CFAP_NoFee_Current2022 provides 401 public fishing/lake access points.",
+    "regions": [
+      {
+        "id": "r1",
+        "title": "Region 1 \u2014 Northwest & High Plains",
+        "subtitle": "Hays, Colby, Goodland, Norton, Kirwin NWR, Smoky Hills",
+        "bbox": [-102.08, 38.45, -98.40, 40.04]
+      },
+      {
+        "id": "r2",
+        "title": "Region 2 \u2014 Southwest & Red Hills",
+        "subtitle": "Dodge City, Garden City, Liberal, Medicine Lodge, Cimarron NG",
+        "bbox": [-102.08, 36.96, -98.20, 38.65]
+      },
+      {
+        "id": "r3",
+        "title": "Region 3 \u2014 Northeast & Flint Hills",
+        "subtitle": "Topeka, Manhattan, Kansas City, Salina, Tuttle Creek, Milford",
+        "bbox": [-98.60, 38.45, -94.55, 40.04]
+      },
+      {
+        "id": "r4",
+        "title": "Region 4 \u2014 Southeast & Cheyenne Bottoms",
+        "subtitle": "Wichita, Great Bend, Emporia, Pittsburg, Quivira NWR, Mined Land WA",
+        "bbox": [-98.60, 36.96, -94.55, 38.65]
+      }
+    ],
+    "seedPlaces": [
+      ["Topeka", "Shawnee County \u2022 KS Capital", "CITY", 39.0473, -95.6752],
+      ["Wichita", "Sedgwick County \u2022 South-Central KS", "CITY", 37.6872, -97.3301],
+      ["Hays", "Ellis County \u2022 Smoky Hills & Northwest KS", "CITY", 38.8792, -99.3268],
+      ["Dodge City", "Ford County \u2022 Southwest Pheasant Country", "CITY", 37.7528, -100.0171],
+      ["Manhattan", "Riley County \u2022 Flint Hills & Tuttle Creek", "CITY", 39.1836, -96.5717],
+      ["Colby", "Thomas County \u2022 High Plains", "TOWN", 39.3958, -101.0524]
+    ]
+  },
+  "la": {
+    "name": "Louisiana",
+    "agency": "LDWF",
+    "unitLabel": "Area",
+    "bbox": [-94.08, 28.88, -88.78, 33.05],
+    "coreSubtitle": "LDWF Wildlife Management Areas & Refuges, 10 Deer Management Areas, Kisatchie NF, State Lands & search",
+    "bulkParcelUrl": null,
+    "bulkParcelFormat": null,
+    "bulkPublicLandUrls": [
+      {
+        "url": "https://www.arcgis.com/sharing/rest/content/items/2d6d84a80d5744209f9460b8ccd9f9f6/data",
+        "format": "FGDB_ZIP",
+        "agency": "LDWF",
+        "sizeMb": 0.93
+      }
+    ],
+    "bulkGmuUrl": null,
+    "bulkAccessUrl": null,
+    "parcelUrls": [],
+    "parcelFallbackUrls": [
+      "https://maps.brla.gov/gis/rest/services/Cadastral/Tax_Parcel/MapServer/0"
+    ],
+    "publicLandUrls": [
+      {
+        "url": "https://services1.arcgis.com/6euNCaGPCgCzgAVF/arcgis/rest/services/LOE_LDWF_WMAs_09262025_WGS84_WMAS/FeatureServer/0",
+        "agency": "LDWF"
+      },
+      {
+        "url": "https://services1.arcgis.com/6euNCaGPCgCzgAVF/arcgis/rest/services/LDWF_WMAs_Refuges_Conservation_Areas_04262024/FeatureServer/0",
+        "agency": "LDWF"
+      },
+      {
+        "url": "https://services1.arcgis.com/6euNCaGPCgCzgAVF/arcgis/rest/services/LA_StateLands/FeatureServer/0",
+        "agency": "STATE"
+      }
+    ],
+    "gmuUrl": "https://services1.arcgis.com/6euNCaGPCgCzgAVF/arcgis/rest/services/HuntingAreas/FeatureServer/3",
+    "accessUrl": "https://services1.arcgis.com/6euNCaGPCgCzgAVF/arcgis/rest/services/LA_Boat_Launch_Marina/FeatureServer/0",
+    "bmaUrl": null,
+    "verifiedStatus": "verified_bulk_wildlife_no_open_statewide_parcels",
+    "notes": "PARCEL GAP: Louisiana has no unified free statewide parcel dataset; tax parcels are administered independently across 64 Parish Assessors (commercial aggregator such as Regrid or parish-by-parish harvest required for full coverage). Best free public fallbacks: LA_StateLands (131 state-owned polygons), national PAD-US (Kisatchie NF, USFWS NWRs, USACE), and open parish endpoints (e.g. East Baton Rouge Tax_Parcel verified 205,820 polygons). WILDLIFE: LDWF legacy enterprise server (gis.wlf.la.gov/Wildlife_Services/*) returned HTTP 500 JSON errors, so use LDWF's official AGOL FeatureServers (maxRecordCount=2000, single-shot fetches): LOE_LDWF_WMAs_09262025_WGS84_WMAS (54 WMAs, Sept 2025), LDWF_WMAs_Refuges_Conservation_Areas_04262024 (62 polygons incl. Refuges), HuntingAreas/FeatureServer/3 (10 official Deer Management Areas; layers 4 & 5 provide Waterfowl & Turkey zones), and LA_Boat_Launch_Marina (597 public launch points). Bulk FGDB ZIP (item 2d6d84a80d5744209f9460b8ccd9f9f6, 0.93 MB) verified HTTP 206 ZIP (2024 snapshot; prefer Sept 2025 AGOL FeatureServer for freshest boundaries). Leased timberlands are included within WMAs (no separate BMA program).",
+    "regions": [
+      {
+        "id": "r1",
+        "title": "Region 1 \u2014 Northwest & Piney Woods",
+        "subtitle": "Shreveport, Ruston, Natchitoches, Kisatchie NF, Bodcau & Loggy Bayou WMAs",
+        "bbox": [-94.08, 31.30, -92.10, 33.05]
+      },
+      {
+        "id": "r2",
+        "title": "Region 2 \u2014 Northeast & Tensas Delta",
+        "subtitle": "Monroe, Tallulah, Winnsboro, Tensas River NWR, Boeuf & Russell Sage WMAs",
+        "bbox": [-92.30, 31.30, -90.90, 33.05]
+      },
+      {
+        "id": "r3",
+        "title": "Region 3 \u2014 Central & Southwest Prairies",
+        "subtitle": "Alexandria, Lake Charles, Lafayette, Kisatchie NF, Dewey Wills & Sabine NWR",
+        "bbox": [-94.08, 29.40, -91.70, 31.55]
+      },
+      {
+        "id": "r4",
+        "title": "Region 4 \u2014 Southeast, Atchafalaya & Coast",
+        "subtitle": "Baton Rouge, New Orleans, Houma, Atchafalaya Basin, Pearl River & Pass-a-Loutre WMAs",
+        "bbox": [-92.00, 28.88, -88.78, 31.60]
+      }
+    ],
+    "seedPlaces": [
+      ["Baton Rouge", "East Baton Rouge Parish \u2022 LA Capital", "CITY", 30.4515, -91.1871],
+      ["Shreveport", "Caddo Parish \u2022 Northwest Louisiana", "CITY", 32.5252, -93.7502],
+      ["Alexandria", "Rapides Parish \u2022 Kisatchie National Forest", "CITY", 31.3113, -92.4451],
+      ["Monroe", "Ouachita Parish \u2022 Northeast Delta", "CITY", 32.5093, -92.1193],
+      ["Lake Charles", "Calcasieu Parish \u2022 Southwest Marshes", "CITY", 30.2266, -93.2174],
+      ["New Orleans", "Orleans Parish \u2022 Coastal Marshes & Delta", "CITY", 29.9511, -90.0715]
+    ]
+  },
+  "mo": {
+    "name": "Missouri",
+    "agency": "MDC",
+    "unitLabel": "Zone",
+    "bbox": [-95.80, 35.95, -89.05, 40.65],
+    "coreSubtitle": "MDC Conservation Areas (1,049 areas bulk FGDB), MRAP Walk-In Access, Mark Twain NF, MO State Parks & search",
+    "bulkParcelUrl": null,
+    "bulkParcelFormat": null,
+    "bulkPublicLandUrls": [
+      {
+        "url": "https://msdis-archive.missouri.edu/archive/Missouri_Vector_Data/Conservation/MO_2026_Missouri_Department_of_Conservation_Lands.zip",
+        "format": "FGDB_ZIP",
+        "agency": "MDC",
+        "sizeMb": 0.72
+      },
+      {
+        "url": "https://msdis-archive.missouri.edu/archive/Missouri_Vector_Data/Administrative_Political_Boundaries/MO_2022_Missouri_Department_of_Natural_Resources_Land_Boundaries_shp.zip",
+        "format": "SHP_ZIP",
+        "agency": "MODNR",
+        "sizeMb": 0.41
+      }
+    ],
+    "bulkGmuUrl": null,
+    "bulkAccessUrl": "https://msdis-archive.missouri.edu/archive/Missouri_Vector_Data/Conservation/MO_2026_MDC_Conservation_Area_Entry_Points.zip",
+    "parcelUrls": [],
+    "parcelFallbackUrls": [
+      "https://gis.mo.gov/arcgis/rest/services/OA/FMDCrealEstate_StateOwnedParcels/MapServer/1",
+      "https://msdis-archive.missouri.edu/archive/Missouri_Vector_Data/Administrative_Political_Boundaries/MO_2024_Public_Land_Survey_System_gdb.zip"
+    ],
+    "publicLandUrls": [
+      {
+        "url": "https://gisblue.mdc.mo.gov/arcgis/rest/services/Discover_Nature/MDC_Administrative_Areas/FeatureServer/5",
+        "agency": "MDC"
+      },
+      {
+        "url": "https://gisblue.mdc.mo.gov/arcgis/rest/services/Discover_Nature/MDC_Administrative_Areas/FeatureServer/3",
+        "agency": "MDC"
+      },
+      {
+        "url": "https://gis.mo.gov/arcgis/rest/services/OA/FMDCrealEstate_StateOwnedParcels/MapServer/1",
+        "agency": "STATE"
+      }
+    ],
+    "gmuUrl": "https://gisblue.mdc.mo.gov/arcgis/rest/services/Boundaries/Hunting_Zones/MapServer/0",
+    "accessUrl": "https://gisblue.mdc.mo.gov/arcgis/rest/services/Discover_Nature/Area_Feature_Layers/FeatureServer/9",
+    "bmaUrl": "https://gisblue.mdc.mo.gov/arcgis/rest/services/Discover_Nature/MDC_Administrative_Areas/FeatureServer/1",
+    "verifiedStatus": "verified_bulk_wildlife_no_open_statewide_parcels",
+    "notes": "PARCEL GAP: Missouri does not publish a unified free statewide private parcel dataset (county-by-county administration; legacy OA/FMDCrealEstate_allParcels endpoint returns 404 and MSDIS Cadastral archive contains only 2 legacy counties). Best free public fallbacks: statewide State-Owned Property parcels (OA/FMDCrealEstate_StateOwnedParcels/MapServer/1, 5,078 polygons) and statewide 2024 PLSS bulk FGDB (MO_2024_Public_Land_Survey_System_gdb.zip, 10.55 MB on msdis-archive.missouri.edu). WILDLIFE & MRAP: MSDIS Archive hosts 2026 bulk ZIPs (all HTTP 200): MDC Conservation Lands FGDB (0.72 MB, 1,049 areas), MDC Entry Points (0.48 MB, 1,077 pts), MDC Trails (MO_2026_MDC_Trails.zip, 0.79 MB), MDC Parking Lots (MO_2026_MDC_Parking_Lots.zip, 0.55 MB), and MO DNR State Parks SHP (0.41 MB). MDC enterprise REST (gisblue.mdc.mo.gov, maxRecordCount=3500) provides live single-shot layers including MRAP Lands (bmaUrl layer 1, 36 private-land walk-in access tracts), Natural Areas (192 polygons), Bear Management Zones (gmuUrl, 3 zones), and Waterfowl Zones (Boundaries/Hunting_Zones/MapServer/1, 3 zones); MO deer/turkey units are county-based (use national Census counties).",
+    "regions": [
+      {
+        "id": "r1",
+        "title": "Region 1 \u2014 Northwest & Missouri River",
+        "subtitle": "Kansas City, St. Joseph, Maryville, Chillicothe, Swan Lake NWR, Grand River",
+        "bbox": [-95.80, 38.55, -92.60, 40.65]
+      },
+      {
+        "id": "r2",
+        "title": "Region 2 \u2014 Northeast & Mississippi River",
+        "subtitle": "Columbia, Hannibal, Kirksville, Macon, Ted Shanks CA, Mark Twain Lake",
+        "bbox": [-92.85, 38.45, -90.00, 40.65]
+      },
+      {
+        "id": "r3",
+        "title": "Region 3 \u2014 Southwest & Western Ozarks",
+        "subtitle": "Springfield, Joplin, Branson, Lake of the Ozarks, Stockton, Table Rock",
+        "bbox": [-95.00, 35.95, -92.10, 38.75]
+      },
+      {
+        "id": "r4",
+        "title": "Region 4 \u2014 Southeast, Ozark Highlands & Bootheel",
+        "subtitle": "St. Louis, Cape Girardeau, Rolla, Poplar Bluff, Mark Twain NF, Duck Creek",
+        "bbox": [-92.35, 35.95, -89.05, 39.00]
+      }
+    ],
+    "seedPlaces": [
+      ["Jefferson City", "Cole County \u2022 MO Capital & Missouri River", "CITY", 38.5767, -92.1735],
+      ["Kansas City", "Jackson County \u2022 Western Missouri", "CITY", 39.0997, -94.5786],
+      ["St. Louis", "St. Louis \u2022 Eastern Missouri & Mississippi River", "CITY", 38.6270, -90.1994],
+      ["Springfield", "Greene County \u2022 Ozarks Gateway", "CITY", 37.2090, -93.2923],
+      ["Columbia", "Boone County \u2022 Central Missouri", "CITY", 38.9517, -92.3341],
+      ["Poplar Bluff", "Butler County \u2022 Mark Twain NF & Bootheel", "CITY", 36.7570, -90.3929]
+    ]
+  },
+  "ms": {
+    "name": "Mississippi",
+    "agency": "MDWFP",
+    "unitLabel": "Zone",
+    "bbox": [-91.70, 30.12, -88.05, 35.05],
+    "coreSubtitle": "All 82 MS counties parcels (MARIS MDEQ West/East bulk SHP), MDWFP WMAs & Deer Zones, 16th Section Lands & search",
+    "bulkParcelUrl": [
+      "https://maris.mississippi.edu/MARISdata/Parcels/MS_StatewideParcels_Aug2024/MS_West_MDEQPARCELS_2024.zip",
+      "https://maris.mississippi.edu/MARISdata/Parcels/MS_StatewideParcels_Aug2024/MS_East_MDEQPARCELS_2024.zip"
+    ],
+    "bulkParcelFormat": "SHP_ZIP",
+    "bulkPublicLandUrls": [
+      {
+        "url": "https://maris.mississippi.edu/MARISdata/Boundaries/MS_WildlifeManagementAreas_2026.zip",
+        "format": "SHP_ZIP",
+        "agency": "MDWFP",
+        "sizeMb": 0.95
+      },
+      {
+        "url": "https://maris.mississippi.edu/MARISdata/CadastralPLSS/MS_16thSectLands_2021.zip",
+        "format": "SHP_ZIP",
+        "agency": "STATE_TRUST",
+        "sizeMb": 0.62
+      },
+      {
+        "url": "https://maris.mississippi.edu/MARISdata/Boundaries/MS_NationalForestProclamationBoundaries_2017.zip",
+        "format": "SHP_ZIP",
+        "agency": "USFS",
+        "sizeMb": 0.78
+      }
+    ],
+    "bulkGmuUrl": null,
+    "bulkAccessUrl": null,
+    "parcelUrls": [
+      "https://gis.mississippi.edu/server/rest/services/Cadastral/MS_MDEQPARCELS_West_2024/MapServer/0",
+      "https://gis.mississippi.edu/server/rest/services/Cadastral/MS_MDEQPARCELS_East_2024/MapServer/0"
+    ],
+    "parcelOutFields": "FID,PARNO,ALTPARNO,PPIN,OWNNAME,MAILADD1,MCITY1,MSTATE1,MZIP1",
+    "publicLandUrls": [
+      {
+        "url": "https://arcgis.mdwfp.com/arcgis/rest/services/Public/Public_WMA_Data/MapServer/2",
+        "agency": "MDWFP"
+      },
+      {
+        "url": "https://arcgis.mdwfp.com/arcgis/rest/services/Public/PARKS/MapServer/2",
+        "agency": "MDWFP"
+      }
+    ],
+    "gmuUrl": "https://arcgis.mdwfp.com/arcgis/rest/services/Public/Public_WMA_Data/MapServer/7",
+    "accessUrl": "https://arcgis.mdwfp.com/arcgis/rest/services/Public/Public_WMA_Data/MapServer/0",
+    "bmaUrl": null,
+    "verifiedStatus": "verified_bulk",
+    "notes": "Statewide 2024 MDEQ/MARIS parcels (2,006,049 total polygons: 878,999 West + 1,127,050 East across all 82 counties) are distributed as 2 direct bulk Shapefile ZIPs (343.71 MB West + 404.34 MB East = 748.05 MB, both HTTP 200/206 Accept-Ranges: bytes, refreshed Apr 2026). CRS NOTE: MARIS shapefiles use Mississippi Transverse Mercator (MSTM, EPSG:3814) — reproject to EPSG:4326 during normalization. Bulk WMA Shapefile (MS_WildlifeManagementAreas_2026.zip, 0.95 MB, updated Oct 2026) and 16th Section School Trust Lands (0.62 MB) both verified HTTP 200. Live MDWFP REST (arcgis.mdwfp.com/arcgis/rest/services/Public/Public_WMA_Data/MapServer) provides WMA Property Boundaries (564 polygons), MDWFP Deer Zones (layer 7, 4 zones), CWD Management Zones (layer 6, 3 polygons), WMA Point Features (layer 0, 1,301 pts), and WMA Roads & Trails (layer 5, 3,318 lines), plus Public_Lakes/MapServer/5 (470 Boat Ramps) and PARKS/MapServer/2 (62 State Parks). Note: arcgis.mdwfp.com/MDWFP/Parcel_Data requires token (499); always use MARIS bulk/REST instead.",
+    "regions": [
+      {
+        "id": "r1",
+        "title": "Region 1 \u2014 Delta & Northwest",
+        "subtitle": "Greenville, Greenwood, Oxford, Clarksdale, Sardis Lake, Malmaison & Mahannah WMAs",
+        "bbox": [-91.45, 32.60, -89.40, 35.05]
+      },
+      {
+        "id": "r2",
+        "title": "Region 2 \u2014 Northeast & Tombigbee Hills",
+        "subtitle": "Tupelo, Starkville, Columbus, Corinth, Holly Springs NF, Noxubee NWR",
+        "bbox": [-89.65, 32.80, -88.05, 35.05]
+      },
+      {
+        "id": "r3",
+        "title": "Region 3 \u2014 Central & Loess Bluffs",
+        "subtitle": "Jackson, Vicksburg, Meridian, Natchez, Bienville NF, Homochitto NF",
+        "bbox": [-91.70, 30.95, -88.20, 33.05]
+      },
+      {
+        "id": "r4",
+        "title": "Region 4 \u2014 Pine Belt & Gulf Coast",
+        "subtitle": "Hattiesburg, Biloxi, Gulfport, Pascagoula, De Soto NF, Pascagoula River WMA",
+        "bbox": [-90.70, 30.12, -88.30, 31.55]
+      }
+    ],
+    "seedPlaces": [
+      ["Jackson", "Hinds County \u2022 MS Capital", "CITY", 32.2988, -90.1848],
+      ["Oxford", "Lafayette County \u2022 Holly Springs NF & Sardis", "CITY", 34.3665, -89.5192],
+      ["Tupelo", "Lee County \u2022 Northeast Hills", "CITY", 34.2576, -88.7034],
+      ["Vicksburg", "Warren County \u2022 Lower Delta & Bluffs", "CITY", 32.3526, -90.8779],
+      ["Hattiesburg", "Forrest County \u2022 Pine Belt & De Soto NF", "CITY", 31.3271, -89.2903],
+      ["Biloxi", "Harrison County \u2022 Gulf Coast", "CITY", 30.3960, -88.8853]
+    ]
+  },
+  "ok": {
+    "name": "Oklahoma",
+    "agency": "ODWC",
+    "unitLabel": "WMA",
+    "bbox": [-103.05, 33.58, -94.40, 37.05],
+    "coreSubtitle": "ODWC Wildlife Management Areas (105 WMAs), OLAP Walk-In Access (215 tracts), USACE Tulsa Hunting Areas, Ouachita NF & search",
+    "bulkParcelUrl": null,
+    "bulkParcelFormat": null,
+    "bulkPublicLandUrls": [],
+    "bulkGmuUrl": null,
+    "bulkAccessUrl": null,
+    "parcelUrls": [],
+    "parcelFallbackUrls": [
+      "https://services2.arcgis.com/0NjdXxmJp53hZWPd/arcgis/rest/services/ParcelDataService_2_view/FeatureServer/3"
+    ],
+    "publicLandUrls": [
+      {
+        "url": "https://services1.arcgis.com/jRf8jjFwxedITdFe/arcgis/rest/services/Public_WMA_Boundaries/FeatureServer/1",
+        "agency": "ODWC"
+      },
+      {
+        "url": "https://services8.arcgis.com/GvI5dZtQIoT0Fznq/arcgis/rest/services/HuntingAreas_SWT_PublicView/FeatureServer/0",
+        "agency": "USACE"
+      }
+    ],
+    "gmuUrl": "https://services1.arcgis.com/jRf8jjFwxedITdFe/arcgis/rest/services/Antelope2022_view/FeatureServer/0",
+    "accessUrl": "https://www.wildlifedepartment.com/server/rest/services/PublicWILMA/WILMAFeatures/MapServer/1",
+    "bmaUrl": "https://services1.arcgis.com/jRf8jjFwxedITdFe/arcgis/rest/services/OLAP_UpdatedLayers_062626_PublicView/FeatureServer/7",
+    "verifiedStatus": "verified_rest_wildlife_no_open_statewide_parcels",
+    "notes": "PARCEL GAP: Oklahoma has no open free bulk statewide parcel download; OKMaps (okmaps.org) aggregates statewide parcels under county assessor/PRP agreements restricted to web viewing/WMS only (no public vector export), and Oklahoma CLO school-land REST (gis.clo.ok.gov) currently returns 404. Best free public fallbacks: individual open county assessor FeatureServers (e.g. Canadian County ParcelDataService_2_view/FeatureServer/3 verified 86,415 parcels), USACE Tulsa District Public Hunting Areas (962 polygons), and national PAD-US + BIA Tribal Boundaries. WILDLIFE & OLAP (all verified HTTP 200, maxRecordCount=1000-2000, single-shot fetches): ODWC Public_WMA_Boundaries (layer 1, 105 WMAs updated Nov 2026), ODWC OLAP Walk-In Access (bmaUrl OLAP_UpdatedLayers_062626_PublicView/FeatureServer/7, 215 private-land leased hunting/fishing tracts + layer 0 102 icons), USACE Tulsa HuntingAreas_SWT_PublicView (962 polygons), ODWC WILMAFeatures (layer 1: 257 WMA Entrances; layer 2: 929 Parking; layer 5: 62 Boat Ramps), Antelope2026 zones (gmuUrl, 35 polygons), and CWD Selective Surveillance Areas (https://www.wildlifedepartment.com/server/rest/services/PublicWILMA/Selective_Surveillance_Areas/MapServer/0, 4 polygons); OK deer/elk/turkey zones are primarily county-based + WMA boundaries.",
+    "regions": [
+      {
+        "id": "r1",
+        "title": "Region 1 \u2014 Panhandle & Northwest",
+        "subtitle": "Guymon, Woodward, Enid, Alva, Black Mesa, Rita Blanca & Black Kettle NG",
+        "bbox": [-103.05, 35.40, -97.60, 37.05]
+      },
+      {
+        "id": "r2",
+        "title": "Region 2 \u2014 Northeast & Green Country",
+        "subtitle": "Tulsa, Bartlesville, Tahlequah, Muskogee, Kaw WMA, Spavinaw, Ozark Plateau",
+        "bbox": [-97.80, 35.30, -94.40, 37.05]
+      },
+      {
+        "id": "r3",
+        "title": "Region 3 \u2014 Southwest & Wichita Mountains",
+        "subtitle": "Oklahoma City, Lawton, Altus, Chickasha, Wichita Mountains NWR, Packsaddle",
+        "bbox": [-100.05, 33.70, -96.80, 35.65]
+      },
+      {
+        "id": "r4",
+        "title": "Region 4 \u2014 Southeast & Ouachita Highlands",
+        "subtitle": "McAlester, Ardmore, Durant, Idabel, Ouachita NF, Honobia Creek, Pushmataha",
+        "bbox": [-97.30, 33.58, -94.40, 35.55]
+      }
+    ],
+    "seedPlaces": [
+      ["Oklahoma City", "Oklahoma County \u2022 OK Capital", "CITY", 35.4676, -97.5164],
+      ["Tulsa", "Tulsa County \u2022 Green Country", "CITY", 36.1540, -95.9928],
+      ["Lawton", "Comanche County \u2022 Wichita Mountains", "CITY", 34.6036, -98.3959],
+      ["Woodward", "Woodward County \u2022 Northwest Plains", "CITY", 36.4336, -99.3904],
+      ["McAlester", "Pittsburg County \u2022 Southeast Timber & WMAs", "CITY", 34.9334, -95.7697],
+      ["Guymon", "Texas County \u2022 Oklahoma Panhandle", "CITY", 36.6828, -101.4816]
+    ]
+  },
+  "tx": {
+    "name": "Texas",
+    "agency": "TPWD",
+    "unitLabel": "DMU",
+    "bbox": [-106.68, 25.80, -93.48, 36.55],
+    "coreSubtitle": "All 254 TX counties parcels (TxGIO StratMap 2026 bulk FGDB), TPWD Public Hunting Lands, WMAs, APH Leases, DMUs & search",
+    "bulkParcelUrl": "https://data.geographic.texas.gov/1d33dafb-6e9c-40ac-887d-f4577909ed9b/resources/stratmap26-landparcels_48_lp.zip",
+    "bulkParcelFormat": "FGDB_ZIP",
+    "bulkDownloadHeaders": {
+      "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64)"
+    },
+    "bulkPublicLandUrls": [
+      {
+        "url": "https://www.arcgis.com/sharing/rest/content/items/30f779dbe8414eedb66ef411c741922f/data",
+        "format": "SHP_ZIP",
+        "agency": "TPWD",
+        "sizeMb": 17.41
+      }
+    ],
+    "bulkGmuUrl": null,
+    "bulkAccessUrl": null,
+    "parcelUrls": [],
+    "publicLandUrls": [
+      {
+        "url": "https://tpwd.texas.gov/arcgis/rest/services/Wildlife/TPWD_PublicHuntLocatorMap/MapServer/9",
+        "agency": "TPWD"
+      },
+      {
+        "url": "https://services1.arcgis.com/1mtXwieMId59thmg/arcgis/rest/services/WMA_Boundaries_4PublicDistribution/FeatureServer/0",
+        "agency": "TPWD"
+      },
+      {
+        "url": "https://services1.arcgis.com/1mtXwieMId59thmg/arcgis/rest/services/Texas_State_Parks_Boundaries/FeatureServer/0",
+        "agency": "TPWD"
+      }
+    ],
+    "gmuUrl": "https://tpwd.texas.gov/arcgis/rest/services/Wildlife/TPWD_WL_WTDMU/MapServer/0",
+    "accessUrl": "https://tpwd.texas.gov/arcgis/rest/services/Wildlife/TPWD_PublicHuntLocatorMap/MapServer/1",
+    "bmaUrl": "https://tpwd.texas.gov/arcgis/rest/services/Wildlife/TPWD_PublicHuntLocatorMap/MapServer/5",
+    "verifiedStatus": "verified_bulk",
+    "notes": "BULK PARCELS (WAF WARNING): TxGIO StratMap 2026 Statewide Land Parcels is a single 2,714.29 MB File Geodatabase ZIP (stratmap-2026-land-parcels_48.gdb/) covering all 254 TX counties, verified HTTP 200 HEAD + HTTP 206 Range (PK\\x03\\x04). CRITICAL: data.geographic.texas.gov CloudFront WAF returns HTTP 403 for curl/urllib/custom bot User-Agents — MUST send a standard browser User-Agent (bulkDownloadHeaders). For low-disk county-sharded ingestion (avoiding ~15 GB full-state FGDB unpack), enumerate all 253 county ZIPs via TxGIO API: https://api.tnris.org/api/v1/resources?collection_id=1d33dafb-6e9c-40ac-887d-f4577909ed9b&limit=300 (old feature.tnris.org MapServer is decommissioned). WILDLIFE & APH: TPWD Public_ConservationLands bulk SHP ZIP (17.41 MB) verified HTTP 206; live TPWD REST (maxRecordCount=1000-2000, single-shot fetches) provides Public Hunt Area Polygons (463 polygons), WMA Boundaries (80 polygons), State Parks (117 polygons), Public Hunt Area Locator Points (72 pts), Dove & Small Game APH Leased Polygons (bmaUrl, 147 private-land walk-in tracts), White-tailed Deer MUs (gmuUrl, 44 polygons), plus Mule Deer MUs (https://tpwd.texas.gov/arcgis/rest/services/Wildlife/TPWD_WL_MDMU/MapServer/0, 5 polygons), Pronghorn MUs (https://tpwd.texas.gov/arcgis/rest/services/Wildlife/TPWD_WL_PMU/MapServer/0, 110 polygons), and Dove Zones (https://services1.arcgis.com/1mtXwieMId59thmg/arcgis/rest/services/Texas_Dove_Zones/FeatureServer/0, 3 polygons).",
+    "regions": [
+      {
+        "id": "r1",
+        "title": "Region 1 \u2014 Panhandle & High Plains",
+        "subtitle": "Amarillo, Lubbock, Dalhart, Palo Duro, Rita Blanca NG, Gene Howe WMA",
+        "bbox": [-103.10, 32.50, -99.80, 36.55]
+      },
+      {
+        "id": "r2",
+        "title": "Region 2 \u2014 Trans-Pecos & Big Bend",
+        "subtitle": "El Paso, Alpine, Marfa, Fort Stockton, Big Bend NP, Black Gap WMA, Guadalupe Mtns",
+        "bbox": [-106.68, 28.90, -101.40, 32.70]
+      },
+      {
+        "id": "r3",
+        "title": "Region 3 \u2014 Rolling Plains & Big Country",
+        "subtitle": "Abilene, Wichita Falls, San Angelo, Midland, Matador WMA, Caprock Escarpment",
+        "bbox": [-102.30, 30.80, -97.90, 34.60]
+      },
+      {
+        "id": "r4",
+        "title": "Region 4 \u2014 North Texas & DFW Cross Timbers",
+        "subtitle": "Dallas, Fort Worth, Waco, Sherman, LBJ & Caddo NG, Lake Texoma",
+        "bbox": [-98.20, 30.90, -95.20, 33.95]
+      },
+      {
+        "id": "r5",
+        "title": "Region 5 \u2014 Pineywoods & East Texas",
+        "subtitle": "Tyler, Lufkin, Beaumont, Texarkana, Sam Houston, Davy Crockett, Angelina & Sabine NF",
+        "bbox": [-95.60, 29.40, -93.48, 33.80]
+      },
+      {
+        "id": "r6",
+        "title": "Region 6 \u2014 Hill Country & Central Texas",
+        "subtitle": "Austin, San Antonio, Kerrville, Fredericksburg, Mason Mountain & Kerr WMAs",
+        "bbox": [-101.70, 29.20, -95.90, 31.50]
+      },
+      {
+        "id": "r7",
+        "title": "Region 7 \u2014 Gulf Coast & Coastal Prairies",
+        "subtitle": "Houston, Victoria, Corpus Christi, Galveston, Matagorda Island, Justin Hurst WMA",
+        "bbox": [-97.80, 27.40, -94.30, 31.10]
+      },
+      {
+        "id": "r8",
+        "title": "Region 8 \u2014 South Texas Brush Country & Rio Grande Valley",
+        "subtitle": "Laredo, McAllen, Brownsville, Del Rio, Chaparral & Las Palomas WMAs",
+        "bbox": [-101.70, 25.80, -96.95, 29.60]
+      }
+    ],
+    "seedPlaces": [
+      ["Austin", "Travis County \u2022 TX Capital & Hill Country", "CITY", 30.2672, -97.7431],
+      ["Dallas", "Dallas County \u2022 North Texas", "CITY", 32.7767, -96.7970],
+      ["Houston", "Harris County \u2022 Upper Gulf Coast", "CITY", 29.7604, -95.3698],
+      ["San Antonio", "Bexar County \u2022 South-Central Texas", "CITY", 29.4241, -98.4936],
+      ["Amarillo", "Potter County \u2022 Texas Panhandle", "CITY", 35.2220, -101.8313],
+      ["El Paso", "El Paso County \u2022 Trans-Pecos", "CITY", 31.7619, -106.4850],
+      ["Alpine", "Brewster County \u2022 Big Bend & Davis Mountains", "TOWN", 30.3585, -103.6610],
+      ["Lufkin", "Angelina County \u2022 East Texas Pineywoods", "CITY", 31.3382, -94.7291],
+      ["Laredo", "Webb County \u2022 South Texas Brush Country", "CITY", 27.5036, -99.5076]
+    ]
+  }
+}

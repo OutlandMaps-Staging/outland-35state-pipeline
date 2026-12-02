@@ -1,0 +1,324 @@
+name: Stage Wave 1C — 35-State LiDAR / 3DEP HD Terrain (Block Matrix)
+
+on:
+  workflow_dispatch:
+    inputs:
+      states:
+        description: "Comma-separated 2-letter target states (or 'all' — auto-batched <= 240 matrix jobs)"
+        required: false
+        type: string
+        default: "ri,de,vt,nh,ct,me"
+      source:
+        description: "Elevation source engine"
+        required: false
+        type: choice
+        options: [auto, mapterhorn, prd-tnm]
+        default: "auto"
+      include_base:
+        description: "Also ensure {st}_terrain_z0_12.pmtiles is staged"
+        required: false
+        type: boolean
+        default: true
+      max_parallel:
+        description: "Max concurrent matrix runners (default 4 while 15-state z17 drains; up to 16 after)"
+        required: false
+        type: number
+        default: 4
+      download_threads:
+        description: "HTTP/2 concurrent range threads per runner (default 16)"
+        required: false
+        type: number
+        default: 16
+      resume:
+        description: "Skip blocks already verified in staging"
+        required: false
+        type: boolean
+        default: true
+      dry_run:
+        description: "Plan without writing to R2"
+        required: false
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+env:
+  FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: "true"
+  R2_STAGING_BUCKET: "outland-35state-staging"
+  PYTHONPATH: "."
+
+concurrency:
+  group: stage-35state-lidar-${{ inputs.states || 'batch' }}
+  cancel-in-progress: false
+
+jobs:
+  plan:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    outputs:
+      shards_json: ${{ steps.meta.outputs.shards_json }}
+      states_json: ${{ steps.meta.outputs.states_json }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install Minimal Planner Deps
+        run: python3 -m pip install --break-system-packages -q mercantile shapely numpy pmtiles
+      - id: meta
+        env:
+          INPUT_STATES: ${{ inputs.states || 'ri,de,vt,nh,ct,me' }}
+          INPUT_SOURCE: ${{ inputs.source || 'auto' }}
+        run: |
+          set -euo pipefail
+          python3 - << 'PYEOF' > /tmp/lidar_plan_out.json
+          import json, math, os, subprocess, sys
+          from pipeline.orchestrator.safety import validate_state_code
+          from pipeline.orchestrator.orchestrator import PRIORITY_FAST_FIRST
+
+          raw = os.environ["INPUT_STATES"].strip().lower()
+          source = os.environ["INPUT_SOURCE"].strip().lower()
+          if raw == "all":
+              states = list(PRIORITY_FAST_FIRST)
+          else:
+              states = []
+              seen = set()
+              for tok in raw.split(","):
+                  tok = tok.strip()
+                  if tok:
+                      st = validate_state_code(tok, allow_national=False)
+                      if st not in seen:
+                          seen.add(st)
+                          states.append(st)
+
+          all_shards = []
+          for st in states:
+              plan_file = f"/tmp/lidar_plan_{st}.json"
+              subprocess.run(
+                  [
+                      sys.executable, "-m", "pipeline.lidar.engine", "plan",
+                      "--state", st,
+                      "--registry", "catalog/registry_35states.json",
+                      "--lidar-catalog", "catalog/sat_lidar_sources.json",
+                      "--source", source,
+                      "--out", plan_file,
+                  ],
+                  check=True,
+              )
+              p = json.loads(open(plan_file, encoding="utf-8").read())
+              blocks = []
+              for b in p.get("blocks") or p.get("shards") or []:
+                  if isinstance(b, dict):
+                      bk = b.get("block") or b.get("blockKey") or b.get("id")
+                      if bk:
+                          blocks.append(str(bk))
+                  elif isinstance(b, str):
+                      blocks.append(b)
+              if not blocks:
+                  all_shards.append({"state": st, "blocks": "all"})
+              else:
+                  # Pack blocks into <= 240 total GHA matrix jobs (well inside 256 limit)
+                  per_job = max(1, math.ceil(len(blocks) / max(1, 240 // max(1, len(states)))))
+                  for i in range(0, len(blocks), per_job):
+                      all_shards.append({"state": st, "blocks": ",".join(blocks[i:i + per_job])})
+
+          if len(all_shards) > 240:
+              # Fallback: one job per state if still above 240
+              all_shards = [{"state": st, "blocks": "all"} for st in states]
+
+          print(json.dumps({"states": states, "shards": all_shards}))
+          PYEOF
+          STATES_JSON=$(python3 -c 'import json; d=json.load(open("/tmp/lidar_plan_out.json")); print(json.dumps(d["states"]))')
+          SHARDS_JSON=$(python3 -c 'import json; d=json.load(open("/tmp/lidar_plan_out.json")); print(json.dumps(d["shards"]))')
+          echo "states_json=$STATES_JSON" >> "$GITHUB_OUTPUT"
+          echo "shards_json=$SHARDS_JSON" >> "$GITHUB_OUTPUT"
+          echo "Planned LiDAR jobs: $(python3 -c 'import json; print(len(json.load(open("/tmp/lidar_plan_out.json"))["shards"]))') across states=$STATES_JSON"
+
+  stage-lidar-base:
+    needs: [plan]
+    if: ${{ inputs.include_base }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      max-parallel: ${{ inputs.max_parallel }}
+      matrix:
+        state: ${{ fromJson(needs.plan.outputs.states_json) }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Free Runner Disk Space
+        run: |
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL /usr/local/share/boost /usr/share/swift || true
+          mkdir -p /tmp/lidar_base_out
+          df -h /
+
+      - name: Install Base Terrain Deps & go-pmtiles
+        env:
+          R2_ACCOUNT_ID: ${{ secrets.R2_ACCOUNT_ID }}
+          R2_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+          R2_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+        run: |
+          set -euo pipefail
+          python3 -m pip install --break-system-packages -q boto3 requests numpy pillow shapely mercantile pmtiles
+          if python3 -m pipeline.orchestrator.r2_sync download \
+               --key national/tools/linux_x86_64_tools.tar.gz \
+               --out /tmp/linux_x86_64_tools.tar.gz \
+               --min-free-gb 10.0; then
+            sudo tar -xzf /tmp/linux_x86_64_tools.tar.gz -C /usr/local/bin pmtiles
+            sudo chmod +x /usr/local/bin/pmtiles
+            rm -f /tmp/linux_x86_64_tools.tar.gz
+          else
+            PMTILES_URL=$(curl -fsSL -H "User-Agent: Outland35StateBuilder/1.0" -H "Authorization: Bearer ${{ secrets.GITHUB_TOKEN }}" \
+              https://api.github.com/repos/protomaps/go-pmtiles/releases/latest \
+              | grep -Eo 'https://[^"]+Linux_x86_64\.tar\.gz' | head -n 1)
+            curl -fsSL "$PMTILES_URL" | sudo tar -xz -C /usr/local/bin pmtiles
+            sudo chmod +x /usr/local/bin/pmtiles
+          fi
+
+      - name: Extract & Upload State Base Terrain (z0-12, Once Per State)
+        env:
+          TARGET_STATE: ${{ matrix.state }}
+          DL_THREADS: ${{ inputs.download_threads }}
+          RESUME: ${{ inputs.resume }}
+          DRY_RUN: ${{ inputs.dry_run }}
+          R2_ACCOUNT_ID: ${{ secrets.R2_ACCOUNT_ID }}
+          R2_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+          R2_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+        run: |
+          set -euo pipefail
+          python3 -c 'import os; from pipeline.orchestrator.safety import validate_state_code; validate_state_code(os.environ["TARGET_STATE"], allow_national=False)'
+          COMMON_FLAGS=()
+          if [ "$RESUME" = "true" ]; then COMMON_FLAGS+=(--resume); fi
+          if [ "$DRY_RUN" = "true" ]; then COMMON_FLAGS+=(--dry-run); fi
+          python3 -u -m pipeline.lidar.engine build-base \
+            --state "$TARGET_STATE" \
+            --out-dir /tmp/lidar_base_out \
+            --download-threads "$DL_THREADS" \
+            --upload-r2 \
+            --cleanup \
+            --min-free-gb 10.0 \
+            "${COMMON_FLAGS[@]}"
+          rm -rf /tmp/lidar_base_out
+
+  stage-lidar:
+    needs: [plan]
+    runs-on: ubuntu-latest
+    timeout-minutes: 180
+    strategy:
+      fail-fast: false
+      max-parallel: ${{ inputs.max_parallel }}
+      matrix:
+        shard: ${{ fromJson(needs.plan.outputs.shards_json) }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Free Runner Disk Space
+        run: |
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL /usr/local/share/boost /usr/share/swift || true
+          mkdir -p /tmp/lidar_out
+          df -h /
+
+      - name: Install LiDAR / Elevation Deps & go-pmtiles
+        env:
+          R2_ACCOUNT_ID: ${{ secrets.R2_ACCOUNT_ID }}
+          R2_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+          R2_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+        run: |
+          set -euo pipefail
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq gdal-bin curl python3-pip
+          python3 -m pip install --break-system-packages -q \
+            boto3 aiohttp requests rasterio numpy pillow shapely mercantile pmtiles
+
+          if python3 -m pipeline.orchestrator.r2_sync download \
+               --key national/tools/linux_x86_64_tools.tar.gz \
+               --out /tmp/linux_x86_64_tools.tar.gz \
+               --min-free-gb 10.0; then
+            sudo tar -xzf /tmp/linux_x86_64_tools.tar.gz -C /usr/local/bin pmtiles
+            sudo chmod +x /usr/local/bin/pmtiles
+            rm -f /tmp/linux_x86_64_tools.tar.gz
+          else
+            PMTILES_URL=$(curl -fsSL -H "User-Agent: Outland35StateBuilder/1.0" -H "Authorization: Bearer ${{ secrets.GITHUB_TOKEN }}" \
+              https://api.github.com/repos/protomaps/go-pmtiles/releases/latest \
+              | grep -Eo 'https://[^"]+Linux_x86_64\.tar\.gz' | head -n 1)
+            curl -fsSL "$PMTILES_URL" | sudo tar -xz -C /usr/local/bin pmtiles
+            sudo chmod +x /usr/local/bin/pmtiles
+          fi
+
+      - name: Extract & Stream LiDAR Terrarium Blocks (HTTP/2 + 16 Threads)
+        env:
+          TARGET_STATE: ${{ matrix.shard.state }}
+          TARGET_BLOCKS: ${{ matrix.shard.blocks }}
+          INPUT_SOURCE: ${{ inputs.source || 'auto' }}
+          DL_THREADS: ${{ inputs.download_threads }}
+          RESUME: ${{ inputs.resume }}
+          DRY_RUN: ${{ inputs.dry_run }}
+          R2_ACCOUNT_ID: ${{ secrets.R2_ACCOUNT_ID }}
+          R2_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+          R2_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+        run: |
+          set -euo pipefail
+          python3 -c 'import os; from pipeline.orchestrator.safety import validate_state_code; validate_state_code(os.environ["TARGET_STATE"], allow_national=False)'
+
+          COMMON_FLAGS=()
+          if [ "$RESUME" = "true" ]; then COMMON_FLAGS+=(--resume); fi
+          if [ "$DRY_RUN" = "true" ]; then COMMON_FLAGS+=(--dry-run); fi
+
+          if [ "$TARGET_BLOCKS" = "all" ]; then
+            python3 -u -m pipeline.lidar.engine build-hd \
+              --state "$TARGET_STATE" \
+              --blocks all \
+              --source "$INPUT_SOURCE" \
+              --out-dir /tmp/lidar_out \
+              --download-threads "$DL_THREADS" \
+              --upload-r2 \
+              --cleanup \
+              --min-free-gb 10.0 \
+              "${COMMON_FLAGS[@]}"
+          else
+            IFS=',' read -ra BLK_ARR <<< "$TARGET_BLOCKS"
+            for BLK in "${BLK_ARR[@]}"; do
+              python3 -u -m pipeline.lidar.engine build-hd \
+                --state "$TARGET_STATE" \
+                --block "$BLK" \
+                --source "$INPUT_SOURCE" \
+                --out-dir /tmp/lidar_out \
+                --download-threads "$DL_THREADS" \
+                --upload-r2 \
+                --cleanup \
+                --min-free-gb 10.0 \
+                "${COMMON_FLAGS[@]}"
+            done
+          fi
+          rm -rf /tmp/lidar_out
+          df -h /
+
+  publish-manifests:
+    needs: [plan, stage-lidar-base, stage-lidar]
+    if: ${{ !cancelled() && needs.plan.result == 'success' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - run: python3 -m pip install --break-system-packages -q boto3
+      - name: Update State Staging & Drop-In Manifests
+        env:
+          STATES_JSON: ${{ needs.plan.outputs.states_json }}
+          DRY_RUN: ${{ inputs.dry_run }}
+          R2_ACCOUNT_ID: ${{ secrets.R2_ACCOUNT_ID }}
+          R2_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+          R2_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+        run: |
+          set -euo pipefail
+          python3 - << 'PYEOF'
+          import json, os, subprocess, sys
+          states = json.loads(os.environ["STATES_JSON"])
+          dry = os.environ["DRY_RUN"] == "true"
+          for st in states:
+              cmd = [
+                  sys.executable, "-u", "-m", "pipeline.orchestrator.r2_sync",
+                  "publish-manifests", "--state", st, "--registry", "catalog/registry_35states.json",
+              ]
+              if dry:
+                  cmd.append("--dry-run")
+              subprocess.run(cmd, check=True)
+          PYEOF

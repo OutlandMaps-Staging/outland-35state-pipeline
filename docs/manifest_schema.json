@@ -1,0 +1,618 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://outlandmaps.com/schemas/35state-staging-manifest.v1.json",
+  "title": "Outland Maps 35-State High-Speed Acquisition & Staging Manifest Schema",
+  "description": "Canonical JSON Schema covering (1) StateStagingManifest (states/{st}/staging_manifest.json), (2) NationalManifest (national/national_manifest.json), (3) ShardCheckpoint (checkpoints/{st}/{shard_id}.json), and (4) DropInProdManifest (states/{st}/manifest.dropin.json) for the isolated outland-35state-staging R2 bucket.",
+  "oneOf": [
+    { "$ref": "#/$defs/StateStagingManifest" },
+    { "$ref": "#/$defs/NationalManifest" },
+    { "$ref": "#/$defs/ShardCheckpoint" },
+    { "$ref": "#/$defs/DropInProdManifest" }
+  ],
+  "$defs": {
+    "TargetStateCode": {
+      "type": "string",
+      "description": "Strictly one of the 35 expansion states (lowercase 2-letter USPS code). All 15 existing production states (az, co, fl, ia, id, in, mt, nm, nv, oh, sd, ut, va, wi, wy) are explicitly excluded.",
+      "enum": [
+        "ak", "al", "ar", "ca", "ct", "de", "ga", "hi", "il", "ks",
+        "ky", "la", "ma", "md", "me", "mi", "mn", "mo", "ms", "nc",
+        "nd", "ne", "nh", "nj", "ny", "ok", "or", "pa", "ri", "sc",
+        "tn", "tx", "vt", "wa", "wv"
+      ]
+    },
+    "StagingBucketName": {
+      "type": "string",
+      "const": "outland-35state-staging",
+      "description": "Hard-locked isolated staging bucket. NEVER any outland-{st}-packs production bucket."
+    },
+    "Sha256Hex": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{64}$",
+      "description": "Lowercase 64-character hex SHA-256 digest matching R2 S3 object Metadata.sha256."
+    },
+    "IsoUtcTimestamp": {
+      "type": "string",
+      "format": "date-time",
+      "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(\\.[0-9]+)?Z$"
+    },
+    "BBox4": {
+      "type": "array",
+      "description": "[minLon, minLat, maxLon, maxLat] in EPSG:4326. Alaska antimeridian boxes may use extended longitudes in [-195, 195].",
+      "items": {
+        "type": "number",
+        "minimum": -195.0,
+        "maximum": 195.0
+      },
+      "minItems": 4,
+      "maxItems": 4
+    },
+    "SafeDropInFilename": {
+      "type": "string",
+      "pattern": "^[a-z0-9][a-z0-9._-]{0,127}\\.(pmtiles|db|json)$",
+      "description": "Exact production Cloudflare Worker SAFE_OBJECT_KEY_RE flat basename (no slashes)."
+    },
+    "StagingObjectKey": {
+      "type": "string",
+      "pattern": "^(national|states/(ak|al|ar|ca|ct|de|ga|hi|il|ks|ky|la|ma|md|me|mi|mn|mo|ms|nc|nd|ne|nh|nj|ny|ok|or|pa|ri|sc|tn|tx|vt|wa|wv)|checkpoints/(national|ak|al|ar|ca|ct|de|ga|hi|il|ks|ky|la|ma|md|me|mi|mn|mo|ms|nc|nd|ne|nh|nj|ny|ok|or|pa|ri|sc|tn|tx|vt|wa|wv)|benchmarks|tmp)(/[A-Za-z0-9._-]+)+$",
+      "not": {
+        "pattern": "(^|/)\\.{1,2}(/|$)"
+      },
+      "description": "Canonical R2 key inside outland-35state-staging. Allows national/ and checkpoints/national/, restricts segments to [A-Za-z0-9._-]+ with no trailing slash or backslashes, structurally blocks '.' and '..' path traversal, and rejects root keys and all 15 existing production state codes."
+    },
+    "LayerType": {
+      "type": "string",
+      "enum": [
+        "basemap",
+        "parcels",
+        "public_hunt",
+        "search_db",
+        "sat_base",
+        "sat_hd",
+        "sat_z17",
+        "terrain_base",
+        "terrain_hd",
+        "lidar_cog_index",
+        "normalized_vector",
+        "regions_geojson",
+        "national_bulk"
+      ]
+    },
+    "ArtifactFormat": {
+      "type": "string",
+      "enum": [
+        "pmtiles_mvt",
+        "pmtiles_webp_lossy",
+        "pmtiles_webp_lossless_terrarium",
+        "pmtiles_png_terrarium",
+        "sqlite_fts5",
+        "geoparquet",
+        "geojson",
+        "geopackage",
+        "filegdb_zip",
+        "shapefile_zip",
+        "text_zip",
+        "json"
+      ]
+    },
+    "VerificationStatus": {
+      "type": "string",
+      "enum": [
+        "pending",
+        "verified_local",
+        "uploaded_unverified",
+        "verified_r2",
+        "failed"
+      ]
+    },
+    "SourceProvenance": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["provider", "sourceType", "urls", "license", "fetchedAtUtc"],
+      "properties": {
+        "provider": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Human/machine provider identifier, e.g. 'mpc_naip', 'mapterhorn', 'usgs_prd_tnm', 'openfreemap', 'txgio_stratmap'."
+        },
+        "sourceType": {
+          "type": "string",
+          "enum": [
+            "bulk_geoparquet",
+            "bulk_gpkg",
+            "bulk_gdb",
+            "bulk_shp_zip",
+            "bulk_text_zip",
+            "pmtiles_range_extract",
+            "cog_stac_stream",
+            "cog_s3_stream",
+            "arcgis_rest_oid_parallel",
+            "xyz_tile_fallback",
+            "derived_downsample",
+            "national_clip"
+          ]
+        },
+        "urls": {
+          "type": "array",
+          "items": { "type": "string", "format": "uri" },
+          "minItems": 1
+        },
+        "license": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Verified open/public-domain redistribution license (e.g. 'US Federal Public Domain', 'Copernicus Open Data', 'State Open Data', 'ODbL/OpenFreeMap'). Commercial EULA sources (Maxar NextView, SPOT) are forbidden."
+        },
+        "datasetVersion": { "type": ["string", "null"] },
+        "acquisitionYears": {
+          "type": "array",
+          "items": { "type": "integer", "minimum": 1990, "maximum": 2035 }
+        },
+        "fetchedAtUtc": { "$ref": "#/$defs/IsoUtcTimestamp" },
+        "notes": { "type": ["string", "null"] }
+      }
+    },
+    "ZoomRange": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["minZoom", "maxZoom"],
+      "properties": {
+        "minZoom": { "type": "integer", "minimum": 0, "maximum": 22 },
+        "maxZoom": { "type": "integer", "minimum": 0, "maximum": 22 }
+      }
+    },
+    "ElevationStats": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["minMeters", "maxMeters", "encoding", "verticalDatum", "noDataPixelPct"],
+      "properties": {
+        "minMeters": { "type": "number", "minimum": -150.0, "maximum": 6500.0 },
+        "maxMeters": { "type": "number", "minimum": -150.0, "maximum": 6500.0 },
+        "encoding": { "type": "string", "enum": ["terrarium_rgb_lossless_webp", "terrarium_rgb_png"] },
+        "tilePixels": { "type": "integer", "enum": [512] },
+        "verticalDatum": { "type": "string", "minLength": 1, "description": "e.g. 'NAVD88' or 'EGM2008/NAVD88 (Mapterhorn)'" },
+        "noDataPixelPct": { "type": "number", "minimum": 0.0, "maximum": 100.0 }
+      }
+    },
+    "RasterStats": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["tilePixels", "compression", "channels"],
+      "properties": {
+        "tilePixels": { "type": "integer", "enum": [256, 512] },
+        "compression": { "type": "string", "enum": ["webp_lossy_vp8", "webp_lossless_vp8l", "png"] },
+        "webpQuality": { "type": ["integer", "null"], "minimum": 1, "maximum": 100 },
+        "channels": { "type": "integer", "enum": [3] },
+        "partIndex": { "type": ["integer", "null"], "minimum": 0 },
+        "partTotal": { "type": ["integer", "null"], "minimum": 1 },
+        "nodataOmittedTiles": { "type": ["integer", "null"], "minimum": 0 },
+        "httpErrorTiles": { "type": ["integer", "null"], "minimum": 0 }
+      }
+    },
+    "ArtifactRecord": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "artifactId",
+        "stateCode",
+        "layerType",
+        "format",
+        "r2Bucket",
+        "r2Key",
+        "filename",
+        "sizeBytes",
+        "sha256",
+        "bbox",
+        "crs",
+        "provenance",
+        "verificationStatus",
+        "createdAtUtc"
+      ],
+      "properties": {
+        "artifactId": {
+          "type": "string",
+          "pattern": "^[a-z0-9][a-z0-9._-]{1,127}$",
+          "description": "Unique stable identifier within manifest (e.g. 'tx_sat_r1_z17-part0000' or 'national_padus_4_1_fee')."
+        },
+        "stateCode": {
+          "oneOf": [
+            { "$ref": "#/$defs/TargetStateCode" },
+            { "const": "national" }
+          ]
+        },
+        "regionId": {
+          "type": ["string", "null"],
+          "pattern": "^r[1-9][0-9]*$",
+          "description": "Region ID ('r1'..'rN') for regional HD/z17 artifacts; null for statewide or block-indexed LiDAR."
+        },
+        "blockKey": {
+          "type": ["string", "null"],
+          "pattern": "^[678]-[0-9]+-[0-9]+$",
+          "description": "Slippy grid block key for LiDAR terrain_hd artifacts (ONLY z6, z7, or z8; NEVER z9)."
+        },
+        "layerType": { "$ref": "#/$defs/LayerType" },
+        "format": { "$ref": "#/$defs/ArtifactFormat" },
+        "dropInReady": {
+          "type": "boolean",
+          "description": "True if this file sits under states/{st}/ready/ and can be copied verbatim to outland-{st}-packs/{filename}."
+        },
+        "r2Bucket": { "$ref": "#/$defs/StagingBucketName" },
+        "r2Key": { "$ref": "#/$defs/StagingObjectKey" },
+        "filename": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 160
+        },
+        "sizeBytes": { "type": "integer", "minimum": 1 },
+        "sha256": { "$ref": "#/$defs/Sha256Hex" },
+        "bbox": { "$ref": "#/$defs/BBox4" },
+        "crs": {
+          "type": "string",
+          "minLength": 1,
+          "description": "e.g. 'EPSG:3857' for PMTiles web tiles, 'EPSG:4326' for GeoParquet/GeoJSON/SQLite."
+        },
+        "verticalDatum": {
+          "type": ["string", "null"],
+          "description": "Required for terrain/LiDAR artifacts (e.g. 'NAVD88', 'EGM2008/NAVD88'); null for non-elevation."
+        },
+        "zoomRange": {
+          "oneOf": [
+            { "$ref": "#/$defs/ZoomRange" },
+            { "type": "null" }
+          ]
+        },
+        "tileCount": { "type": ["integer", "null"], "minimum": 0 },
+        "featureCount": { "type": ["integer", "null"], "minimum": 0 },
+        "vectorLayers": {
+          "type": ["array", "null"],
+          "items": { "type": "string" }
+        },
+        "rasterStats": {
+          "oneOf": [
+            { "$ref": "#/$defs/RasterStats" },
+            { "type": "null" }
+          ]
+        },
+        "elevationStats": {
+          "oneOf": [
+            { "$ref": "#/$defs/ElevationStats" },
+            { "type": "null" }
+          ]
+        },
+        "pmtilesVerified": { "type": ["boolean", "null"] },
+        "provenance": { "$ref": "#/$defs/SourceProvenance" },
+        "verificationStatus": { "$ref": "#/$defs/VerificationStatus" },
+        "verifiedAtUtc": {
+          "oneOf": [
+            { "$ref": "#/$defs/IsoUtcTimestamp" },
+            { "type": "null" }
+          ]
+        },
+        "createdAtUtc": { "$ref": "#/$defs/IsoUtcTimestamp" }
+      }
+    },
+    "ParcelCoverageAudit": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["status", "rawFeatureCount", "tiledFeatureCount", "sourceType"],
+      "properties": {
+        "status": {
+          "type": "string",
+          "enum": ["complete", "partial", "unavailable"]
+        },
+        "countiesCovered": { "type": ["integer", "null"], "minimum": 0 },
+        "countiesTotal": { "type": ["integer", "null"], "minimum": 0 },
+        "rawFeatureCount": { "type": "integer", "minimum": 0 },
+        "tiledFeatureCount": { "type": "integer", "minimum": 0 },
+        "tileFilter": { "type": ["string", "null"], "description": "e.g. 'acres >= 0.5' or null if unfiltered." },
+        "minZoom": { "type": ["integer", "null"], "enum": [10, 11, null] },
+        "maxZoom": { "type": ["integer", "null"], "enum": [14, null] },
+        "sliceFailureRatePct": { "type": ["number", "null"], "minimum": 0.0, "maximum": 100.0 },
+        "sourceType": {
+          "type": "string",
+          "enum": ["bulk_geoparquet", "bulk_gpkg", "bulk_gdb", "bulk_shp_zip", "arcgis_rest_oid_parallel", "none"]
+        },
+        "sourceUrls": {
+          "type": "array",
+          "items": { "type": "string", "format": "uri" }
+        },
+        "caveats": { "type": ["string", "null"] }
+      }
+    },
+    "PublicHuntLayerCounts": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "public_lands",
+        "mt_gmu",
+        "elk_zones",
+        "motorized_rules",
+        "mt_bma",
+        "wilderness",
+        "usfs_trails",
+        "usfs_mvum",
+        "mt_burns",
+        "mt_fwp_access"
+      ],
+      "properties": {
+        "public_lands": { "type": "integer", "minimum": 1 },
+        "mt_gmu": { "type": "integer", "minimum": 0 },
+        "elk_zones": { "type": "integer", "minimum": 0 },
+        "motorized_rules": { "type": "integer", "minimum": 0 },
+        "mt_bma": { "type": "integer", "minimum": 0 },
+        "wilderness": { "type": "integer", "minimum": 0 },
+        "usfs_trails": { "type": "integer", "minimum": 0 },
+        "usfs_mvum": { "type": "integer", "minimum": 0 },
+        "mt_burns": { "type": "integer", "minimum": 0 },
+        "mt_fwp_access": { "type": "integer", "minimum": 0 }
+      }
+    },
+    "SearchDbStats": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["totalRows", "byKind", "ftsRebuilt", "readOnlyVerified", "gnisIncluded"],
+      "properties": {
+        "totalRows": { "type": "integer", "minimum": 1000 },
+        "byKind": {
+          "type": "object",
+          "additionalProperties": { "type": "integer", "minimum": 0 }
+        },
+        "ftsRebuilt": { "type": "boolean", "const": true },
+        "readOnlyVerified": { "type": "boolean", "const": true },
+        "gnisIncluded": { "type": "boolean", "const": true }
+      }
+    },
+    "RegionDefinition": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "title", "subtitle", "bbox"],
+      "properties": {
+        "id": { "type": "string", "pattern": "^r[1-9][0-9]*$" },
+        "title": { "type": "string", "minLength": 1 },
+        "subtitle": { "type": "string", "minLength": 1 },
+        "bbox": { "$ref": "#/$defs/BBox4" },
+        "polygonClipped": { "type": "boolean" },
+        "bufferMiles": { "type": "number", "minimum": 0.0, "maximum": 10.0 }
+      }
+    },
+    "QaGateResult": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["gateId", "passed", "detail"],
+      "properties": {
+        "gateId": { "type": "string", "minLength": 1 },
+        "passed": { "type": "boolean" },
+        "detail": { "type": "string" }
+      }
+    },
+    "StateStagingManifest": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "manifestKind",
+        "schemaVersion",
+        "stateCode",
+        "stateName",
+        "wildlifeAgencyCode",
+        "unitLabel",
+        "r2Bucket",
+        "r2StatePrefix",
+        "builtAtUtc",
+        "bbox",
+        "regions",
+        "tiersStatus",
+        "artifacts",
+        "qaPassed",
+        "qaGates"
+      ],
+      "properties": {
+        "manifestKind": { "const": "state_staging_manifest" },
+        "schemaVersion": { "const": "1.0.0" },
+        "stateCode": { "$ref": "#/$defs/TargetStateCode" },
+        "stateName": { "type": "string", "minLength": 2 },
+        "wildlifeAgencyCode": {
+          "type": "string",
+          "pattern": "^[A-Z0-9_]{2,16}$",
+          "description": "Official state wildlife agency code emitted in public_lands.agencyCode (e.g. TPWD, PGC, WDFW, ADFG)."
+        },
+        "unitLabel": { "type": "string", "minLength": 1 },
+        "r2Bucket": { "$ref": "#/$defs/StagingBucketName" },
+        "r2StatePrefix": {
+          "type": "string",
+          "pattern": "^states/(ak|al|ar|ca|ct|de|ga|hi|il|ks|ky|la|ma|md|me|mi|mn|mo|ms|nc|nd|ne|nh|nj|ny|ok|or|pa|ri|sc|tn|tx|vt|wa|wv)/$"
+        },
+        "builtAtUtc": { "$ref": "#/$defs/IsoUtcTimestamp" },
+        "bbox": { "$ref": "#/$defs/BBox4" },
+        "regions": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/RegionDefinition" },
+          "minItems": 1
+        },
+        "tiersStatus": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["core", "lidar", "sat_hd", "sat_z17"],
+          "properties": {
+            "core": { "type": "string", "enum": ["pending", "in_progress", "complete", "failed"] },
+            "lidar": { "type": "string", "enum": ["pending", "in_progress", "complete", "failed"] },
+            "sat_hd": { "type": "string", "enum": ["pending", "in_progress", "complete", "failed"] },
+            "sat_z17": { "type": "string", "enum": ["pending", "in_progress", "complete", "skipped_policy", "failed"] }
+          }
+        },
+        "parcelCoverage": {
+          "oneOf": [
+            { "$ref": "#/$defs/ParcelCoverageAudit" },
+            { "type": "null" }
+          ]
+        },
+        "publicHuntLayerCounts": {
+          "oneOf": [
+            { "$ref": "#/$defs/PublicHuntLayerCounts" },
+            { "type": "null" }
+          ]
+        },
+        "searchDbStats": {
+          "oneOf": [
+            { "$ref": "#/$defs/SearchDbStats" },
+            { "type": "null" }
+          ]
+        },
+        "artifacts": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/ArtifactRecord" }
+        },
+        "totalReadyBytes": { "type": "integer", "minimum": 0 },
+        "totalNormalizedBytes": { "type": "integer", "minimum": 0 },
+        "qaPassed": { "type": "boolean" },
+        "qaGates": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/QaGateResult" }
+        },
+        "qaWarnings": {
+          "type": "array",
+          "items": { "type": "string" }
+        }
+      }
+    },
+    "NationalManifest": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "manifestKind",
+        "schemaVersion",
+        "r2Bucket",
+        "r2Prefix",
+        "builtAtUtc",
+        "openFreeMapPinnedVersion",
+        "datasets",
+        "totalBytes"
+      ],
+      "properties": {
+        "manifestKind": { "const": "national_manifest" },
+        "schemaVersion": { "const": "1.0.0" },
+        "r2Bucket": { "$ref": "#/$defs/StagingBucketName" },
+        "r2Prefix": { "const": "national/" },
+        "builtAtUtc": { "$ref": "#/$defs/IsoUtcTimestamp" },
+        "openFreeMapPinnedVersion": {
+          "type": "string",
+          "pattern": "^[0-9]{8}_[0-9]{6}_pt$"
+        },
+        "datasets": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/ArtifactRecord" },
+          "minItems": 1
+        },
+        "totalBytes": { "type": "integer", "minimum": 1 }
+      }
+    },
+    "ShardCheckpoint": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "manifestKind",
+        "schemaVersion",
+        "shardId",
+        "stateCode",
+        "layerType",
+        "status",
+        "updatedAtUtc"
+      ],
+      "properties": {
+        "manifestKind": { "const": "shard_checkpoint" },
+        "schemaVersion": { "const": "1.0.0" },
+        "shardId": { "type": "string", "pattern": "^[a-z0-9][a-z0-9._-]{1,127}$" },
+        "stateCode": {
+          "oneOf": [
+            { "$ref": "#/$defs/TargetStateCode" },
+            { "const": "national" }
+          ]
+        },
+        "regionId": { "type": ["string", "null"] },
+        "layerType": { "$ref": "#/$defs/LayerType" },
+        "partIndex": { "type": ["integer", "null"], "minimum": 0 },
+        "partTotal": { "type": ["integer", "null"], "minimum": 1 },
+        "status": { "type": "string", "enum": ["in_progress", "completed", "failed", "skipped_existing"] },
+        "r2Key": {
+          "oneOf": [
+            { "$ref": "#/$defs/StagingObjectKey" },
+            { "type": "null" }
+          ]
+        },
+        "sizeBytes": { "type": ["integer", "null"], "minimum": 0 },
+        "sha256": {
+          "oneOf": [
+            { "$ref": "#/$defs/Sha256Hex" },
+            { "type": "null" }
+          ]
+        },
+        "elapsedSec": { "type": ["number", "null"], "minimum": 0.0 },
+        "throughputTilesPerSec": { "type": ["number", "null"], "minimum": 0.0 },
+        "throughputMbPerSec": { "type": ["number", "null"], "minimum": 0.0 },
+        "runnerVenue": { "type": ["string", "null"], "enum": ["github_actions", "local_windows", null] },
+        "errorMessage": { "type": ["string", "null"] },
+        "updatedAtUtc": { "$ref": "#/$defs/IsoUtcTimestamp" }
+      }
+    },
+    "DropInFileEntry": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["name", "sizeBytes", "sha256"],
+      "properties": {
+        "name": { "$ref": "#/$defs/SafeDropInFilename" },
+        "sizeBytes": { "type": "integer", "minimum": 1 },
+        "sha256": { "$ref": "#/$defs/Sha256Hex" }
+      }
+    },
+    "DropInProdManifest": {
+      "type": "object",
+      "description": "100% drop-in compatible with MontanaFree/outland-z17-builder tools/deploy_r2.py manifest.json schema for zero-rework promotion to outland-{st}-packs.",
+      "additionalProperties": false,
+      "required": ["version", "core", "regions"],
+      "properties": {
+        "version": {
+          "type": "string",
+          "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}-[0-9]{4}$"
+        },
+        "core": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["id", "title", "subtitle", "files"],
+          "properties": {
+            "id": { "const": "core" },
+            "title": { "type": "string", "minLength": 1 },
+            "subtitle": { "type": "string", "minLength": 1 },
+            "files": {
+              "type": "array",
+              "items": { "$ref": "#/$defs/DropInFileEntry" }
+            }
+          }
+        },
+        "regions": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["id", "title", "subtitle", "bbox", "hdFiles", "lidarFiles", "ultraZ17Files"],
+            "properties": {
+              "id": { "type": "string", "pattern": "^r[1-9][0-9]*$" },
+              "title": { "type": "string", "minLength": 1 },
+              "subtitle": { "type": "string", "minLength": 1 },
+              "bbox": { "$ref": "#/$defs/BBox4" },
+              "hdFiles": {
+                "type": "array",
+                "items": { "$ref": "#/$defs/DropInFileEntry" }
+              },
+              "lidarFiles": {
+                "type": "array",
+                "items": { "$ref": "#/$defs/DropInFileEntry" }
+              },
+              "ultraZ17Files": {
+                "type": "array",
+                "items": { "$ref": "#/$defs/DropInFileEntry" }
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}

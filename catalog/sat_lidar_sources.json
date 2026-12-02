@@ -1,0 +1,3679 @@
+{
+  "schema_version": "1.0.0",
+  "generated_at_utc": "2026-12-02T09:40:00Z",
+  "owner": "scout-sat-lidar",
+  "scope": {
+    "target_state_count": 35,
+    "conus_state_count": 33,
+    "non_conus_states": [
+      "ak",
+      "hi"
+    ],
+    "excluded_existing_15_states": [
+      "az",
+      "co",
+      "fl",
+      "ia",
+      "id",
+      "in",
+      "mt",
+      "nm",
+      "nv",
+      "oh",
+      "sd",
+      "ut",
+      "va",
+      "wi",
+      "wy"
+    ],
+    "target_states": [
+      "ak",
+      "al",
+      "ar",
+      "ca",
+      "ct",
+      "de",
+      "ga",
+      "hi",
+      "il",
+      "ks",
+      "ky",
+      "la",
+      "ma",
+      "md",
+      "me",
+      "mi",
+      "mn",
+      "mo",
+      "ms",
+      "nc",
+      "nd",
+      "ne",
+      "nh",
+      "nj",
+      "ny",
+      "ok",
+      "or",
+      "pa",
+      "ri",
+      "sc",
+      "tn",
+      "tx",
+      "vt",
+      "wa",
+      "wv"
+    ],
+    "overlap_with_existing_15": 0
+  },
+  "executive_recommendations": {
+    "hd_satellite_conus_33": {
+      "primary": "Microsoft Planetary Computer NAIP STAC (`naip`) -> direct Azure Blob COG range reads",
+      "why": "100% free (anonymous SAS token, zero API key, zero requester-pays), public-domain USDA NAIP 2022\u20132025 (30cm\u201360cm, 19/33 CONUS states already have full 2025 NAIP!), true GDAL COGs with internal overviews (`LAYOUT=IFDS_BEFORE_DATA`). Measured 9.4 MB/s pooled 8x locally (626x faster than USGSNAIPPlus/ImageServer at 0.015 MB/s) and multi-Gbps on Azure-hosted GitHub Actions runners!",
+      "critical_optimization": "Single-pass pyramid: derive z17 AND z14\u201316 (and z13) from the SAME NAIP COG stream/overviews instead of scraping USGSImageryOnly tile-by-tile. Always composite newest year over previous cycle per DOQQ quad because ME, ND, WV have partial latest-year ingestion.",
+      "optional_leaf_off_upgrades": "KY (`s3://kyfromabove` 3in/6in COG, 39.8 MB/s) and VT (`s3://vtopendata-prd` 15cm statewide COG, 23.5 MB/s) are verified free public AWS Open Data buckets."
+    },
+    "hd_satellite_hawaii": {
+      "primary_big_island_63pct": "Microsoft Planetary Computer NAIP STAC (`naip`, `naip:state=hi`) \u2014 239 verified 2021 0.6m US Federal Public Domain COGs covering the entire Big Island (62.7% of Hawaii land area)!",
+      "primary_remaining_islands_oahu_maui_kauai_molokai_lanai": "Copernicus Sentinel-2 L2A 10m COGs (AWS `s3://sentinel-cogs`, 23.8 MB/s, unrestricted commercial open license) for z0\u201314 + USGS Public-Domain HRO (`USGSNAIPPlus` Category=1 rasters & `SoH_Imagery/doqq_2000`) and/or `USGSImageryOnly/MapServer` z14\u201316 (live HTTP 200 across all 5 main islands; verify USGS composite license before commercial offline caching).",
+      "licensing_trap_avoided": "Hawaii `geodata.hawaii.gov` `Vivid_2022`, `Vivid_2020`, and `WV2_2018` are licensed Maxar/DigitalGlobe NextView datasets \u2014 DO NOT redistribute commercially offline!"
+    },
+    "hd_satellite_alaska": {
+      "primary_statewide_open_license": "Copernicus Sentinel-2 L2A 10m COGs via AWS Earth Search (`s3://sentinel-cogs`, 23.8 MB/s, free public S3, zero commercial/offline restrictions) + USGS Landsat C2 L2 (30m) backup for 100% AK incl. Aleutians.",
+      "secondary_usgs_tiles": "`USGSImageryOnly/MapServer` verified HTTP 200 z0\u201316 across Anchorage, Fairbanks, Juneau, Denali, Kodiak, Bethel, Utqiagvik, and Unalaska (verify USGS composite partner license for z15\u201316 offline caching).",
+      "rejected_source": "Alaska SDMI BDL (`gis.dnr.alaska.gov/terrapixel/cubeserv/OIM_BDL`) timed out (unreachable at 20s connect) and embeds commercially licensed SPOT 5/6/7 imagery.",
+      "zoom_cap_policy": "Cap statewide AK HD at z14\u201315 (~55\u201360 GiB) and restrict z16 to urban/hunting corridors; DO NOT generate statewide AK z17 (~750 GiB of 2.7x Mercator-inflated upscaled blur)."
+    },
+    "lidar_and_3dep_all_35": {
+      "primary_dropin_terrarium_pmtiles_z0_14": "Mapterhorn (`https://download.mapterhorn.com/planet.pmtiles` + `6-{x}-{y}.pmtiles`) \u2014 FREE public Cloudflare R2 CDN, 100% verified coverage across ALL 35 states including AK & HI, pre-encoded 512x512 lossless WebP (`VP8L`) Terrarium built from USGS 3DEP 1m LiDAR + 10m 3DEP + 5m AK IFSAR. Measured 15.2\u201320.6 MB/s pooled 8x locally (remove `GODEBUG=http2client=0` and parallelize by z7/z8 block to eliminate the old 2.3 MB/s serial bottleneck!).",
+      "primary_direct_3dep_cogs_1m_10m_5m": "USGS National Map `s3://prd-tnm` (`https://prd-tnm.s3.amazonaws.com/`) \u2014 100% FREE public S3 (zero requester-pays!), true GDAL COGs, measured **29.7\u201336.2 MB/s** pooled 8x locally! Use `StagedProducts/Elevation/1m/Projects/` (near-100% CONUS + ALL 6 major HI islands!) for direct 1m LiDAR DEM / optional z15 builds, `StagedProducts/Elevation/13/TIFF/USGS_Seamless_DEM_13.vrt` (830 KB daily VRT, 1,449 `/vsicurl/` COGs) for 10m gap-fill, and `StagedProducts/Elevation/OPR/Projects/AK_*` (2,544 5m IFSAR + 65,762 OPR 1m tiles) for Alaska!",
+      "critical_mpc_lidar_caveat": "Planetary Computer `3dep-lidar-dtm` is FROZEN around 2022 (0/5 coverage in ND & RI, 1/5 in HI & OR, 2/5 in CA/GA/MN/NC/WA/WV), and `3dep-seamless` is stale (2020, non-COG). Use USGS `prd-tnm` instead for bare-earth DEMs; use MPC `3dep-lidar-dsm` / `3dep-lidar-hag` only as optional canopy-height supplements.",
+      "free_point_clouds_and_coastal": "AWS `s3://usgs-lidar-public/` (FREE public S3, 2,284 EPT projects, 81.98T points incl. 49 AK & 5 HI) and NOAA `s3://noaa-nos-coastal-lidar-pds/dem/` (FREE public S3, 17.8 MB/s, 26 AK & 4 HI topobathy DEM projects)."
+    }
+  },
+  "verified_cloud_sources": {
+    "satellite_imagery": {
+      "mpc_naip": {
+        "name": "Microsoft Planetary Computer \u2014 USDA NAIP COGs",
+        "stac_search_url": "https://planetarycomputer.microsoft.com/api/stac/v1/search",
+        "collection": "naip",
+        "sas_token_url": "https://planetarycomputer.microsoft.com/api/sas/v1/token/naip",
+        "auth_required": false,
+        "api_key_required": false,
+        "requester_pays": false,
+        "free_public_verified": true,
+        "accept_ranges_bytes": true,
+        "gdal_cog_verified": true,
+        "license": "US Federal Public Domain (USDA FSA NAIP)",
+        "temporal_coverage": "2010\u20132025",
+        "spatial_coverage": "100% CONUS (33/33 target CONUS states) + Hawaii Big Island (2021, 239 COGs); 0 items in Alaska or Oahu/Maui/Kauai",
+        "resolution_m": "0.3m\u20130.6m (4-band RGBN uint8, EPSG:269xx UTM)",
+        "benchmarked_local_single_stream_mb_s": 2.3,
+        "benchmarked_local_pooled_8x_mb_s": 9.4,
+        "benchmarked_header_16kb_ms": 159.0,
+        "cloud_runner_note": "On Azure-hosted GitHub Actions `ubuntu-latest` (`eastus2`), Azure-to-Azure Blob reads run over Microsoft backbone at multi-Gbps with $0 egress."
+      },
+      "aws_sentinel_cogs": {
+        "name": "AWS Open Data \u2014 Element 84 Earth Search Sentinel-2 L2A COGs",
+        "stac_search_url": "https://earth-search.aws.element84.com/v1/search",
+        "collection": "sentinel-2-l2a",
+        "s3_bucket": "s3://sentinel-cogs/sentinel-s2-l2a-cogs/",
+        "aws_region": "us-west-2",
+        "auth_required": false,
+        "requester_pays": false,
+        "free_public_verified": true,
+        "accept_ranges_bytes": true,
+        "license": "Copernicus Open Data (free commercial & offline redistribution)",
+        "spatial_coverage": "100% Global (covers 100% AK incl. Aleutians + 100% HI + CONUS)",
+        "resolution_m": "10.0m RGB (`visual` asset)",
+        "benchmarked_local_single_stream_mb_s": 11.0,
+        "benchmarked_local_pooled_8x_mb_s": 23.8,
+        "benchmarked_header_16kb_ms": 164.0
+      },
+      "mpc_sentinel2_l2a": {
+        "name": "Microsoft Planetary Computer \u2014 Sentinel-2 L2A COGs (Azure Mirror)",
+        "stac_search_url": "https://planetarycomputer.microsoft.com/api/stac/v1/search",
+        "collection": "sentinel-2-l2a",
+        "sas_token_url": "https://planetarycomputer.microsoft.com/api/sas/v1/token/sentinel-2-l2a",
+        "auth_required": false,
+        "requester_pays": false,
+        "free_public_verified": true,
+        "license": "Copernicus Open Data",
+        "spatial_coverage": "100% Global (AK & HI co-located with Azure GHA runners)"
+      },
+      "usgs_imagery_only": {
+        "name": "USGS National Map \u2014 USGSImageryOnly Cached MapServer",
+        "tile_url_template": "https://basemap.nationalmap.gov/arcgis/rest/services/USGSImageryOnly/MapServer/tile/{z}/{y}/{x}",
+        "metadata_url": "https://basemap.nationalmap.gov/arcgis/rest/services/USGSImageryOnly/MapServer?f=json",
+        "auth_required": false,
+        "requester_pays": false,
+        "free_public_verified": true,
+        "max_practical_rural_zoom": 16,
+        "benchmarked_8x_tiles_per_sec": 6.22,
+        "benchmarked_8x_mb_s": 0.169,
+        "recommended_role": "Lightweight z0\u201312/13 statewide overview only (and optional AK/HI z14\u201316 fallback subject to USGS composite partner license review). NEVER use for CONUS z14\u201316 when NAIP COGs are already streamed."
+      },
+      "usgs_naip_plus_imageserver_deprecated": {
+        "name": "USGS NAIP Plus Dynamic ImageServer (OLD SLOW METHOD \u2014 DO NOT USE FOR CONUS)",
+        "url": "https://imagery.nationalmap.gov/arcgis/rest/services/USGSNAIPPlus/ImageServer",
+        "benchmarked_avg_tile_latency_ms": 6739.0,
+        "benchmarked_8x_tiles_per_sec": 0.9,
+        "benchmarked_8x_mb_s": 0.015,
+        "status": "deprecated_for_bulk_conus",
+        "note": "626x slower than MPC NAIP COG range reads and 1,980x slower than prd-tnm S3; only usable as fallback for tiny public-domain USGS HRO islands in HI (Oahu/Maui/Kauai/Molokai)."
+      },
+      "ky_from_above_s3": {
+        "program": "KyFromAbove (AWS Open Data)",
+        "access_type": "direct_s3_cog_and_stac",
+        "free_public_verified": true,
+        "s3_bucket": "s3://kyfromabove/",
+        "region": "us-west-2",
+        "stac_api": "https://spved5ihrl.execute-api.us-west-2.amazonaws.com/",
+        "imagery_prefix": "imagery/orthos/Phase3/",
+        "elevation_prefix": "elevation/DEM/Phase3/",
+        "resolution": "3-inch to 6-inch leaf-off orthos + 2ft LiDAR DEM COGs",
+        "measured_pooled_8x_mb_s": 39.8,
+        "verified_http": 200,
+        "notes": "Fastest state COG source tested (39.8 MB/s). Leaf-off 3in/6in imagery vastly outperforms NAIP leaf-on for hunting/terrain visibility."
+      },
+      "vt_open_data_s3": {
+        "program": "VCGI Vermont Open Geospatial Data (AWS Open Data)",
+        "access_type": "direct_s3_cog",
+        "free_public_verified": true,
+        "s3_bucket": "s3://vtopendata-prd/",
+        "region": "us-east-2",
+        "sample_mosaic_cog": "https://vtopendata-prd.s3.us-east-2.amazonaws.com/Imagery/2023_15cm_LeafOFF_4Band.tif",
+        "elevation_prefix": "Elevation/",
+        "resolution": "15cm (6-inch) leaf-off 4-band statewide single-file COG (482.5 GB) + 70cm LiDAR DEMs",
+        "measured_pooled_8x_mb_s": 23.5,
+        "verified_http": 200,
+        "notes": "Single seamless 482 GB statewide 15cm leaf-off COG directly readable via /vsicurl/ with zero requester-pays."
+      }
+    },
+    "lidar_and_elevation": {
+      "mapterhorn_pmtiles": {
+        "name": "Mapterhorn Global/US Terrarium DEM PMTiles (Primary Drop-In z0\u201314)",
+        "planet_url": "https://download.mapterhorn.com/planet.pmtiles",
+        "hd_block_url_template": "https://download.mapterhorn.com/6-{x}-{y}.pmtiles",
+        "auth_required": false,
+        "requester_pays": false,
+        "free_public_verified": true,
+        "accept_ranges_bytes": true,
+        "format": "PMTiles v3, 512x512 RGB Lossless WebP (VP8L) Terrarium (`R*256+G+B/256-32768`)",
+        "zoom_range": "z0\u201312 (`planet.pmtiles`), z13\u201316 (`6-x-y.pmtiles`, Outland uses z13\u201314)",
+        "spatial_coverage": "100% of all 35 target states including AK (verified `6-5-18` 708 MB) and HI (verified `6-3-28` 2.62 GB)",
+        "benchmarked_planet_pooled_8x_mb_s": 20.6,
+        "benchmarked_hd_6_block_pooled_8x_mb_s": 15.2,
+        "speedup_note": "Old 15-state pipeline forced `GODEBUG=http2client=0` and serial `--download-threads=4` (2.3\u20132.7 MB/s). Enabling HTTP/2 + 16 download threads + matrix block fan-out yields 6x\u201320x+ speedup, and caching a single US z0\u201312 extract slices all 35 states locally in seconds."
+      },
+      "usgs_prd_tnm_3dep_1m": {
+        "name": "USGS National Map S3 \u2014 3DEP 1-Meter DEM COGs (Primary Direct 1m LiDAR Source)",
+        "s3_bucket": "s3://prd-tnm/StagedProducts/Elevation/1m/Projects/",
+        "https_base": "https://prd-tnm.s3.amazonaws.com/StagedProducts/Elevation/1m/Projects/",
+        "tnm_api_url": "https://tnmaccess.nationalmap.gov/api/v1/products",
+        "tnm_dataset_param": "Digital Elevation Model (DEM) 1 meter",
+        "seamless_1m_prefix": "https://prd-tnm.s3.amazonaws.com/StagedProducts/Elevation/S1M/",
+        "spatial_index_gpkg": "https://prd-tnm.s3.amazonaws.com/StagedProducts/Elevation/1m/FullExtentSpatialMetadata/FESM_1m.gpkg",
+        "s1m_index_gpkg": "https://prd-tnm.s3.amazonaws.com/StagedProducts/Elevation/S1M/FullExtentSpatialMetadata/S1M_Products.gpkg",
+        "s1m_index_arcgis": "https://index.nationalmap.gov/arcgis/rest/services/USGS_Seamless1m_Index/MapServer",
+        "aws_region": "us-west-2",
+        "auth_required": false,
+        "requester_pays": false,
+        "free_public_verified": true,
+        "accept_ranges_bytes": true,
+        "gdal_cog_verified": true,
+        "license": "US Federal Public Domain (USGS 3DEP)",
+        "vertical_datum": "NAVD88 (meters, float32 GeoTIFF COG)",
+        "spatial_coverage": "80\u2013100% across all 33 CONUS states + all 6 major Hawaiian islands (358+ HI tiles); 127,890+ total 10kmx10km tiles nationwide, continuously updated through 2026",
+        "benchmarked_local_single_stream_mb_s": 10.9,
+        "benchmarked_local_pooled_8x_mb_s": 29.7,
+        "benchmarked_header_16kb_ms": 133.0
+      },
+      "usgs_prd_tnm_3dep_13as_vrt": {
+        "name": "USGS National Map S3 \u2014 3DEP 1/3 Arc-Second (~10m) Seamless VRT + COGs",
+        "vrt_url": "https://prd-tnm.s3.amazonaws.com/StagedProducts/Elevation/13/TIFF/USGS_Seamless_DEM_13.vrt",
+        "vsicurl_uri": "/vsicurl/https://prd-tnm.s3.amazonaws.com/StagedProducts/Elevation/13/TIFF/USGS_Seamless_DEM_13.vrt",
+        "s3_prefix": "s3://prd-tnm/StagedProducts/Elevation/13/TIFF/current/",
+        "vrt_size_bytes": 830253,
+        "vrt_total_cogs": 1449,
+        "vrt_coverage_breakdown": {
+          "conus_tiles": 968,
+          "hi_tiles": 14,
+          "ak_tiles": 442
+        },
+        "auth_required": false,
+        "requester_pays": false,
+        "free_public_verified": true,
+        "accept_ranges_bytes": true,
+        "gdal_cog_verified": true,
+        "license": "US Federal Public Domain (USGS 3DEP)",
+        "benchmarked_local_single_stream_mb_s": 15.1,
+        "benchmarked_local_pooled_8x_mb_s": 36.2,
+        "benchmarked_header_16kb_ms": 161.0,
+        "note": "Updated daily by USGS (last_mod 2026-12-01); already contains absolute `/vsicurl/` COG paths so GDAL/rasterio streams ANY CONUS/HI/AK bbox in 1 line with zero STAC/API discovery!"
+      },
+      "usgs_prd_tnm_ak_ifsar_5m_and_opr": {
+        "name": "USGS National Map S3 \u2014 Alaska 5m IFSAR DEM & OPR 1m LiDAR DEMs",
+        "s3_prefix": "s3://prd-tnm/StagedProducts/Elevation/OPR/Projects/",
+        "tnm_dataset_ifsar_5m": "Alaska IFSAR 5 meter DEM",
+        "tnm_dataset_opr": "Original Product Resolution (OPR) Digital Elevation Model (DEM)",
+        "ak_ifsar_5m_tile_count": 2544,
+        "ak_opr_dem_tile_count": 65762,
+        "fallback_30m_vrt": "https://prd-tnm.s3.amazonaws.com/StagedProducts/Elevation/1/TIFF/USGS_Seamless_DEM_1.vrt",
+        "fallback_60m_ak_vrt": "https://prd-tnm.s3.amazonaws.com/StagedProducts/Elevation/2/TIFF/USGS_Seamless_DEM_2.vrt",
+        "auth_required": false,
+        "requester_pays": false,
+        "free_public_verified": true,
+        "accept_ranges_bytes": true,
+        "license": "US Federal Public Domain (USGS 3DEP)",
+        "benchmarked_local_single_stream_mb_s": 13.6,
+        "benchmarked_local_pooled_8x_mb_s": 34.0,
+        "benchmarked_header_16kb_ms": 127.0
+      },
+      "mpc_3dep_lidar_collections": {
+        "name": "Microsoft Planetary Computer \u2014 3DEP LiDAR Derivatives (Supplementary / Frozen ~2022)",
+        "stac_search_url": "https://planetarycomputer.microsoft.com/api/stac/v1/search",
+        "collections": [
+          "3dep-lidar-dtm",
+          "3dep-lidar-dsm",
+          "3dep-lidar-hag",
+          "3dep-lidar-copc",
+          "3dep-lidar-classification",
+          "3dep-lidar-intensity",
+          "3dep-seamless"
+        ],
+        "sas_token_url_template": "https://planetarycomputer.microsoft.com/api/sas/v1/token/{collection}",
+        "auth_required": false,
+        "requester_pays": false,
+        "free_public_verified": true,
+        "temporal_coverage": "2012\u20132022 (3dep-lidar-*); up to 2020-05-06 (3dep-seamless)",
+        "benchmarked_dtm_local_8x_mb_s": 3.7,
+        "benchmarked_seamless_local_8x_mb_s": 3.8,
+        "critical_caveat": "DO NOT use as primary 1m bare-earth DEM source: frozen ~2022 with major state holes (ND 0/5, RI 0/5, HI 1/5, OR 1/5, CA/GA/MN/NC/WA/WV 2/5) and `3dep-seamless` is non-COG (`COG=False`, 405ms header). Use USGS `prd-tnm` instead; reserve MPC `3dep-lidar-dsm` & `3dep-lidar-hag` for optional canopy/surface models and pre-tiled AK LiDAR DTM."
+      },
+      "aws_usgs_lidar_public_ept": {
+        "name": "AWS Open Data \u2014 USGS 3DEP Entwine Point Tiles (EPT / COPC)",
+        "s3_bucket": "s3://usgs-lidar-public/",
+        "https_base": "https://s3-us-west-2.amazonaws.com/usgs-lidar-public/",
+        "boundaries_geojson": "https://raw.githubusercontent.com/hobuinc/usgs-lidar/master/boundaries/resources.geojson",
+        "aws_region": "us-west-2",
+        "auth_required": false,
+        "requester_pays": false,
+        "free_public_verified": true,
+        "total_projects": 2284,
+        "total_points": 81984455170188,
+        "ak_projects": 49,
+        "hi_projects": 5,
+        "license": "US Federal Public Domain (USGS 3DEP)",
+        "recommended_role": "Raw point-cloud streaming ONLY if custom DTM/DSM/canopy re-gridding is ever required; unnecessary for standard terrain since USGS `prd-tnm` 1m DEM COGs and Mapterhorn Terrarium already derive bare-earth DEMs."
+      },
+      "noaa_coastal_lidar_pds": {
+        "name": "AWS Open Data \u2014 NOAA Digital Coast Coastal/Topobathy LiDAR DEMs",
+        "s3_bucket": "s3://noaa-nos-coastal-lidar-pds/dem/",
+        "aws_region": "us-east-1",
+        "auth_required": false,
+        "requester_pays": false,
+        "free_public_verified": true,
+        "ak_dem_projects": 26,
+        "hi_dem_projects": 4,
+        "benchmarked_local_pooled_8x_mb_s": 17.8,
+        "license": "US Federal Public Domain (NOAA OCM)"
+      },
+      "aws_copernicus_dem_30m": {
+        "name": "AWS Open Data / MPC \u2014 Copernicus DEM GLO-30 (Global 30m Backup for Aleutians)",
+        "s3_bucket": "s3://copernicus-dem-30m/",
+        "aws_region": "eu-central-1",
+        "mpc_collection": "cop-dem-glo-30",
+        "auth_required": false,
+        "requester_pays": false,
+        "free_public_verified": true,
+        "license": "Copernicus Open Data (unrestricted)"
+      }
+    }
+  },
+  "rejected_requester_pays_and_blocked_sources": [
+    {
+      "bucket_or_url": "s3://naip-analytic/ (us-west-2)",
+      "http_status": 403,
+      "error_verified": "AccessDenied: Anonymous users cannot invoke requests against Requester Pays buckets.",
+      "verdict": "REJECT \u2014 Requester-Pays trap! Use free Microsoft Planetary Computer `naip` STAC instead."
+    },
+    {
+      "bucket_or_url": "s3://naip-visualization/ (us-west-2)",
+      "http_status": 403,
+      "error_verified": "AccessDenied: Anonymous users cannot invoke requests against Requester Pays buckets.",
+      "verdict": "REJECT \u2014 Requester-Pays trap! Use free Microsoft Planetary Computer `naip` STAC instead."
+    },
+    {
+      "bucket_or_url": "s3://naip-source/ (us-west-2)",
+      "http_status": 403,
+      "error_verified": "AccessDenied: Anonymous users cannot invoke requests against Requester Pays buckets.",
+      "verdict": "REJECT \u2014 Requester-Pays trap!"
+    },
+    {
+      "bucket_or_url": "s3://usgs-lidar/ (us-west-2)",
+      "http_status": 403,
+      "error_verified": "AccessDenied: Anonymous users cannot invoke requests against Requester Pays buckets.",
+      "verdict": "REJECT \u2014 Requester-Pays trap! Use free `s3://prd-tnm/` (1m/10m DEM COGs) or free `s3://usgs-lidar-public/` (EPT) instead."
+    },
+    {
+      "bucket_or_url": "https://imagery.nationalmap.gov/arcgis/rest/services/USGSNAIPPlus/ImageServer",
+      "http_status": 200,
+      "error_verified": "Measured 6,739 ms/tile avg latency (0.90 tiles/sec @ 8x = 0.015 MB/s); timed out on HI Maui & Kauai.",
+      "verdict": "REJECT for bulk CONUS z17 \u2014 626x slower than Planetary Computer NAIP COGs."
+    },
+    {
+      "bucket_or_url": "https://gis.dnr.alaska.gov/terrapixel/cubeserv/OIM_BDL (and /ortho)",
+      "http_status": null,
+      "error_verified": "ConnectTimeoutError after 20s + SPOT 5/6/7 third-party commercial license restrictions.",
+      "verdict": "REJECT as primary AK source \u2014 unreachable + commercial license encumbrance."
+    },
+    {
+      "bucket_or_url": "https://geodata.hawaii.gov/arcgis/rest/services/SoH_Imagery/{Vivid_2022,Vivid_2020,WV2_2018}",
+      "http_status": 200,
+      "error_verified": "Metadata explicitly states licensed Maxar/DigitalGlobe NextView / EULA commercial datasets.",
+      "verdict": "REJECT for commercial offline redistribution \u2014 NOT public domain."
+    },
+    {
+      "bucket_or_url": "https://coast.noaa.gov/arcgis/rest/services/CoastalImagery",
+      "http_status": 499,
+      "error_verified": "ArcGIS error 499 Token Required.",
+      "verdict": "REJECT \u2014 token wall."
+    }
+  ],
+  "live_throughput_benchmarks": {
+    "measurement_host": "Local Windows 11 consumer broadband (~35\u201340 MB/s downlink cap; cloud runners on Azure/GHA achieve 100\u2013300+ MB/s on MPC & R2)",
+    "measured_at_utc": "2026-12-02T09:28:00Z",
+    "single_and_burst_probes": [
+      {
+        "name": "MPC NAIP 2025 COG (Azure Blob)",
+        "url_sample": "https://naipeuwest.blob.core.windows.net/naip/v002/ga/2025/ga_030cm_2025/31082/m_3108239_sw_17_030_20251018.tif",
+        "http_status": 200,
+        "accept_ranges": "bytes",
+        "file_size_mb": 1737.81,
+        "is_tiff": true,
+        "has_gdal_cog_layout": true,
+        "head_latency_ms": 1135.8,
+        "header_16kb_latency_ms": 158.9,
+        "single_stream_mb_s": 2.28,
+        "parallel_8x_mb_s": 3.88,
+        "parallel_bytes_mb": 16.0,
+        "parallel_elapsed_s": 4.13
+      },
+      {
+        "name": "MPC NAIP HI 2021 COG (Azure Blob)",
+        "url_sample": "https://naipeuwest.blob.core.windows.net/naip/v002/hi/2021/hi_060cm_2021/19155/22/m_1915522_ne_05_060_20220428_20220909.tif",
+        "http_status": 200,
+        "accept_ranges": "bytes",
+        "file_size_mb": 248.4,
+        "is_tiff": true,
+        "has_gdal_cog_layout": true,
+        "head_latency_ms": 253.9,
+        "header_16kb_latency_ms": 165.1,
+        "single_stream_mb_s": 6.44,
+        "parallel_8x_mb_s": 3.81,
+        "parallel_bytes_mb": 16.0,
+        "parallel_elapsed_s": 4.2
+      },
+      {
+        "name": "MPC 3DEP LiDAR DTM COG (Azure Blob)",
+        "url_sample": "https://usgslidareuwest.blob.core.windows.net/usgs-3dep-cogs/usgs-cogs/UT_StatewideSouth_2_2020/dtm/UT_StatewideSouth_2_2020-dtm-2m-0-7.tif",
+        "http_status": 200,
+        "accept_ranges": "bytes",
+        "file_size_mb": 8.18,
+        "is_tiff": true,
+        "has_gdal_cog_layout": true,
+        "head_latency_ms": 1149.5,
+        "header_16kb_latency_ms": 164.1,
+        "single_stream_mb_s": 2.73,
+        "parallel_8x_mb_s": 3.7,
+        "parallel_bytes_mb": 16.0,
+        "parallel_elapsed_s": 4.33
+      },
+      {
+        "name": "MPC 3DEP Seamless 10m COG (Azure Blob)",
+        "url_sample": "https://ai4edataeuwest.blob.core.windows.net/3dep/Elevation/13/TIFF/n34w085/USGS_13_n34w085.tif",
+        "http_status": 200,
+        "accept_ranges": "bytes",
+        "file_size_mb": 447.66,
+        "is_tiff": true,
+        "has_gdal_cog_layout": false,
+        "head_latency_ms": 1273.2,
+        "header_16kb_latency_ms": 405.4,
+        "single_stream_mb_s": 2.5,
+        "parallel_8x_mb_s": 3.76,
+        "parallel_bytes_mb": 16.0,
+        "parallel_elapsed_s": 4.26
+      },
+      {
+        "name": "USGS prd-tnm 3DEP 1m DEM COG (S3)",
+        "url_sample": "https://prd-tnm.s3.amazonaws.com/StagedProducts/Elevation/1m/Projects/GA_Statewide_2018_B18_DRRA/TIFF/USGS_1M_16_x73y374_GA_Statewide_2018_B18_DRRA.tif",
+        "http_status": 200,
+        "accept_ranges": "bytes",
+        "file_size_mb": 304.8,
+        "is_tiff": true,
+        "has_gdal_cog_layout": true,
+        "head_latency_ms": 671.9,
+        "header_16kb_latency_ms": 132.8,
+        "single_stream_mb_s": 10.9,
+        "parallel_8x_mb_s": 8.46,
+        "parallel_bytes_mb": 16.0,
+        "parallel_elapsed_s": 1.89
+      },
+      {
+        "name": "USGS prd-tnm 3DEP 1/3as (10m) COG (S3)",
+        "url_sample": "https://prd-tnm.s3.amazonaws.com/StagedProducts/Elevation/13/TIFF/historical/n34w085/USGS_13_n34w085_20121001.tif",
+        "http_status": 200,
+        "accept_ranges": "bytes",
+        "file_size_mb": 444.01,
+        "is_tiff": true,
+        "has_gdal_cog_layout": true,
+        "head_latency_ms": 56.6,
+        "header_16kb_latency_ms": 161.5,
+        "single_stream_mb_s": 15.14,
+        "parallel_8x_mb_s": 8.51,
+        "parallel_bytes_mb": 16.0,
+        "parallel_elapsed_s": 1.88
+      },
+      {
+        "name": "USGS prd-tnm AK 5m IFSAR DEM (S3)",
+        "url_sample": "https://prd-tnm.s3.amazonaws.com/StagedProducts/Elevation/OPR/Projects/AK_Chugach_IfSAR_Overcollect_2016_D16/AK_IFSAR-Chugach-c282_2016/TIFF/USGS_AK5M_AK_Chugach_IfSAR_Overcollect_2016_D16_DTM_N6045W14900P.tif",
+        "http_status": 200,
+        "accept_ranges": "bytes",
+        "file_size_mb": 65.2,
+        "is_tiff": true,
+        "has_gdal_cog_layout": false,
+        "head_latency_ms": 58.4,
+        "header_16kb_latency_ms": 127.0,
+        "single_stream_mb_s": 13.63,
+        "parallel_8x_mb_s": 9.24,
+        "parallel_bytes_mb": 16.0,
+        "parallel_elapsed_s": 1.73
+      },
+      {
+        "name": "AWS EarthSearch Sentinel-2 L2A Visual COG (S3)",
+        "url_sample": "https://sentinel-cogs.s3.us-west-2.amazonaws.com/sentinel-s2-l2a-cogs/6/V/UP/2026/11/S2B_6VUP_20261102_0_L2A/TCI.tif",
+        "http_status": 200,
+        "accept_ranges": "bytes",
+        "file_size_mb": 234.98,
+        "is_tiff": true,
+        "has_gdal_cog_layout": false,
+        "head_latency_ms": 886.1,
+        "header_16kb_latency_ms": 163.6,
+        "single_stream_mb_s": 11.01,
+        "parallel_8x_mb_s": 9.4,
+        "parallel_bytes_mb": 16.0,
+        "parallel_elapsed_s": 1.7
+      },
+      {
+        "name": "OLD: USGSNAIPPlus/ImageServer (256x256 z17 tiles, 8x concurrent)",
+        "tiles_requested": 16,
+        "tiles_ok": 16,
+        "avg_tile_latency_ms": 6739.0,
+        "tiles_per_sec_8x": 0.9,
+        "throughput_mb_s_8x": 0.015,
+        "avg_jpeg_tile_kb": 17.0
+      },
+      {
+        "name": "USGSImageryOnly/MapServer cached tiles (z13, 8x concurrent)",
+        "tiles_ok": 24,
+        "tiles_per_sec_8x": 6.22,
+        "throughput_mb_s_8x": 0.169
+      }
+    ],
+    "pooled_8x_keepalive_probes": [
+      {
+        "name": "MPC NAIP 2025 COG (Azure Blob, pooled 8x)",
+        "mb_read": 32.0,
+        "elapsed_s": 3.39,
+        "pooled_8x_mb_s": 9.43
+      },
+      {
+        "name": "USGS prd-tnm 1m DEM COG (S3, pooled 8x)",
+        "mb_read": 32.0,
+        "elapsed_s": 1.08,
+        "pooled_8x_mb_s": 29.68
+      },
+      {
+        "name": "USGS prd-tnm 1/3as 10m COG (S3, pooled 8x)",
+        "mb_read": 32.0,
+        "elapsed_s": 0.88,
+        "pooled_8x_mb_s": 36.24
+      },
+      {
+        "name": "USGS prd-tnm AK 5m IFSAR (S3, pooled 8x)",
+        "mb_read": 32.0,
+        "elapsed_s": 0.94,
+        "pooled_8x_mb_s": 34.02
+      },
+      {
+        "name": "Mapterhorn planet.pmtiles (Cloudflare R2/CDN)",
+        "url": "https://download.mapterhorn.com/planet.pmtiles",
+        "file_size_mb": 339106.81,
+        "mb_read": 32.0,
+        "elapsed_s": 1.55,
+        "pooled_8x_mb_s": 20.6
+      },
+      {
+        "name": "Mapterhorn 6-16-25.pmtiles (HD Terrarium z13-14)",
+        "url": "https://download.mapterhorn.com/6-16-25.pmtiles",
+        "file_size_mb": 130982.27,
+        "mb_read": 32.0,
+        "elapsed_s": 2.11,
+        "pooled_8x_mb_s": 15.2
+      },
+      {
+        "name": "VT vtopendata-prd 2023 15cm Leaf-Off COG (S3 us-east-2)",
+        "url": "https://vtopendata-prd.s3.us-east-2.amazonaws.com/Imagery/2023_15cm_LeafOFF_4Band.tif",
+        "file_size_mb": 482498.61,
+        "mb_read": 32.0,
+        "elapsed_s": 1.36,
+        "pooled_8x_mb_s": 23.52
+      },
+      {
+        "name": "KY kyfromabove Phase3 3-inch/6-inch COG (S3 us-west-2)",
+        "url": "https://kyfromabove.s3.us-west-2.amazonaws.com/imagery/orthos/Phase3/KY_KYAPED_2022_Season2_3IN/N037E390_2022_Season2_3IN_cog.tif",
+        "file_size_mb": 948.79,
+        "mb_read": 32.0,
+        "elapsed_s": 0.8,
+        "pooled_8x_mb_s": 39.85
+      },
+      {
+        "name": "AWS sentinel-cogs Sentinel-2 L2A Visual COG (S3 us-west-2)",
+        "url": "https://sentinel-cogs.s3.us-west-2.amazonaws.com/sentinel-s2-l2a-cogs/6/V/UP/2026/11/S2B_6VUP_20261102_0_L2A/TCI.tif",
+        "file_size_mb": 234.98,
+        "mb_read": 32.0,
+        "elapsed_s": 1.34,
+        "pooled_8x_mb_s": 23.84
+      },
+      {
+        "name": "NOAA Coastal LiDAR HI 2023 DEM (S3 us-east-1)",
+        "url": "https://noaa-nos-coastal-lidar-pds.s3.us-east-1.amazonaws.com/dem/HI_BigIsland_DEM_2023_10336/5QKB450690.tif",
+        "file_size_mb": 1.56,
+        "mb_read": 12.48,
+        "elapsed_s": 0.7,
+        "pooled_8x_mb_s": 17.83
+      }
+    ],
+    "speedup_summary": {
+      "old_usgs_naip_plus_imageserver_mb_s": 0.015,
+      "mpc_naip_cog_local_pooled_8x_mb_s": 9.4,
+      "usgs_prd_tnm_1m_cog_local_pooled_8x_mb_s": 29.7,
+      "usgs_prd_tnm_13as_cog_local_pooled_8x_mb_s": 36.2,
+      "usgs_prd_tnm_ak_5m_ifsar_local_pooled_8x_mb_s": 34.0,
+      "mapterhorn_planet_local_pooled_8x_mb_s": 20.6,
+      "mapterhorn_hd_6block_local_pooled_8x_mb_s": 15.2,
+      "aws_sentinel2_cog_local_pooled_8x_mb_s": 23.8,
+      "kyfromabove_cog_local_pooled_8x_mb_s": 39.8,
+      "vtopendata_15cm_cog_local_pooled_8x_mb_s": 23.5,
+      "raw_throughput_speedup_mpc_vs_imageserver_local": "626x",
+      "raw_throughput_speedup_prd_tnm_vs_imageserver_local": "1980x\u20132413x",
+      "effective_z17_tile_rate_speedup_on_gha_runner": "100x\u2013200x+ (0.9 tiles/s ImageServer -> 100\u2013250+ tiles/s per 4-vCPU GHA runner via single-pass COG super-tiles, x16 parallel runners = 1,600\u20134,000 tiles/s)"
+    }
+  },
+  "storage_totals_35_states": {
+    "land_km2": 6009939,
+    "land_sqmi": 2320449.6,
+    "conus_33_z17_tiles": 85234613,
+    "conus_33_sat_base_gib": 4.03,
+    "conus_33_sat_hd_z14_16_gib": 295.46,
+    "conus_33_sat_z17_gib": 803.93,
+    "conus_33_terr_base_gib": 12.14,
+    "conus_33_lidar_z13_14_gib": 162.32,
+    "conus_33_raw_naip_cog_gb": 99892.1,
+    "conus_33_raw_3dep_1m_cog_gb": 12645.3,
+    "all_35_sat_base_gib": 5.8,
+    "all_35_sat_hd_recommended_gib": 361.24,
+    "all_35_sat_z17_recommended_gib": 805.42,
+    "all_35_terr_base_gib": 17.54,
+    "all_35_lidar_z13_14_gib": 188.96,
+    "all_35_raw_imagery_cog_gb": 101745.6,
+    "all_35_raw_dem_cog_gb": 13085.3,
+    "conus_33_total_no_z17_gib": 473.95,
+    "conus_33_total_with_z17_gib": 1277.88,
+    "all_35_total_recommended_no_z17_gib": 573.54,
+    "all_35_total_recommended_with_z17_gib": 1378.96,
+    "all_35_r2_monthly_cost_usd_no_z17": 9.24,
+    "all_35_r2_monthly_cost_usd_with_z17": 22.21,
+    "raw_cog_streaming_savings_tb": 114.83
+  },
+  "states": {
+    "ak": {
+      "code": "ak",
+      "postal": "AK",
+      "name": "Alaska",
+      "bbox": [
+        -179.15,
+        51.21,
+        -129.98,
+        71.39
+      ],
+      "is_conus": false,
+      "satellite": {
+        "primary_source": "aws_earthsearch_sentinel2_l2a_cogs",
+        "secondary_source": "usgs_imagery_only_mapserver_z0_16",
+        "mpc_naip_available": false,
+        "mpc_naip_latest_year": null,
+        "recommended_max_zoom_statewide": 15,
+        "recommended_max_zoom_urban_corridors": 16,
+        "z17_recommended": false,
+        "z17_warning": "NO NAIP in AK; at 63.5N Mercator inflates tile count 2.7x vs CONUS (~750 GiB at z17 of upscaled blur). Cap statewide HD at z14-15 (~55-60 GiB) and optional z16 on urban/hunting corridors only.",
+        "ak_imagery_options": {
+          "sentinel2_l2a_10m_cogs": {
+            "stac_api": "https://earth-search.aws.element84.com/v1/search",
+            "s3_bucket": "s3://sentinel-cogs/",
+            "mpc_mirror_collection": "sentinel-2-l2a",
+            "license": "Copernicus Open Data (free commercial & offline redistribution permitted)",
+            "resolution_m": 10.0,
+            "coverage": "100% statewide AK incl. Aleutians",
+            "verified_pooled_8x_mb_s": 23.8
+          },
+          "usgs_imagery_only_z0_16": {
+            "tile_url": "https://basemap.nationalmap.gov/arcgis/rest/services/USGSImageryOnly/MapServer/tile/{z}/{y}/{x}",
+            "verified_locations_z16_http200": [
+              "Anchorage",
+              "Fairbanks",
+              "Juneau",
+              "Denali",
+              "Kodiak",
+              "Bethel",
+              "Utqiagvik",
+              "Unalaska_Aleutians"
+            ],
+            "license_note": "USGS composite tile cache (USDA/USGS National Map); verify partner/SPOT/Maxar redistribution terms before commercial offline packaging at z15-16."
+          },
+          "usgs_naip_plus_ak_20q3": {
+            "url": "https://imagery.nationalmap.gov/arcgis/rest/services/USGSNAIPPlus/ImageServer",
+            "verified_raster_prefix": "Alaska_state_20Q3_* (Year=2020)",
+            "status": "slow_dynamic_imageserver_and_check_license"
+          },
+          "alaska_sdmi_bdl_rejected": {
+            "url": "https://gis.dnr.alaska.gov/terrapixel/cubeserv/OIM_BDL",
+            "status": "unreachable_timeout_during_probe",
+            "license_note": "SDMI SPOT 5/6/7 layer carries third-party commercial license restrictions; server timed out at 20s connect."
+          }
+        }
+      },
+      "lidar_elevation": {
+        "primary_terrarium_pmtiles_source": "mapterhorn_r2_pmtiles",
+        "primary_direct_cog_source": "usgs_prd_tnm_ak_5m_ifsar_and_opr_1m",
+        "mapterhorn_z0_14_verified": true,
+        "usgs_3dep_1m_standard_grid_tiles": 0,
+        "usgs_3dep_ak_ifsar_5m_tiles": 2544,
+        "usgs_3dep_ak_opr_lidar_tiles": 65762,
+        "usgs_3dep_13as_10m_vrt_tiles": 442,
+        "usgs_3dep_1as_30m_vrt_tiles": 599,
+        "usgs_3dep_2as_60m_vrt_tiles": 504,
+        "mpc_3dep_lidar_dtm_5pt_hits": "4/5",
+        "aws_usgs_lidar_public_ept_projects": 49,
+        "noaa_coastal_lidar_dem_projects": 26,
+        "coverage_summary": "Statewide 5m IFSAR DEM in prd-tnm (2,544 tiles, 34.0 MB/s) + 65,762 OPR 1m LiDAR tiles + 49 free EPT projects + 26 NOAA coastal LiDAR DEM projects + 442 1/3as & 599 1as VRT tiles + Copernicus 30m for Aleutians. Mapterhorn pre-mosaics all AK elevations into z0-14 Terrarium."
+      },
+      "storage_estimates": {
+        "land_area_km2": 1477953,
+        "land_area_sqmi": 570640.6,
+        "centroid_lat": 63.5,
+        "polygon_clipped_z14_16_tiles": 27619980,
+        "polygon_clipped_z17_tiles": 84175178,
+        "recommended_z17_parts_160k_max": 0,
+        "packaged_pmtiles_gib": {
+          "sat_base_z0_13": 1.74,
+          "sat_hd_z14_16": 265.51,
+          "sat_hd_recommended": 64.91,
+          "sat_z17_if_full": 722.48,
+          "sat_z17_recommended": 0.0,
+          "terrain_base_z0_12": 5.37,
+          "lidar_terrain_z13_14": 25.68,
+          "lidar_terrain_z15_optional_from_1m_cog": 97.58,
+          "total_recommended_no_z17_gib": 97.7,
+          "total_recommended_with_z17_gib": 97.7
+        },
+        "raw_upstream_cog_stream_reference_gb": {
+          "raw_imagery_cogs_gb_not_stored": 1773.5,
+          "raw_3dep_dem_cogs_gb_not_stored": 350.0
+        }
+      },
+      "antimeridian_note": "Western Aleutians cross 180 deg (+172.4E to +180E); split Aleutian west polygon separately to avoid world-wrapping bbox."
+    },
+    "al": {
+      "code": "al",
+      "postal": "AL",
+      "name": "Alabama",
+      "bbox": [
+        -88.473,
+        30.223,
+        -84.889,
+        35.008
+      ],
+      "is_conus": true,
+      "satellite": {
+        "primary_source": "mpc_naip_stac_cogs",
+        "mpc_naip_available": true,
+        "mpc_naip_latest_year": 2025,
+        "mpc_naip_latest_full_statewide_year": 2025,
+        "latest_year_is_partial_ingestion": false,
+        "composite_strategy": "Query MPC naip STAC preferring 2025 (full statewide) with automatic quad-level fallback to previous cycle for seam/nodata fill",
+        "recent_years_verified": {
+          "2021": "1000+",
+          "2023": "1000+",
+          "2025": "1000+"
+        },
+        "gsd_m_by_year": {
+          "2021": [
+            0.3
+          ],
+          "2023": [
+            0.6
+          ],
+          "2025": [
+            0.3
+          ]
+        },
+        "interior_5pt_latest_years": [
+          2025,
+          2025,
+          2025,
+          2025,
+          2025
+        ],
+        "recommended_max_zoom": 17,
+        "single_pass_pyramid_recommended": "Derive z14-16 (and z13) directly from the same NAIP COG reads/overviews instead of calling USGSImageryOnly tile-by-tile",
+        "z17_recommended": true
+      },
+      "lidar_elevation": {
+        "primary_terrarium_pmtiles_source": "mapterhorn_r2_pmtiles",
+        "primary_direct_cog_source": "usgs_prd_tnm_3dep_1m_and_13as_vrt",
+        "mapterhorn_z0_14_verified": true,
+        "usgs_3dep_1m_tiles_in_bbox": 3785,
+        "usgs_3dep_1m_5pt_coverage": "5/5 (95-100%)",
+        "usgs_3dep_lpc_5pt_coverage": "5/5",
+        "usgs_3dep_13as_10m_coverage": "100% (165 1x1deg tiles in bbox; live in USGS_Seamless_DEM_13.vrt)",
+        "mpc_3dep_lidar_dtm_5pt_hits": "5/5",
+        "mpc_lidar_stale_warning": false,
+        "aws_usgs_lidar_public_ept_projects": 13
+      },
+      "storage_estimates": {
+        "land_area_km2": 131171,
+        "land_area_sqmi": 50645.4,
+        "centroid_lat": 32.8,
+        "polygon_clipped_z14_16_tiles": 690734,
+        "polygon_clipped_z17_tiles": 2105096,
+        "recommended_z17_parts_160k_max": 14,
+        "packaged_pmtiles_gib": {
+          "sat_base_z0_13": 0.1,
+          "sat_hd_z14_16": 7.97,
+          "sat_hd_recommended": 7.97,
+          "sat_z17_if_full": 21.68,
+          "sat_z17_recommended": 21.68,
+          "terrain_base_z0_12": 0.3,
+          "lidar_terrain_z13_14": 4.3,
+          "lidar_terrain_z15_optional_from_1m_cog": 16.34,
+          "total_recommended_no_z17_gib": 12.67,
+          "total_recommended_with_z17_gib": 34.35
+        },
+        "raw_upstream_cog_stream_reference_gb": {
+          "raw_imagery_cogs_gb_not_stored": 6033.9,
+          "raw_3dep_dem_cogs_gb_not_stored": 367.3
+        }
+      }
+    },
+    "ar": {
+      "code": "ar",
+      "postal": "AR",
+      "name": "Arkansas",
+      "bbox": [
+        -94.618,
+        33.004,
+        -89.644,
+        36.5
+      ],
+      "is_conus": true,
+      "satellite": {
+        "primary_source": "mpc_naip_stac_cogs",
+        "mpc_naip_available": true,
+        "mpc_naip_latest_year": 2025,
+        "mpc_naip_latest_full_statewide_year": 2025,
+        "latest_year_is_partial_ingestion": false,
+        "composite_strategy": "Query MPC naip STAC preferring 2025 (full statewide) with automatic quad-level fallback to previous cycle for seam/nodata fill",
+        "recent_years_verified": {
+          "2021": "1000+",
+          "2023": "1000+",
+          "2025": "1000+"
+        },
+        "gsd_m_by_year": {
+          "2021": [
+            0.6
+          ],
+          "2023": [
+            0.3
+          ],
+          "2025": [
+            0.6
+          ]
+        },
+        "interior_5pt_latest_years": [
+          2025,
+          2025,
+          2025,
+          2025,
+          2025
+        ],
+        "recommended_max_zoom": 17,
+        "single_pass_pyramid_recommended": "Derive z14-16 (and z13) directly from the same NAIP COG reads/overviews instead of calling USGSImageryOnly tile-by-tile",
+        "z17_recommended": true
+      },
+      "lidar_elevation": {
+        "primary_terrarium_pmtiles_source": "mapterhorn_r2_pmtiles",
+        "primary_direct_cog_source": "usgs_prd_tnm_3dep_1m_and_13as_vrt",
+        "mapterhorn_z0_14_verified": true,
+        "usgs_3dep_1m_tiles_in_bbox": 3955,
+        "usgs_3dep_1m_5pt_coverage": "5/5 (95-100%)",
+        "usgs_3dep_lpc_5pt_coverage": "5/5",
+        "usgs_3dep_13as_10m_coverage": "100% (118 1x1deg tiles in bbox; live in USGS_Seamless_DEM_13.vrt)",
+        "mpc_3dep_lidar_dtm_5pt_hits": "5/5",
+        "mpc_lidar_stale_warning": false,
+        "aws_usgs_lidar_public_ept_projects": 22
+      },
+      "storage_estimates": {
+        "land_area_km2": 134771,
+        "land_area_sqmi": 52035.4,
+        "centroid_lat": 34.8,
+        "polygon_clipped_z14_16_tiles": 743652,
+        "polygon_clipped_z17_tiles": 2266369,
+        "recommended_z17_parts_160k_max": 15,
+        "packaged_pmtiles_gib": {
+          "sat_base_z0_13": 0.1,
+          "sat_hd_z14_16": 8.34,
+          "sat_hd_recommended": 8.34,
+          "sat_z17_if_full": 22.69,
+          "sat_z17_recommended": 22.69,
+          "terrain_base_z0_12": 0.32,
+          "lidar_terrain_z13_14": 4.68,
+          "lidar_terrain_z15_optional_from_1m_cog": 17.78,
+          "total_recommended_no_z17_gib": 13.44,
+          "total_recommended_with_z17_gib": 36.13
+        },
+        "raw_upstream_cog_stream_reference_gb": {
+          "raw_imagery_cogs_gb_not_stored": 1482.5,
+          "raw_3dep_dem_cogs_gb_not_stored": 377.4
+        }
+      }
+    },
+    "ca": {
+      "code": "ca",
+      "postal": "CA",
+      "name": "California",
+      "bbox": [
+        -124.41,
+        32.534,
+        -114.131,
+        42.01
+      ],
+      "is_conus": true,
+      "satellite": {
+        "primary_source": "mpc_naip_stac_cogs",
+        "mpc_naip_available": true,
+        "mpc_naip_latest_year": 2024,
+        "mpc_naip_latest_full_statewide_year": 2024,
+        "latest_year_is_partial_ingestion": false,
+        "composite_strategy": "Query MPC naip STAC preferring 2024 (full statewide) with automatic quad-level fallback to previous cycle for seam/nodata fill",
+        "recent_years_verified": {
+          "2022": "1000+",
+          "2024": "1000+"
+        },
+        "gsd_m_by_year": {
+          "2022": [
+            0.3,
+            0.6
+          ],
+          "2024": [
+            0.6
+          ]
+        },
+        "interior_5pt_latest_years": [
+          2024,
+          2024,
+          2024,
+          2024,
+          2024
+        ],
+        "recommended_max_zoom": 17,
+        "single_pass_pyramid_recommended": "Derive z14-16 (and z13) directly from the same NAIP COG reads/overviews instead of calling USGSImageryOnly tile-by-tile",
+        "z17_recommended": true
+      },
+      "lidar_elevation": {
+        "primary_terrarium_pmtiles_source": "mapterhorn_r2_pmtiles",
+        "primary_direct_cog_source": "usgs_prd_tnm_3dep_1m_and_13as_vrt",
+        "mapterhorn_z0_14_verified": true,
+        "usgs_3dep_1m_tiles_in_bbox": 12031,
+        "usgs_3dep_1m_5pt_coverage": "5/5 (95-100%)",
+        "usgs_3dep_lpc_5pt_coverage": "5/5",
+        "usgs_3dep_13as_10m_coverage": "100% (555 1x1deg tiles in bbox; live in USGS_Seamless_DEM_13.vrt)",
+        "mpc_3dep_lidar_dtm_5pt_hits": "2/5",
+        "mpc_lidar_stale_warning": true,
+        "aws_usgs_lidar_public_ept_projects": 92
+      },
+      "storage_estimates": {
+        "land_area_km2": 403466,
+        "land_area_sqmi": 155779.0,
+        "centroid_lat": 37.2,
+        "polygon_clipped_z14_16_tiles": 2366031,
+        "polygon_clipped_z17_tiles": 7210760,
+        "recommended_z17_parts_160k_max": 46,
+        "packaged_pmtiles_gib": {
+          "sat_base_z0_13": 0.33,
+          "sat_hd_z14_16": 28.3,
+          "sat_hd_recommended": 28.3,
+          "sat_z17_if_full": 77.02,
+          "sat_z17_recommended": 77.02,
+          "terrain_base_z0_12": 1.02,
+          "lidar_terrain_z13_14": 19.47,
+          "lidar_terrain_z15_optional_from_1m_cog": 73.99,
+          "total_recommended_no_z17_gib": 49.12,
+          "total_recommended_with_z17_gib": 126.14
+        },
+        "raw_upstream_cog_stream_reference_gb": {
+          "raw_imagery_cogs_gb_not_stored": 4438.1,
+          "raw_3dep_dem_cogs_gb_not_stored": 1129.7
+        }
+      }
+    },
+    "ct": {
+      "code": "ct",
+      "postal": "CT",
+      "name": "Connecticut",
+      "bbox": [
+        -73.728,
+        40.987,
+        -71.787,
+        42.051
+      ],
+      "is_conus": true,
+      "satellite": {
+        "primary_source": "mpc_naip_stac_cogs",
+        "mpc_naip_available": true,
+        "mpc_naip_latest_year": 2025,
+        "mpc_naip_latest_full_statewide_year": 2025,
+        "latest_year_is_partial_ingestion": false,
+        "composite_strategy": "Query MPC naip STAC preferring 2025 (full statewide) with automatic quad-level fallback to previous cycle for seam/nodata fill",
+        "recent_years_verified": {
+          "2021": 365,
+          "2023": 412,
+          "2025": 413
+        },
+        "gsd_m_by_year": {
+          "2021": [
+            0.6
+          ],
+          "2023": [
+            0.3
+          ],
+          "2025": [
+            0.6
+          ]
+        },
+        "interior_5pt_latest_years": [
+          2025,
+          2025,
+          2025,
+          2025,
+          2025
+        ],
+        "recommended_max_zoom": 17,
+        "single_pass_pyramid_recommended": "Derive z14-16 (and z13) directly from the same NAIP COG reads/overviews instead of calling USGSImageryOnly tile-by-tile",
+        "z17_recommended": true,
+        "optional_superior_state_ortho": {
+          "program": "CT ECO (UConn CLEAR)",
+          "access_type": "arcgis_imageserver",
+          "free_public_verified": true,
+          "rest_url": "https://cteco.uconn.edu/ctraster/rest/services/images?f=json",
+          "resolution": "3-inch / 6-inch statewide leaf-off orthos",
+          "verified_http": 200,
+          "notes": "Optional leaf-off upgrade over MPC NAIP 2025 (0.6m)."
+        }
+      },
+      "lidar_elevation": {
+        "primary_terrarium_pmtiles_source": "mapterhorn_r2_pmtiles",
+        "primary_direct_cog_source": "usgs_prd_tnm_3dep_1m_and_13as_vrt",
+        "mapterhorn_z0_14_verified": true,
+        "usgs_3dep_1m_tiles_in_bbox": 558,
+        "usgs_3dep_1m_5pt_coverage": "5/5 (95-100%)",
+        "usgs_3dep_lpc_5pt_coverage": "5/5",
+        "usgs_3dep_13as_10m_coverage": "100% (50 1x1deg tiles in bbox; live in USGS_Seamless_DEM_13.vrt)",
+        "mpc_3dep_lidar_dtm_5pt_hits": "5/5",
+        "mpc_lidar_stale_warning": false,
+        "aws_usgs_lidar_public_ept_projects": 7
+      },
+      "storage_estimates": {
+        "land_area_km2": 12542,
+        "land_area_sqmi": 4842.5,
+        "centroid_lat": 41.6,
+        "polygon_clipped_z14_16_tiles": 83448,
+        "polygon_clipped_z17_tiles": 254318,
+        "recommended_z17_parts_160k_max": 2,
+        "packaged_pmtiles_gib": {
+          "sat_base_z0_13": 0.03,
+          "sat_hd_z14_16": 1.09,
+          "sat_hd_recommended": 1.09,
+          "sat_z17_if_full": 2.96,
+          "sat_z17_recommended": 2.96,
+          "terrain_base_z0_12": 0.04,
+          "lidar_terrain_z13_14": 0.51,
+          "lidar_terrain_z15_optional_from_1m_cog": 1.94,
+          "total_recommended_no_z17_gib": 1.67,
+          "total_recommended_with_z17_gib": 4.63
+        },
+        "raw_upstream_cog_stream_reference_gb": {
+          "raw_imagery_cogs_gb_not_stored": 138.0,
+          "raw_3dep_dem_cogs_gb_not_stored": 35.1
+        }
+      }
+    },
+    "de": {
+      "code": "de",
+      "postal": "DE",
+      "name": "Delaware",
+      "bbox": [
+        -75.789,
+        38.451,
+        -75.049,
+        39.839
+      ],
+      "is_conus": true,
+      "satellite": {
+        "primary_source": "mpc_naip_stac_cogs",
+        "mpc_naip_available": true,
+        "mpc_naip_latest_year": 2023,
+        "mpc_naip_latest_full_statewide_year": 2023,
+        "latest_year_is_partial_ingestion": false,
+        "composite_strategy": "Query MPC naip STAC preferring 2023 (full statewide) with automatic quad-level fallback to previous cycle for seam/nodata fill",
+        "recent_years_verified": {
+          "2021": 176,
+          "2023": 176
+        },
+        "gsd_m_by_year": {
+          "2021": [
+            0.6
+          ],
+          "2023": [
+            0.3
+          ]
+        },
+        "interior_5pt_latest_years": [
+          2023,
+          2023,
+          2025,
+          2023,
+          2023
+        ],
+        "recommended_max_zoom": 17,
+        "single_pass_pyramid_recommended": "Derive z14-16 (and z13) directly from the same NAIP COG reads/overviews instead of calling USGSImageryOnly tile-by-tile",
+        "z17_recommended": true
+      },
+      "lidar_elevation": {
+        "primary_terrarium_pmtiles_source": "mapterhorn_r2_pmtiles",
+        "primary_direct_cog_source": "usgs_prd_tnm_3dep_1m_and_13as_vrt",
+        "mapterhorn_z0_14_verified": true,
+        "usgs_3dep_1m_tiles_in_bbox": 254,
+        "usgs_3dep_1m_5pt_coverage": "5/5 (95-100%)",
+        "usgs_3dep_lpc_5pt_coverage": "5/5",
+        "usgs_3dep_13as_10m_coverage": "100% (13 1x1deg tiles in bbox; live in USGS_Seamless_DEM_13.vrt)",
+        "mpc_3dep_lidar_dtm_5pt_hits": "5/5",
+        "mpc_lidar_stale_warning": false,
+        "aws_usgs_lidar_public_ept_projects": 1
+      },
+      "storage_estimates": {
+        "land_area_km2": 5047,
+        "land_area_sqmi": 1948.7,
+        "centroid_lat": 39.1,
+        "polygon_clipped_z14_16_tiles": 31180,
+        "polygon_clipped_z17_tiles": 95025,
+        "recommended_z17_parts_160k_max": 1,
+        "packaged_pmtiles_gib": {
+          "sat_base_z0_13": 0.03,
+          "sat_hd_z14_16": 0.32,
+          "sat_hd_recommended": 0.32,
+          "sat_z17_if_full": 0.86,
+          "sat_z17_recommended": 0.86,
+          "terrain_base_z0_12": 0.03,
+          "lidar_terrain_z13_14": 0.15,
+          "lidar_terrain_z15_optional_from_1m_cog": 0.57,
+          "total_recommended_no_z17_gib": 0.53,
+          "total_recommended_with_z17_gib": 1.39
+        },
+        "raw_upstream_cog_stream_reference_gb": {
+          "raw_imagery_cogs_gb_not_stored": 232.2,
+          "raw_3dep_dem_cogs_gb_not_stored": 14.1
+        }
+      }
+    },
+    "ga": {
+      "code": "ga",
+      "postal": "GA",
+      "name": "Georgia",
+      "bbox": [
+        -85.605,
+        30.356,
+        -80.84,
+        35.001
+      ],
+      "is_conus": true,
+      "satellite": {
+        "primary_source": "mpc_naip_stac_cogs",
+        "mpc_naip_available": true,
+        "mpc_naip_latest_year": 2025,
+        "mpc_naip_latest_full_statewide_year": 2025,
+        "latest_year_is_partial_ingestion": false,
+        "composite_strategy": "Query MPC naip STAC preferring 2025 (full statewide) with automatic quad-level fallback to previous cycle for seam/nodata fill",
+        "recent_years_verified": {
+          "2021": "1000+",
+          "2023": "1000+",
+          "2025": "1000+"
+        },
+        "gsd_m_by_year": {
+          "2021": [
+            0.6
+          ],
+          "2023": [
+            0.6
+          ],
+          "2025": [
+            0.3
+          ]
+        },
+        "interior_5pt_latest_years": [
+          2025,
+          2025,
+          2025,
+          2025,
+          2025
+        ],
+        "recommended_max_zoom": 17,
+        "single_pass_pyramid_recommended": "Derive z14-16 (and z13) directly from the same NAIP COG reads/overviews instead of calling USGSImageryOnly tile-by-tile",
+        "z17_recommended": true
+      },
+      "lidar_elevation": {
+        "primary_terrarium_pmtiles_source": "mapterhorn_r2_pmtiles",
+        "primary_direct_cog_source": "usgs_prd_tnm_3dep_1m_and_13as_vrt",
+        "mapterhorn_z0_14_verified": true,
+        "usgs_3dep_1m_tiles_in_bbox": 3993,
+        "usgs_3dep_1m_5pt_coverage": "5/5 (95-100%)",
+        "usgs_3dep_lpc_5pt_coverage": "5/5",
+        "usgs_3dep_13as_10m_coverage": "100% (178 1x1deg tiles in bbox; live in USGS_Seamless_DEM_13.vrt)",
+        "mpc_3dep_lidar_dtm_5pt_hits": "2/5",
+        "mpc_lidar_stale_warning": true,
+        "aws_usgs_lidar_public_ept_projects": 35
+      },
+      "storage_estimates": {
+        "land_area_km2": 148959,
+        "land_area_sqmi": 57513.4,
+        "centroid_lat": 32.7,
+        "polygon_clipped_z14_16_tiles": 782645,
+        "polygon_clipped_z17_tiles": 2385205,
+        "recommended_z17_parts_160k_max": 15,
+        "packaged_pmtiles_gib": {
+          "sat_base_z0_13": 0.11,
+          "sat_hd_z14_16": 9.03,
+          "sat_hd_recommended": 9.03,
+          "sat_z17_if_full": 24.57,
+          "sat_z17_recommended": 24.57,
+          "terrain_base_z0_12": 0.34,
+          "lidar_terrain_z13_14": 4.89,
+          "lidar_terrain_z15_optional_from_1m_cog": 18.58,
+          "total_recommended_no_z17_gib": 14.37,
+          "total_recommended_with_z17_gib": 38.94
+        },
+        "raw_upstream_cog_stream_reference_gb": {
+          "raw_imagery_cogs_gb_not_stored": 6852.1,
+          "raw_3dep_dem_cogs_gb_not_stored": 417.1
+        }
+      }
+    },
+    "hi": {
+      "code": "hi",
+      "postal": "HI",
+      "name": "Hawaii",
+      "bbox": [
+        -160.25,
+        18.91,
+        -154.81,
+        22.24
+      ],
+      "is_conus": false,
+      "satellite": {
+        "primary_source_big_island_63pct": "mpc_naip_2021_0.6m_cogs",
+        "primary_source_all_islands_open": "aws_earthsearch_sentinel2_l2a_cogs",
+        "secondary_source_hd_all_islands": "usgs_imagery_only_mapserver_z0_16_and_usgs_hro",
+        "mpc_naip_available": "partial_big_island_only",
+        "mpc_naip_latest_year": 2021,
+        "mpc_naip_item_count": 239,
+        "mpc_naip_gsd_m": [
+          0.6
+        ],
+        "mpc_naip_island_coverage": {
+          "Hawaii_BigIsland": {
+            "cogs": 239,
+            "year": 2021,
+            "gsd_m": 0.6,
+            "public_domain": true
+          },
+          "Oahu": {
+            "cogs": 0
+          },
+          "Maui": {
+            "cogs": 0
+          },
+          "Kauai": {
+            "cogs": 0
+          },
+          "Molokai": {
+            "cogs": 0
+          },
+          "Lanai": {
+            "cogs": 0
+          },
+          "Niihau": {
+            "cogs": 0
+          }
+        },
+        "recommended_max_zoom_big_island": 17,
+        "recommended_max_zoom_other_islands": 16,
+        "z17_recommended": true,
+        "hi_imagery_options": {
+          "mpc_naip_big_island": {
+            "stac_collection": "naip",
+            "filter": {
+              "naip:state": "hi"
+            },
+            "license": "US Federal Public Domain (USDA NAIP 2021)",
+            "cogs": 239,
+            "covers_land_pct": 62.7
+          },
+          "usgs_imagery_only_z0_16": {
+            "tile_url": "https://basemap.nationalmap.gov/arcgis/rest/services/USGSImageryOnly/MapServer/tile/{z}/{y}/{x}",
+            "verified_islands_z16_http200": [
+              "Oahu",
+              "Maui",
+              "Kauai",
+              "BigIsland",
+              "Molokai"
+            ],
+            "license_note": "USGS composite tile cache (refreshed June 2024); verify partner/commercial redistribution terms for non-Big-Island z15-16."
+          },
+          "usgs_naip_plus_hro": {
+            "url": "https://imagery.nationalmap.gov/arcgis/rest/services/USGSNAIPPlus/ImageServer",
+            "verified_cat1_public_domain_hro": [
+              "Honolulu_20110111 (Oahu)",
+              "Wailuku_20100329 (Maui)",
+              "Lihue_20100102 (Kauai)",
+              "molokai_Kaunakakai (Molokai)",
+              "q_1915524_NW_05_1_20110111 (BigIsland)"
+            ],
+            "note": "Public-domain USGS HRO (2010-2013), slow dynamic ImageServer \u2014 usable for small remaining islands (~2,400 sq mi total)."
+          },
+          "hi_state_public_domain_doqq_coastal": {
+            "doqq_2000": "https://geodata.hawaii.gov/arcgis/rest/services/SoH_Imagery/doqq_2000/ImageServer",
+            "coastal_2000": "https://geodata.hawaii.gov/arcgis/rest/services/SoH_Imagery/coastal_2000/ImageServer",
+            "license": "Public records / USGS DOQQ 1m & coastal 0.4m"
+          },
+          "hi_state_commercial_restricted_DO_NOT_USE": {
+            "services": [
+              "SoH_Imagery/Vivid_2022",
+              "SoH_Imagery/Vivid_2020",
+              "SoH_Imagery/WV2_2018"
+            ],
+            "reason": "Verified licensed Maxar/DigitalGlobe NextView/EULA commercial datasets \u2014 NOT public domain for commercial offline redistribution!"
+          },
+          "sentinel2_l2a_10m_cogs": {
+            "stac_api": "https://earth-search.aws.element84.com/v1/search",
+            "s3_bucket": "s3://sentinel-cogs/",
+            "matched_low_cloud_scenes": 3186,
+            "license": "Copernicus Open Data (unrestricted commercial & offline use)"
+          }
+        }
+      },
+      "lidar_elevation": {
+        "primary_terrarium_pmtiles_source": "mapterhorn_r2_pmtiles",
+        "primary_direct_cog_source": "usgs_prd_tnm_3dep_1m_and_13as_vrt",
+        "mapterhorn_z0_14_verified": true,
+        "usgs_3dep_1m_tiles_in_bbox": 360,
+        "usgs_3dep_1m_by_island": {
+          "Oahu": {
+            "dem_1m_tiles": 28,
+            "dem_13as_tiles": 6
+          },
+          "BigIsland": {
+            "dem_1m_tiles": 226,
+            "dem_13as_tiles": 19
+          },
+          "Maui": {
+            "dem_1m_tiles": 55,
+            "dem_13as_tiles": 9
+          },
+          "Kauai": {
+            "dem_1m_tiles": 24,
+            "dem_13as_tiles": 6
+          },
+          "Molokai": {
+            "dem_1m_tiles": 16,
+            "dem_13as_tiles": 6
+          },
+          "Lanai": {
+            "dem_1m_tiles": 9,
+            "dem_13as_tiles": 6
+          }
+        },
+        "usgs_3dep_1m_5pt_coverage": "5/5 (~100% across all 6 major islands)",
+        "usgs_3dep_13as_10m_coverage": "100% (14 tiles in USGS_Seamless_DEM_13.vrt)",
+        "usgs_3dep_lpc_5pt_coverage": "5/5",
+        "mpc_3dep_lidar_dtm_5pt_hits": "1/5 (incomplete; use prd-tnm instead!)",
+        "aws_usgs_lidar_public_ept_projects": 5,
+        "noaa_coastal_lidar_dem_projects": 4,
+        "coverage_summary": "Near-100% 3DEP 1m DEM coverage across Oahu (28), Big Island (226), Maui (55), Kauai (24), Molokai (16), Lanai (9) in free prd-tnm S3 + 4 NOAA topobathy LiDAR DEM projects + Mapterhorn z0-14."
+      },
+      "storage_estimates": {
+        "land_area_km2": 16635,
+        "land_area_sqmi": 6422.8,
+        "centroid_lat": 20.6,
+        "polygon_clipped_z14_16_tiles": 70638,
+        "polygon_clipped_z17_tiles": 215275,
+        "recommended_z17_parts_160k_max": 1,
+        "packaged_pmtiles_gib": {
+          "sat_base_z0_13": 0.03,
+          "sat_hd_z14_16": 0.87,
+          "sat_hd_recommended": 0.87,
+          "sat_z17_if_full": 2.36,
+          "sat_z17_recommended": 1.49,
+          "terrain_base_z0_12": 0.03,
+          "lidar_terrain_z13_14": 0.96,
+          "lidar_terrain_z15_optional_from_1m_cog": 3.65,
+          "total_recommended_no_z17_gib": 1.89,
+          "total_recommended_with_z17_gib": 3.38
+        },
+        "raw_upstream_cog_stream_reference_gb": {
+          "raw_imagery_cogs_gb_not_stored": 80.0,
+          "raw_3dep_dem_cogs_gb_not_stored": 90.0
+        }
+      }
+    },
+    "il": {
+      "code": "il",
+      "postal": "IL",
+      "name": "Illinois",
+      "bbox": [
+        -91.513,
+        36.97,
+        -87.495,
+        42.508
+      ],
+      "is_conus": true,
+      "satellite": {
+        "primary_source": "mpc_naip_stac_cogs",
+        "mpc_naip_available": true,
+        "mpc_naip_latest_year": 2025,
+        "mpc_naip_latest_full_statewide_year": 2025,
+        "latest_year_is_partial_ingestion": false,
+        "composite_strategy": "Query MPC naip STAC preferring 2025 (full statewide) with automatic quad-level fallback to previous cycle for seam/nodata fill",
+        "recent_years_verified": {
+          "2021": "1000+",
+          "2023": "1000+",
+          "2025": "1000+"
+        },
+        "gsd_m_by_year": {
+          "2021": [
+            0.6
+          ],
+          "2023": [
+            0.3
+          ],
+          "2025": [
+            0.6
+          ]
+        },
+        "interior_5pt_latest_years": [
+          2025,
+          2025,
+          2025,
+          2025,
+          2025
+        ],
+        "recommended_max_zoom": 17,
+        "single_pass_pyramid_recommended": "Derive z14-16 (and z13) directly from the same NAIP COG reads/overviews instead of calling USGSImageryOnly tile-by-tile",
+        "z17_recommended": true
+      },
+      "lidar_elevation": {
+        "primary_terrarium_pmtiles_source": "mapterhorn_r2_pmtiles",
+        "primary_direct_cog_source": "usgs_prd_tnm_3dep_1m_and_13as_vrt",
+        "mapterhorn_z0_14_verified": true,
+        "usgs_3dep_1m_tiles_in_bbox": 4662,
+        "usgs_3dep_1m_5pt_coverage": "4/5 (80-95%)",
+        "usgs_3dep_lpc_5pt_coverage": "5/5",
+        "usgs_3dep_13as_10m_coverage": "100% (232 1x1deg tiles in bbox; live in USGS_Seamless_DEM_13.vrt)",
+        "mpc_3dep_lidar_dtm_5pt_hits": "4/5",
+        "mpc_lidar_stale_warning": false,
+        "aws_usgs_lidar_public_ept_projects": 30
+      },
+      "storage_estimates": {
+        "land_area_km2": 143793,
+        "land_area_sqmi": 55518.8,
+        "centroid_lat": 40.0,
+        "polygon_clipped_z14_16_tiles": 911690,
+        "polygon_clipped_z17_tiles": 2778485,
+        "recommended_z17_parts_160k_max": 18,
+        "packaged_pmtiles_gib": {
+          "sat_base_z0_13": 0.13,
+          "sat_hd_z14_16": 7.79,
+          "sat_hd_recommended": 7.79,
+          "sat_z17_if_full": 21.2,
+          "sat_z17_recommended": 21.2,
+          "terrain_base_z0_12": 0.39,
+          "lidar_terrain_z13_14": 3.89,
+          "lidar_terrain_z15_optional_from_1m_cog": 14.78,
+          "total_recommended_no_z17_gib": 12.2,
+          "total_recommended_with_z17_gib": 33.4
+        },
+        "raw_upstream_cog_stream_reference_gb": {
+          "raw_imagery_cogs_gb_not_stored": 1581.7,
+          "raw_3dep_dem_cogs_gb_not_stored": 402.6
+        }
+      }
+    },
+    "ks": {
+      "code": "ks",
+      "postal": "KS",
+      "name": "Kansas",
+      "bbox": [
+        -102.052,
+        36.993,
+        -94.588,
+        40.003
+      ],
+      "is_conus": true,
+      "satellite": {
+        "primary_source": "mpc_naip_stac_cogs",
+        "mpc_naip_available": true,
+        "mpc_naip_latest_year": 2025,
+        "mpc_naip_latest_full_statewide_year": 2025,
+        "latest_year_is_partial_ingestion": false,
+        "composite_strategy": "Query MPC naip STAC preferring 2025 (full statewide) with automatic quad-level fallback to previous cycle for seam/nodata fill",
+        "recent_years_verified": {
+          "2021": "1000+",
+          "2023": "1000+",
+          "2025": "1000+"
+        },
+        "gsd_m_by_year": {
+          "2021": [
+            0.6
+          ],
+          "2023": [
+            0.3
+          ],
+          "2025": [
+            0.3
+          ]
+        },
+        "interior_5pt_latest_years": [
+          2025,
+          2025,
+          2025,
+          2025,
+          2025
+        ],
+        "recommended_max_zoom": 17,
+        "single_pass_pyramid_recommended": "Derive z14-16 (and z13) directly from the same NAIP COG reads/overviews instead of calling USGSImageryOnly tile-by-tile",
+        "z17_recommended": true
+      },
+      "lidar_elevation": {
+        "primary_terrarium_pmtiles_source": "mapterhorn_r2_pmtiles",
+        "primary_direct_cog_source": "usgs_prd_tnm_3dep_1m_and_13as_vrt",
+        "mapterhorn_z0_14_verified": true,
+        "usgs_3dep_1m_tiles_in_bbox": 4453,
+        "usgs_3dep_1m_5pt_coverage": "5/5 (95-100%)",
+        "usgs_3dep_lpc_5pt_coverage": "5/5",
+        "usgs_3dep_13as_10m_coverage": "100% (218 1x1deg tiles in bbox; live in USGS_Seamless_DEM_13.vrt)",
+        "mpc_3dep_lidar_dtm_5pt_hits": "4/5",
+        "mpc_lidar_stale_warning": true,
+        "aws_usgs_lidar_public_ept_projects": 62
+      },
+      "storage_estimates": {
+        "land_area_km2": 211754,
+        "land_area_sqmi": 81758.6,
+        "centroid_lat": 38.5,
+        "polygon_clipped_z14_16_tiles": 1286354,
+        "polygon_clipped_z17_tiles": 3920317,
+        "recommended_z17_parts_160k_max": 25,
+        "packaged_pmtiles_gib": {
+          "sat_base_z0_13": 0.18,
+          "sat_hd_z14_16": 9.89,
+          "sat_hd_recommended": 9.89,
+          "sat_z17_if_full": 26.92,
+          "sat_z17_recommended": 26.92,
+          "terrain_base_z0_12": 0.56,
+          "lidar_terrain_z13_14": 5.31,
+          "lidar_terrain_z15_optional_from_1m_cog": 20.18,
+          "total_recommended_no_z17_gib": 15.94,
+          "total_recommended_with_z17_gib": 42.86
+        },
+        "raw_upstream_cog_stream_reference_gb": {
+          "raw_imagery_cogs_gb_not_stored": 9740.7,
+          "raw_3dep_dem_cogs_gb_not_stored": 592.9
+        }
+      }
+    },
+    "ky": {
+      "code": "ky",
+      "postal": "KY",
+      "name": "Kentucky",
+      "bbox": [
+        -89.572,
+        36.497,
+        -81.965,
+        39.147
+      ],
+      "is_conus": true,
+      "satellite": {
+        "primary_source": "mpc_naip_stac_cogs",
+        "mpc_naip_available": true,
+        "mpc_naip_latest_year": 2024,
+        "mpc_naip_latest_full_statewide_year": 2024,
+        "latest_year_is_partial_ingestion": false,
+        "composite_strategy": "Query MPC naip STAC preferring 2024 (full statewide) with automatic quad-level fallback to previous cycle for seam/nodata fill",
+        "recent_years_verified": {
+          "2022": "1000+",
+          "2024": "1000+"
+        },
+        "gsd_m_by_year": {
+          "2022": [
+            0.6
+          ],
+          "2024": [
+            0.6
+          ]
+        },
+        "interior_5pt_latest_years": [
+          2024,
+          2024,
+          2024,
+          2024,
+          2024
+        ],
+        "recommended_max_zoom": 17,
+        "single_pass_pyramid_recommended": "Derive z14-16 (and z13) directly from the same NAIP COG reads/overviews instead of calling USGSImageryOnly tile-by-tile",
+        "z17_recommended": true,
+        "optional_superior_state_ortho": {
+          "program": "KyFromAbove (AWS Open Data)",
+          "access_type": "direct_s3_cog_and_stac",
+          "free_public_verified": true,
+          "s3_bucket": "s3://kyfromabove/",
+          "region": "us-west-2",
+          "stac_api": "https://spved5ihrl.execute-api.us-west-2.amazonaws.com/",
+          "imagery_prefix": "imagery/orthos/Phase3/",
+          "elevation_prefix": "elevation/DEM/Phase3/",
+          "resolution": "3-inch to 6-inch leaf-off orthos + 2ft LiDAR DEM COGs",
+          "measured_pooled_8x_mb_s": 39.8,
+          "verified_http": 200,
+          "notes": "Fastest state COG source tested (39.8 MB/s). Leaf-off 3in/6in imagery vastly outperforms NAIP leaf-on for hunting/terrain visibility."
+        }
+      },
+      "lidar_elevation": {
+        "primary_terrarium_pmtiles_source": "mapterhorn_r2_pmtiles",
+        "primary_direct_cog_source": "usgs_prd_tnm_3dep_1m_and_13as_vrt",
+        "mapterhorn_z0_14_verified": true,
+        "usgs_3dep_1m_tiles_in_bbox": 3609,
+        "usgs_3dep_1m_5pt_coverage": "5/5 (95-100%)",
+        "usgs_3dep_lpc_5pt_coverage": "5/5",
+        "usgs_3dep_13as_10m_coverage": "100% (210 1x1deg tiles in bbox; live in USGS_Seamless_DEM_13.vrt)",
+        "mpc_3dep_lidar_dtm_5pt_hits": "3/5",
+        "mpc_lidar_stale_warning": true,
+        "aws_usgs_lidar_public_ept_projects": 7
+      },
+      "storage_estimates": {
+        "land_area_km2": 102269,
+        "land_area_sqmi": 39486.3,
+        "centroid_lat": 37.8,
+        "polygon_clipped_z14_16_tiles": 609448,
+        "polygon_clipped_z17_tiles": 1857367,
+        "recommended_z17_parts_160k_max": 12,
+        "packaged_pmtiles_gib": {
+          "sat_base_z0_13": 0.09,
+          "sat_hd_z14_16": 7.29,
+          "sat_hd_recommended": 7.29,
+          "sat_z17_if_full": 19.84,
+          "sat_z17_recommended": 19.84,
+          "terrain_base_z0_12": 0.26,
+          "lidar_terrain_z13_14": 4.34,
+          "lidar_terrain_z15_optional_from_1m_cog": 16.49,
+          "total_recommended_no_z17_gib": 11.98,
+          "total_recommended_with_z17_gib": 31.82
+        },
+        "raw_upstream_cog_stream_reference_gb": {
+          "raw_imagery_cogs_gb_not_stored": 1125.0,
+          "raw_3dep_dem_cogs_gb_not_stored": 286.4
+        }
+      }
+    },
+    "la": {
+      "code": "la",
+      "postal": "LA",
+      "name": "Louisiana",
+      "bbox": [
+        -94.043,
+        28.928,
+        -88.817,
+        33.019
+      ],
+      "is_conus": true,
+      "satellite": {
+        "primary_source": "mpc_naip_stac_cogs",
+        "mpc_naip_available": true,
+        "mpc_naip_latest_year": 2025,
+        "mpc_naip_latest_full_statewide_year": 2025,
+        "latest_year_is_partial_ingestion": false,
+        "composite_strategy": "Query MPC naip STAC preferring 2025 (full statewide) with automatic quad-level fallback to previous cycle for seam/nodata fill",
+        "recent_years_verified": {
+          "2021": "1000+",
+          "2023": "1000+",
+          "2025": "1000+"
+        },
+        "gsd_m_by_year": {
+          "2021": [
+            0.3
+          ],
+          "2023": [
+            0.3
+          ],
+          "2025": [
+            0.6
+          ]
+        },
+        "interior_5pt_latest_years": [
+          2025,
+          2025,
+          2025,
+          2025,
+          2025
+        ],
+        "recommended_max_zoom": 17,
+        "single_pass_pyramid_recommended": "Derive z14-16 (and z13) directly from the same NAIP COG reads/overviews instead of calling USGSImageryOnly tile-by-tile",
+        "z17_recommended": true
+      },
+      "lidar_elevation": {
+        "primary_terrarium_pmtiles_source": "mapterhorn_r2_pmtiles",
+        "primary_direct_cog_source": "usgs_prd_tnm_3dep_1m_and_13as_vrt",
+        "mapterhorn_z0_14_verified": true,
+        "usgs_3dep_1m_tiles_in_bbox": 3417,
+        "usgs_3dep_1m_5pt_coverage": "5/5 (95-100%)",
+        "usgs_3dep_lpc_5pt_coverage": "5/5",
+        "usgs_3dep_13as_10m_coverage": "100% (160 1x1deg tiles in bbox; live in USGS_Seamless_DEM_13.vrt)",
+        "mpc_3dep_lidar_dtm_5pt_hits": "3/5",
+        "mpc_lidar_stale_warning": true,
+        "aws_usgs_lidar_public_ept_projects": 26
+      },
+      "storage_estimates": {
+        "land_area_km2": 111898,
+        "land_area_sqmi": 43204.0,
+        "centroid_lat": 31.0,
+        "polygon_clipped_z14_16_tiles": 566642,
+        "polygon_clipped_z17_tiles": 1726909,
+        "recommended_z17_parts_160k_max": 11,
+        "packaged_pmtiles_gib": {
+          "sat_base_z0_13": 0.08,
+          "sat_hd_z14_16": 5.57,
+          "sat_hd_recommended": 5.57,
+          "sat_z17_if_full": 15.15,
+          "sat_z17_recommended": 15.15,
+          "terrain_base_z0_12": 0.24,
+          "lidar_terrain_z13_14": 2.38,
+          "lidar_terrain_z15_optional_from_1m_cog": 9.04,
+          "total_recommended_no_z17_gib": 8.27,
+          "total_recommended_with_z17_gib": 23.42
+        },
+        "raw_upstream_cog_stream_reference_gb": {
+          "raw_imagery_cogs_gb_not_stored": 1230.9,
+          "raw_3dep_dem_cogs_gb_not_stored": 313.3
+        }
+      }
+    },
+    "ma": {
+      "code": "ma",
+      "postal": "MA",
+      "name": "Massachusetts",
+      "bbox": [
+        -73.508,
+        41.238,
+        -69.928,
+        42.887
+      ],
+      "is_conus": true,
+      "satellite": {
+        "primary_source": "mpc_naip_stac_cogs",
+        "mpc_naip_available": true,
+        "mpc_naip_latest_year": 2025,
+        "mpc_naip_latest_full_statewide_year": 2025,
+        "latest_year_is_partial_ingestion": false,
+        "composite_strategy": "Query MPC naip STAC preferring 2025 (full statewide) with automatic quad-level fallback to previous cycle for seam/nodata fill",
+        "recent_years_verified": {
+          "2021": 744,
+          "2023": 744,
+          "2025": 744
+        },
+        "gsd_m_by_year": {
+          "2021": [
+            0.6
+          ],
+          "2023": [
+            0.3
+          ],
+          "2025": [
+            0.6
+          ]
+        },
+        "interior_5pt_latest_years": [
+          2025,
+          2025,
+          2025,
+          2025,
+          2025
+        ],
+        "recommended_max_zoom": 17,
+        "single_pass_pyramid_recommended": "Derive z14-16 (and z13) directly from the same NAIP COG reads/overviews instead of calling USGSImageryOnly tile-by-tile",
+        "z17_recommended": true,
+        "optional_superior_state_ortho": {
+          "program": "MassGIS Digital Orthophotos",
+          "access_type": "state_portal_direct_download",
+          "free_public_verified": true,
+          "portal_url": "https://www.mass.gov/info-details/massgis-data-2023-aerial-imagery",
+          "resolution": "15cm 4-band leaf-off",
+          "verified_http": null,
+          "notes": "Legacy ArcGIS Tile URL returned 404; use MPC NAIP 2025 COG as primary."
+        }
+      },
+      "lidar_elevation": {
+        "primary_terrarium_pmtiles_source": "mapterhorn_r2_pmtiles",
+        "primary_direct_cog_source": "usgs_prd_tnm_3dep_1m_and_13as_vrt",
+        "mapterhorn_z0_14_verified": true,
+        "usgs_3dep_1m_tiles_in_bbox": 1455,
+        "usgs_3dep_1m_5pt_coverage": "5/5 (95-100%)",
+        "usgs_3dep_lpc_5pt_coverage": "5/5",
+        "usgs_3dep_13as_10m_coverage": "100% (50 1x1deg tiles in bbox; live in USGS_Seamless_DEM_13.vrt)",
+        "mpc_3dep_lidar_dtm_5pt_hits": "4/5",
+        "mpc_lidar_stale_warning": true,
+        "aws_usgs_lidar_public_ept_projects": 3
+      },
+      "storage_estimates": {
+        "land_area_km2": 20202,
+        "land_area_sqmi": 7800.0,
+        "centroid_lat": 42.2,
+        "polygon_clipped_z14_16_tiles": 136963,
+        "polygon_clipped_z17_tiles": 417412,
+        "recommended_z17_parts_160k_max": 3,
+        "packaged_pmtiles_gib": {
+          "sat_base_z0_13": 0.03,
+          "sat_hd_z14_16": 1.78,
+          "sat_hd_recommended": 1.78,
+          "sat_z17_if_full": 4.86,
+          "sat_z17_recommended": 4.86,
+          "terrain_base_z0_12": 0.06,
+          "lidar_terrain_z13_14": 0.82,
+          "lidar_terrain_z15_optional_from_1m_cog": 3.12,
+          "total_recommended_no_z17_gib": 2.69,
+          "total_recommended_with_z17_gib": 7.55
+        },
+        "raw_upstream_cog_stream_reference_gb": {
+          "raw_imagery_cogs_gb_not_stored": 222.2,
+          "raw_3dep_dem_cogs_gb_not_stored": 56.6
+        }
+      }
+    },
+    "md": {
+      "code": "md",
+      "postal": "MD",
+      "name": "Maryland",
+      "bbox": [
+        -79.488,
+        37.912,
+        -75.049,
+        39.723
+      ],
+      "is_conus": true,
+      "satellite": {
+        "primary_source": "mpc_naip_stac_cogs",
+        "mpc_naip_available": true,
+        "mpc_naip_latest_year": 2023,
+        "mpc_naip_latest_full_statewide_year": 2023,
+        "latest_year_is_partial_ingestion": false,
+        "composite_strategy": "Query MPC naip STAC preferring 2023 (full statewide) with automatic quad-level fallback to previous cycle for seam/nodata fill",
+        "recent_years_verified": {
+          "2021": 894,
+          "2023": 901
+        },
+        "gsd_m_by_year": {
+          "2021": [
+            0.6
+          ],
+          "2023": [
+            0.3
+          ]
+        },
+        "interior_5pt_latest_years": [
+          2023,
+          2023,
+          2023,
+          2023,
+          2023
+        ],
+        "recommended_max_zoom": 17,
+        "single_pass_pyramid_recommended": "Derive z14-16 (and z13) directly from the same NAIP COG reads/overviews instead of calling USGSImageryOnly tile-by-tile",
+        "z17_recommended": true,
+        "optional_superior_state_ortho": {
+          "program": "MD iMAP Six-Inch Imagery",
+          "access_type": "arcgis_imageserver",
+          "free_public_verified": true,
+          "rest_url": "https://imagery.geodata.md.gov/imap/rest/services/SixInch?f=json",
+          "resolution": "6-inch (15cm) statewide leaf-off",
+          "verified_http": 503,
+          "notes": "Returned HTTP 503 Site Maintenance during probe; do NOT use as primary \u2014 use MPC NAIP 2023 (0.3m COG)."
+        }
+      },
+      "lidar_elevation": {
+        "primary_terrarium_pmtiles_source": "mapterhorn_r2_pmtiles",
+        "primary_direct_cog_source": "usgs_prd_tnm_3dep_1m_and_13as_vrt",
+        "mapterhorn_z0_14_verified": true,
+        "usgs_3dep_1m_tiles_in_bbox": 1747,
+        "usgs_3dep_1m_5pt_coverage": "5/5 (95-100%)",
+        "usgs_3dep_lpc_5pt_coverage": "5/5",
+        "usgs_3dep_13as_10m_coverage": "100% (103 1x1deg tiles in bbox; live in USGS_Seamless_DEM_13.vrt)",
+        "mpc_3dep_lidar_dtm_5pt_hits": "4/5",
+        "mpc_lidar_stale_warning": true,
+        "aws_usgs_lidar_public_ept_projects": 15
+      },
+      "storage_estimates": {
+        "land_area_km2": 25142,
+        "land_area_sqmi": 9707.4,
+        "centroid_lat": 39.0,
+        "polygon_clipped_z14_16_tiles": 154886,
+        "polygon_clipped_z17_tiles": 472034,
+        "recommended_z17_parts_160k_max": 3,
+        "packaged_pmtiles_gib": {
+          "sat_base_z0_13": 0.03,
+          "sat_hd_z14_16": 1.85,
+          "sat_hd_recommended": 1.85,
+          "sat_z17_if_full": 5.04,
+          "sat_z17_recommended": 5.04,
+          "terrain_base_z0_12": 0.07,
+          "lidar_terrain_z13_14": 0.92,
+          "lidar_terrain_z15_optional_from_1m_cog": 3.5,
+          "total_recommended_no_z17_gib": 2.87,
+          "total_recommended_with_z17_gib": 7.91
+        },
+        "raw_upstream_cog_stream_reference_gb": {
+          "raw_imagery_cogs_gb_not_stored": 1156.5,
+          "raw_3dep_dem_cogs_gb_not_stored": 70.4
+        }
+      }
+    },
+    "me": {
+      "code": "me",
+      "postal": "ME",
+      "name": "Maine",
+      "bbox": [
+        -71.084,
+        43.06,
+        -66.95,
+        47.46
+      ],
+      "is_conus": true,
+      "satellite": {
+        "primary_source": "mpc_naip_stac_cogs",
+        "mpc_naip_available": true,
+        "mpc_naip_latest_year": 2025,
+        "mpc_naip_latest_full_statewide_year": 2023,
+        "latest_year_is_partial_ingestion": true,
+        "composite_strategy": "Query MPC naip STAC 2020..2026 and deduplicate per DOQQ quad preferring newest year -> lowest GSD (composites partial 2025 over complete 2023)",
+        "recent_years_verified": {
+          "2021": "1000+",
+          "2023": "1000+",
+          "2025": 744
+        },
+        "gsd_m_by_year": {
+          "2021": [
+            0.6
+          ],
+          "2023": [
+            0.3
+          ],
+          "2025": [
+            0.6
+          ]
+        },
+        "interior_5pt_latest_years": [
+          2023,
+          2023,
+          2023,
+          2023,
+          2023
+        ],
+        "recommended_max_zoom": 17,
+        "single_pass_pyramid_recommended": "Derive z14-16 (and z13) directly from the same NAIP COG reads/overviews instead of calling USGSImageryOnly tile-by-tile",
+        "z17_recommended": true
+      },
+      "lidar_elevation": {
+        "primary_terrarium_pmtiles_source": "mapterhorn_r2_pmtiles",
+        "primary_direct_cog_source": "usgs_prd_tnm_3dep_1m_and_13as_vrt",
+        "mapterhorn_z0_14_verified": true,
+        "usgs_3dep_1m_tiles_in_bbox": 1792,
+        "usgs_3dep_1m_5pt_coverage": "5/5 (95-100%)",
+        "usgs_3dep_lpc_5pt_coverage": "5/5",
+        "usgs_3dep_13as_10m_coverage": "100% (129 1x1deg tiles in bbox; live in USGS_Seamless_DEM_13.vrt)",
+        "mpc_3dep_lidar_dtm_5pt_hits": "5/5",
+        "mpc_lidar_stale_warning": false,
+        "aws_usgs_lidar_public_ept_projects": 13
+      },
+      "storage_estimates": {
+        "land_area_km2": 79883,
+        "land_area_sqmi": 30843.0,
+        "centroid_lat": 45.3,
+        "polygon_clipped_z14_16_tiles": 600722,
+        "polygon_clipped_z17_tiles": 1830773,
+        "recommended_z17_parts_160k_max": 12,
+        "packaged_pmtiles_gib": {
+          "sat_base_z0_13": 0.08,
+          "sat_hd_z14_16": 7.57,
+          "sat_hd_recommended": 7.57,
+          "sat_z17_if_full": 20.6,
+          "sat_z17_recommended": 20.6,
+          "terrain_base_z0_12": 0.26,
+          "lidar_terrain_z13_14": 3.55,
+          "lidar_terrain_z15_optional_from_1m_cog": 13.49,
+          "total_recommended_no_z17_gib": 11.46,
+          "total_recommended_with_z17_gib": 32.06
+        },
+        "raw_upstream_cog_stream_reference_gb": {
+          "raw_imagery_cogs_gb_not_stored": 3674.6,
+          "raw_3dep_dem_cogs_gb_not_stored": 223.7
+        }
+      }
+    },
+    "mi": {
+      "code": "mi",
+      "postal": "MI",
+      "name": "Michigan",
+      "bbox": [
+        -90.418,
+        41.696,
+        -82.413,
+        48.239
+      ],
+      "is_conus": true,
+      "satellite": {
+        "primary_source": "mpc_naip_stac_cogs",
+        "mpc_naip_available": true,
+        "mpc_naip_latest_year": 2024,
+        "mpc_naip_latest_full_statewide_year": 2024,
+        "latest_year_is_partial_ingestion": false,
+        "composite_strategy": "Query MPC naip STAC preferring 2024 (full statewide) with automatic quad-level fallback to previous cycle for seam/nodata fill",
+        "recent_years_verified": {
+          "2022": "1000+",
+          "2024": "1000+"
+        },
+        "gsd_m_by_year": {
+          "2022": [
+            0.6
+          ],
+          "2024": [
+            0.6
+          ]
+        },
+        "interior_5pt_latest_years": [
+          2024,
+          2024,
+          2024,
+          2024,
+          2024
+        ],
+        "recommended_max_zoom": 17,
+        "single_pass_pyramid_recommended": "Derive z14-16 (and z13) directly from the same NAIP COG reads/overviews instead of calling USGSImageryOnly tile-by-tile",
+        "z17_recommended": true
+      },
+      "lidar_elevation": {
+        "primary_terrarium_pmtiles_source": "mapterhorn_r2_pmtiles",
+        "primary_direct_cog_source": "usgs_prd_tnm_3dep_1m_and_13as_vrt",
+        "mapterhorn_z0_14_verified": true,
+        "usgs_3dep_1m_tiles_in_bbox": 5310,
+        "usgs_3dep_1m_5pt_coverage": "5/5 (95-100%)",
+        "usgs_3dep_lpc_5pt_coverage": "5/5",
+        "usgs_3dep_13as_10m_coverage": "100% (257 1x1deg tiles in bbox; live in USGS_Seamless_DEM_13.vrt)",
+        "mpc_3dep_lidar_dtm_5pt_hits": "4/5",
+        "mpc_lidar_stale_warning": true,
+        "aws_usgs_lidar_public_ept_projects": 22
+      },
+      "storage_estimates": {
+        "land_area_km2": 146435,
+        "land_area_sqmi": 56538.8,
+        "centroid_lat": 44.3,
+        "polygon_clipped_z14_16_tiles": 1063676,
+        "polygon_clipped_z17_tiles": 3241679,
+        "recommended_z17_parts_160k_max": 21,
+        "packaged_pmtiles_gib": {
+          "sat_base_z0_13": 0.15,
+          "sat_hd_z14_16": 11.93,
+          "sat_hd_recommended": 11.93,
+          "sat_z17_if_full": 32.46,
+          "sat_z17_recommended": 32.46,
+          "terrain_base_z0_12": 0.46,
+          "lidar_terrain_z13_14": 5.09,
+          "lidar_terrain_z15_optional_from_1m_cog": 19.34,
+          "total_recommended_no_z17_gib": 17.63,
+          "total_recommended_with_z17_gib": 50.09
+        },
+        "raw_upstream_cog_stream_reference_gb": {
+          "raw_imagery_cogs_gb_not_stored": 1610.8,
+          "raw_3dep_dem_cogs_gb_not_stored": 410.0
+        }
+      }
+    },
+    "mn": {
+      "code": "mn",
+      "postal": "MN",
+      "name": "Minnesota",
+      "bbox": [
+        -97.239,
+        43.499,
+        -89.492,
+        49.384
+      ],
+      "is_conus": true,
+      "satellite": {
+        "primary_source": "mpc_naip_stac_cogs",
+        "mpc_naip_available": true,
+        "mpc_naip_latest_year": 2025,
+        "mpc_naip_latest_full_statewide_year": 2025,
+        "latest_year_is_partial_ingestion": false,
+        "composite_strategy": "Query MPC naip STAC preferring 2025 (full statewide) with automatic quad-level fallback to previous cycle for seam/nodata fill",
+        "recent_years_verified": {
+          "2021": "1000+",
+          "2023": "1000+",
+          "2025": "1000+"
+        },
+        "gsd_m_by_year": {
+          "2021": [
+            0.6
+          ],
+          "2023": [
+            0.3
+          ],
+          "2025": [
+            0.6
+          ]
+        },
+        "interior_5pt_latest_years": [
+          2025,
+          2025,
+          2025,
+          2025,
+          2025
+        ],
+        "recommended_max_zoom": 17,
+        "single_pass_pyramid_recommended": "Derive z14-16 (and z13) directly from the same NAIP COG reads/overviews instead of calling USGSImageryOnly tile-by-tile",
+        "z17_recommended": true,
+        "optional_superior_state_ortho": {
+          "program": "MnGeo Composite Image Service",
+          "access_type": "ogc_wms",
+          "free_public_verified": true,
+          "wms_url": "https://imageserver.gisdata.mn.gov/cgi-bin/wms?SERVICE=WMS&REQUEST=GetCapabilities",
+          "resolution": "15cm\u201330cm spring leaf-off county mosaics",
+          "verified_http": 200,
+          "notes": "Optional leaf-off supplement; MPC NAIP 2025 COG is primary."
+        }
+      },
+      "lidar_elevation": {
+        "primary_terrarium_pmtiles_source": "mapterhorn_r2_pmtiles",
+        "primary_direct_cog_source": "usgs_prd_tnm_3dep_1m_and_13as_vrt",
+        "mapterhorn_z0_14_verified": true,
+        "usgs_3dep_1m_tiles_in_bbox": 4941,
+        "usgs_3dep_1m_5pt_coverage": "5/5 (95-100%)",
+        "usgs_3dep_lpc_5pt_coverage": "5/5",
+        "usgs_3dep_13as_10m_coverage": "100% (299 1x1deg tiles in bbox; live in USGS_Seamless_DEM_13.vrt)",
+        "mpc_3dep_lidar_dtm_5pt_hits": "2/5",
+        "mpc_lidar_stale_warning": true,
+        "aws_usgs_lidar_public_ept_projects": 37
+      },
+      "storage_estimates": {
+        "land_area_km2": 206232,
+        "land_area_sqmi": 79626.6,
+        "centroid_lat": 46.3,
+        "polygon_clipped_z14_16_tiles": 1607554,
+        "polygon_clipped_z17_tiles": 4899210,
+        "recommended_z17_parts_160k_max": 31,
+        "packaged_pmtiles_gib": {
+          "sat_base_z0_13": 0.23,
+          "sat_hd_z14_16": 16.31,
+          "sat_hd_recommended": 16.31,
+          "sat_z17_if_full": 44.39,
+          "sat_z17_recommended": 44.39,
+          "terrain_base_z0_12": 0.7,
+          "lidar_terrain_z13_14": 6.77,
+          "lidar_terrain_z15_optional_from_1m_cog": 25.73,
+          "total_recommended_no_z17_gib": 24.01,
+          "total_recommended_with_z17_gib": 68.4
+        },
+        "raw_upstream_cog_stream_reference_gb": {
+          "raw_imagery_cogs_gb_not_stored": 2268.6,
+          "raw_3dep_dem_cogs_gb_not_stored": 577.4
+        }
+      }
+    },
+    "mo": {
+      "code": "mo",
+      "postal": "MO",
+      "name": "Missouri",
+      "bbox": [
+        -95.775,
+        35.996,
+        -89.099,
+        40.614
+      ],
+      "is_conus": true,
+      "satellite": {
+        "primary_source": "mpc_naip_stac_cogs",
+        "mpc_naip_available": true,
+        "mpc_naip_latest_year": 2024,
+        "mpc_naip_latest_full_statewide_year": 2024,
+        "latest_year_is_partial_ingestion": false,
+        "composite_strategy": "Query MPC naip STAC preferring 2024 (full statewide) with automatic quad-level fallback to previous cycle for seam/nodata fill",
+        "recent_years_verified": {
+          "2022": "1000+",
+          "2024": "1000+"
+        },
+        "gsd_m_by_year": {
+          "2022": [
+            0.6
+          ],
+          "2024": [
+            0.3
+          ]
+        },
+        "interior_5pt_latest_years": [
+          2024,
+          2024,
+          2024,
+          2024,
+          2024
+        ],
+        "recommended_max_zoom": 17,
+        "single_pass_pyramid_recommended": "Derive z14-16 (and z13) directly from the same NAIP COG reads/overviews instead of calling USGSImageryOnly tile-by-tile",
+        "z17_recommended": true
+      },
+      "lidar_elevation": {
+        "primary_terrarium_pmtiles_source": "mapterhorn_r2_pmtiles",
+        "primary_direct_cog_source": "usgs_prd_tnm_3dep_1m_and_13as_vrt",
+        "mapterhorn_z0_14_verified": true,
+        "usgs_3dep_1m_tiles_in_bbox": 5924,
+        "usgs_3dep_1m_5pt_coverage": "5/5 (95-100%)",
+        "usgs_3dep_lpc_5pt_coverage": "5/5",
+        "usgs_3dep_13as_10m_coverage": "100% (244 1x1deg tiles in bbox; live in USGS_Seamless_DEM_13.vrt)",
+        "mpc_3dep_lidar_dtm_5pt_hits": "3/5",
+        "mpc_lidar_stale_warning": true,
+        "aws_usgs_lidar_public_ept_projects": 47
+      },
+      "storage_estimates": {
+        "land_area_km2": 178040,
+        "land_area_sqmi": 68741.6,
+        "centroid_lat": 38.4,
+        "polygon_clipped_z14_16_tiles": 1078556,
+        "polygon_clipped_z17_tiles": 3287028,
+        "recommended_z17_parts_160k_max": 21,
+        "packaged_pmtiles_gib": {
+          "sat_base_z0_13": 0.15,
+          "sat_hd_z14_16": 11.29,
+          "sat_hd_recommended": 11.29,
+          "sat_z17_if_full": 30.72,
+          "sat_z17_recommended": 30.72,
+          "terrain_base_z0_12": 0.47,
+          "lidar_terrain_z13_14": 6.53,
+          "lidar_terrain_z15_optional_from_1m_cog": 24.81,
+          "total_recommended_no_z17_gib": 18.44,
+          "total_recommended_with_z17_gib": 49.16
+        },
+        "raw_upstream_cog_stream_reference_gb": {
+          "raw_imagery_cogs_gb_not_stored": 8189.8,
+          "raw_3dep_dem_cogs_gb_not_stored": 498.5
+        }
+      }
+    },
+    "ms": {
+      "code": "ms",
+      "postal": "MS",
+      "name": "Mississippi",
+      "bbox": [
+        -91.655,
+        30.174,
+        -88.098,
+        34.996
+      ],
+      "is_conus": true,
+      "satellite": {
+        "primary_source": "mpc_naip_stac_cogs",
+        "mpc_naip_available": true,
+        "mpc_naip_latest_year": 2025,
+        "mpc_naip_latest_full_statewide_year": 2025,
+        "latest_year_is_partial_ingestion": false,
+        "composite_strategy": "Query MPC naip STAC preferring 2025 (full statewide) with automatic quad-level fallback to previous cycle for seam/nodata fill",
+        "recent_years_verified": {
+          "2021": "1000+",
+          "2023": "1000+",
+          "2025": "1000+"
+        },
+        "gsd_m_by_year": {
+          "2021": [
+            0.3,
+            0.6
+          ],
+          "2023": [
+            0.6
+          ],
+          "2025": [
+            0.3
+          ]
+        },
+        "interior_5pt_latest_years": [
+          2025,
+          2025,
+          2025,
+          2025,
+          2025
+        ],
+        "recommended_max_zoom": 17,
+        "single_pass_pyramid_recommended": "Derive z14-16 (and z13) directly from the same NAIP COG reads/overviews instead of calling USGSImageryOnly tile-by-tile",
+        "z17_recommended": true
+      },
+      "lidar_elevation": {
+        "primary_terrarium_pmtiles_source": "mapterhorn_r2_pmtiles",
+        "primary_direct_cog_source": "usgs_prd_tnm_3dep_1m_and_13as_vrt",
+        "mapterhorn_z0_14_verified": true,
+        "usgs_3dep_1m_tiles_in_bbox": 3218,
+        "usgs_3dep_1m_5pt_coverage": "4/5 (80-95%)",
+        "usgs_3dep_lpc_5pt_coverage": "5/5",
+        "usgs_3dep_13as_10m_coverage": "100% (124 1x1deg tiles in bbox; live in USGS_Seamless_DEM_13.vrt)",
+        "mpc_3dep_lidar_dtm_5pt_hits": "3/5",
+        "mpc_lidar_stale_warning": true,
+        "aws_usgs_lidar_public_ept_projects": 12
+      },
+      "storage_estimates": {
+        "land_area_km2": 121531,
+        "land_area_sqmi": 46923.4,
+        "centroid_lat": 32.7,
+        "polygon_clipped_z14_16_tiles": 638536,
+        "polygon_clipped_z17_tiles": 1946014,
+        "recommended_z17_parts_160k_max": 13,
+        "packaged_pmtiles_gib": {
+          "sat_base_z0_13": 0.09,
+          "sat_hd_z14_16": 6.96,
+          "sat_hd_recommended": 6.96,
+          "sat_z17_if_full": 18.93,
+          "sat_z17_recommended": 18.93,
+          "terrain_base_z0_12": 0.28,
+          "lidar_terrain_z13_14": 3.52,
+          "lidar_terrain_z15_optional_from_1m_cog": 13.38,
+          "total_recommended_no_z17_gib": 10.85,
+          "total_recommended_with_z17_gib": 29.78
+        },
+        "raw_upstream_cog_stream_reference_gb": {
+          "raw_imagery_cogs_gb_not_stored": 5590.4,
+          "raw_3dep_dem_cogs_gb_not_stored": 340.3
+        }
+      }
+    },
+    "nc": {
+      "code": "nc",
+      "postal": "NC",
+      "name": "North Carolina",
+      "bbox": [
+        -84.322,
+        33.842,
+        -75.461,
+        36.588
+      ],
+      "is_conus": true,
+      "satellite": {
+        "primary_source": "mpc_naip_stac_cogs",
+        "mpc_naip_available": true,
+        "mpc_naip_latest_year": 2025,
+        "mpc_naip_latest_full_statewide_year": 2025,
+        "latest_year_is_partial_ingestion": false,
+        "composite_strategy": "Query MPC naip STAC preferring 2025 (full statewide) with automatic quad-level fallback to previous cycle for seam/nodata fill",
+        "recent_years_verified": {
+          "2022": "1000+",
+          "2025": "1000+"
+        },
+        "gsd_m_by_year": {
+          "2022": [
+            0.6
+          ],
+          "2025": [
+            0.3
+          ]
+        },
+        "interior_5pt_latest_years": [
+          2025,
+          2025,
+          2025,
+          2025,
+          2025
+        ],
+        "recommended_max_zoom": 17,
+        "single_pass_pyramid_recommended": "Derive z14-16 (and z13) directly from the same NAIP COG reads/overviews instead of calling USGSImageryOnly tile-by-tile",
+        "z17_recommended": true,
+        "optional_superior_state_ortho": {
+          "program": "NC OneMap Statewide Orthoimagery",
+          "access_type": "arcgis_imageserver",
+          "free_public_verified": true,
+          "rest_url": "https://services.nconemap.gov/secure/rest/services/Imagery?f=json",
+          "resolution": "6-inch (15cm) 4-band leaf-off on 4-year cycle",
+          "verified_http": 200,
+          "notes": "Public-domain NC 911 Board imagery via ArcGIS ImageServer; MPC NAIP 2025 (0.3m COG) is faster for initial bulk z17 build."
+        }
+      },
+      "lidar_elevation": {
+        "primary_terrarium_pmtiles_source": "mapterhorn_r2_pmtiles",
+        "primary_direct_cog_source": "usgs_prd_tnm_3dep_1m_and_13as_vrt",
+        "mapterhorn_z0_14_verified": true,
+        "usgs_3dep_1m_tiles_in_bbox": 2899,
+        "usgs_3dep_1m_5pt_coverage": "4/5 (80-95%)",
+        "usgs_3dep_lpc_5pt_coverage": "5/5",
+        "usgs_3dep_13as_10m_coverage": "100% (164 1x1deg tiles in bbox; live in USGS_Seamless_DEM_13.vrt)",
+        "mpc_3dep_lidar_dtm_5pt_hits": "2/5",
+        "mpc_lidar_stale_warning": true,
+        "aws_usgs_lidar_public_ept_projects": 57
+      },
+      "storage_estimates": {
+        "land_area_km2": 125920,
+        "land_area_sqmi": 48618.0,
+        "centroid_lat": 35.5,
+        "polygon_clipped_z14_16_tiles": 706872,
+        "polygon_clipped_z17_tiles": 2154274,
+        "recommended_z17_parts_160k_max": 14,
+        "packaged_pmtiles_gib": {
+          "sat_base_z0_13": 0.1,
+          "sat_hd_z14_16": 8.46,
+          "sat_hd_recommended": 8.46,
+          "sat_z17_if_full": 23.01,
+          "sat_z17_recommended": 23.01,
+          "terrain_base_z0_12": 0.31,
+          "lidar_terrain_z13_14": 5.1,
+          "lidar_terrain_z15_optional_from_1m_cog": 19.38,
+          "total_recommended_no_z17_gib": 13.97,
+          "total_recommended_with_z17_gib": 36.98
+        },
+        "raw_upstream_cog_stream_reference_gb": {
+          "raw_imagery_cogs_gb_not_stored": 5792.3,
+          "raw_3dep_dem_cogs_gb_not_stored": 352.6
+        }
+      }
+    },
+    "nd": {
+      "code": "nd",
+      "postal": "ND",
+      "name": "North Dakota",
+      "bbox": [
+        -104.049,
+        45.935,
+        -96.554,
+        49.001
+      ],
+      "is_conus": true,
+      "satellite": {
+        "primary_source": "mpc_naip_stac_cogs",
+        "mpc_naip_available": true,
+        "mpc_naip_latest_year": 2025,
+        "mpc_naip_latest_full_statewide_year": 2023,
+        "latest_year_is_partial_ingestion": true,
+        "composite_strategy": "Query MPC naip STAC 2020..2026 and deduplicate per DOQQ quad preferring newest year -> lowest GSD (composites partial 2025 over complete 2023)",
+        "recent_years_verified": {
+          "2021": "1000+",
+          "2022": "1000+",
+          "2023": "1000+",
+          "2025": 866
+        },
+        "gsd_m_by_year": {
+          "2021": [
+            0.6
+          ],
+          "2022": [
+            0.6
+          ],
+          "2023": [
+            0.6
+          ],
+          "2025": [
+            0.3
+          ]
+        },
+        "interior_5pt_latest_years": [
+          2023,
+          2025,
+          2023,
+          2023,
+          2023
+        ],
+        "recommended_max_zoom": 17,
+        "single_pass_pyramid_recommended": "Derive z14-16 (and z13) directly from the same NAIP COG reads/overviews instead of calling USGSImageryOnly tile-by-tile",
+        "z17_recommended": true
+      },
+      "lidar_elevation": {
+        "primary_terrarium_pmtiles_source": "mapterhorn_r2_pmtiles",
+        "primary_direct_cog_source": "usgs_prd_tnm_3dep_1m_and_13as_vrt",
+        "mapterhorn_z0_14_verified": true,
+        "usgs_3dep_1m_tiles_in_bbox": 2680,
+        "usgs_3dep_1m_5pt_coverage": "5/5 (95-100%)",
+        "usgs_3dep_lpc_5pt_coverage": "5/5",
+        "usgs_3dep_13as_10m_coverage": "100% (187 1x1deg tiles in bbox; live in USGS_Seamless_DEM_13.vrt)",
+        "mpc_3dep_lidar_dtm_5pt_hits": "0/5",
+        "mpc_lidar_stale_warning": true,
+        "aws_usgs_lidar_public_ept_projects": 10
+      },
+      "storage_estimates": {
+        "land_area_km2": 178711,
+        "land_area_sqmi": 69000.7,
+        "centroid_lat": 47.5,
+        "polygon_clipped_z14_16_tiles": 1456808,
+        "polygon_clipped_z17_tiles": 4439795,
+        "recommended_z17_parts_160k_max": 28,
+        "packaged_pmtiles_gib": {
+          "sat_base_z0_13": 0.2,
+          "sat_hd_z14_16": 10.58,
+          "sat_hd_recommended": 10.58,
+          "sat_z17_if_full": 28.79,
+          "sat_z17_recommended": 28.79,
+          "terrain_base_z0_12": 0.63,
+          "lidar_terrain_z13_14": 5.18,
+          "lidar_terrain_z15_optional_from_1m_cog": 19.68,
+          "total_recommended_no_z17_gib": 16.59,
+          "total_recommended_with_z17_gib": 45.38
+        },
+        "raw_upstream_cog_stream_reference_gb": {
+          "raw_imagery_cogs_gb_not_stored": 1965.8,
+          "raw_3dep_dem_cogs_gb_not_stored": 500.4
+        }
+      }
+    },
+    "ne": {
+      "code": "ne",
+      "postal": "NE",
+      "name": "Nebraska",
+      "bbox": [
+        -104.053,
+        39.999,
+        -95.308,
+        43.002
+      ],
+      "is_conus": true,
+      "satellite": {
+        "primary_source": "mpc_naip_stac_cogs",
+        "mpc_naip_available": true,
+        "mpc_naip_latest_year": 2025,
+        "mpc_naip_latest_full_statewide_year": 2025,
+        "latest_year_is_partial_ingestion": false,
+        "composite_strategy": "Query MPC naip STAC preferring 2025 (full statewide) with automatic quad-level fallback to previous cycle for seam/nodata fill",
+        "recent_years_verified": {
+          "2022": "1000+",
+          "2025": "1000+"
+        },
+        "gsd_m_by_year": {
+          "2022": [
+            0.6
+          ],
+          "2025": [
+            0.3
+          ]
+        },
+        "interior_5pt_latest_years": [
+          2025,
+          2025,
+          2025,
+          2025,
+          2025
+        ],
+        "recommended_max_zoom": 17,
+        "single_pass_pyramid_recommended": "Derive z14-16 (and z13) directly from the same NAIP COG reads/overviews instead of calling USGSImageryOnly tile-by-tile",
+        "z17_recommended": true
+      },
+      "lidar_elevation": {
+        "primary_terrarium_pmtiles_source": "mapterhorn_r2_pmtiles",
+        "primary_direct_cog_source": "usgs_prd_tnm_3dep_1m_and_13as_vrt",
+        "mapterhorn_z0_14_verified": true,
+        "usgs_3dep_1m_tiles_in_bbox": 5204,
+        "usgs_3dep_1m_5pt_coverage": "5/5 (95-100%)",
+        "usgs_3dep_lpc_5pt_coverage": "5/5",
+        "usgs_3dep_13as_10m_coverage": "100% (259 1x1deg tiles in bbox; live in USGS_Seamless_DEM_13.vrt)",
+        "mpc_3dep_lidar_dtm_5pt_hits": "3/5",
+        "mpc_lidar_stale_warning": true,
+        "aws_usgs_lidar_public_ept_projects": 24
+      },
+      "storage_estimates": {
+        "land_area_km2": 198974,
+        "land_area_sqmi": 76824.3,
+        "centroid_lat": 41.5,
+        "polygon_clipped_z14_16_tiles": 1319781,
+        "polygon_clipped_z17_tiles": 4022188,
+        "recommended_z17_parts_160k_max": 26,
+        "packaged_pmtiles_gib": {
+          "sat_base_z0_13": 0.18,
+          "sat_hd_z14_16": 9.87,
+          "sat_hd_recommended": 9.87,
+          "sat_z17_if_full": 26.85,
+          "sat_z17_recommended": 26.85,
+          "terrain_base_z0_12": 0.57,
+          "lidar_terrain_z13_14": 5.76,
+          "lidar_terrain_z15_optional_from_1m_cog": 21.89,
+          "total_recommended_no_z17_gib": 16.38,
+          "total_recommended_with_z17_gib": 43.23
+        },
+        "raw_upstream_cog_stream_reference_gb": {
+          "raw_imagery_cogs_gb_not_stored": 9152.8,
+          "raw_3dep_dem_cogs_gb_not_stored": 557.1
+        }
+      }
+    },
+    "nh": {
+      "code": "nh",
+      "postal": "NH",
+      "name": "New Hampshire",
+      "bbox": [
+        -72.557,
+        42.697,
+        -70.611,
+        45.305
+      ],
+      "is_conus": true,
+      "satellite": {
+        "primary_source": "mpc_naip_stac_cogs",
+        "mpc_naip_available": true,
+        "mpc_naip_latest_year": 2025,
+        "mpc_naip_latest_full_statewide_year": 2025,
+        "latest_year_is_partial_ingestion": false,
+        "composite_strategy": "Query MPC naip STAC preferring 2025 (full statewide) with automatic quad-level fallback to previous cycle for seam/nodata fill",
+        "recent_years_verified": {
+          "2021": 771,
+          "2023": 771,
+          "2025": 771
+        },
+        "gsd_m_by_year": {
+          "2021": [
+            0.6
+          ],
+          "2023": [
+            0.3
+          ],
+          "2025": [
+            0.6
+          ]
+        },
+        "interior_5pt_latest_years": [
+          2025,
+          2025,
+          2025,
+          2025,
+          2025
+        ],
+        "recommended_max_zoom": 17,
+        "single_pass_pyramid_recommended": "Derive z14-16 (and z13) directly from the same NAIP COG reads/overviews instead of calling USGSImageryOnly tile-by-tile",
+        "z17_recommended": true
+      },
+      "lidar_elevation": {
+        "primary_terrarium_pmtiles_source": "mapterhorn_r2_pmtiles",
+        "primary_direct_cog_source": "usgs_prd_tnm_3dep_1m_and_13as_vrt",
+        "mapterhorn_z0_14_verified": true,
+        "usgs_3dep_1m_tiles_in_bbox": 1414,
+        "usgs_3dep_1m_5pt_coverage": "5/5 (95-100%)",
+        "usgs_3dep_lpc_5pt_coverage": "5/5",
+        "usgs_3dep_13as_10m_coverage": "100% (67 1x1deg tiles in bbox; live in USGS_Seamless_DEM_13.vrt)",
+        "mpc_3dep_lidar_dtm_5pt_hits": "3/5",
+        "mpc_lidar_stale_warning": true,
+        "aws_usgs_lidar_public_ept_projects": 3
+      },
+      "storage_estimates": {
+        "land_area_km2": 23187,
+        "land_area_sqmi": 8952.5,
+        "centroid_lat": 43.7,
+        "polygon_clipped_z14_16_tiles": 165054,
+        "polygon_clipped_z17_tiles": 503021,
+        "recommended_z17_parts_160k_max": 4,
+        "packaged_pmtiles_gib": {
+          "sat_base_z0_13": 0.03,
+          "sat_hd_z14_16": 2.15,
+          "sat_hd_recommended": 2.15,
+          "sat_z17_if_full": 5.85,
+          "sat_z17_recommended": 5.85,
+          "terrain_base_z0_12": 0.07,
+          "lidar_terrain_z13_14": 1.21,
+          "lidar_terrain_z15_optional_from_1m_cog": 4.6,
+          "total_recommended_no_z17_gib": 3.46,
+          "total_recommended_with_z17_gib": 9.31
+        },
+        "raw_upstream_cog_stream_reference_gb": {
+          "raw_imagery_cogs_gb_not_stored": 255.1,
+          "raw_3dep_dem_cogs_gb_not_stored": 64.9
+        }
+      }
+    },
+    "nj": {
+      "code": "nj",
+      "postal": "NJ",
+      "name": "New Jersey",
+      "bbox": [
+        -75.56,
+        38.929,
+        -73.894,
+        41.357
+      ],
+      "is_conus": true,
+      "satellite": {
+        "primary_source": "mpc_naip_stac_cogs",
+        "mpc_naip_available": true,
+        "mpc_naip_latest_year": 2025,
+        "mpc_naip_latest_full_statewide_year": 2025,
+        "latest_year_is_partial_ingestion": false,
+        "composite_strategy": "Query MPC naip STAC preferring 2025 (full statewide) with automatic quad-level fallback to previous cycle for seam/nodata fill",
+        "recent_years_verified": {
+          "2022": 634,
+          "2023": 634,
+          "2025": 634
+        },
+        "gsd_m_by_year": {
+          "2022": [
+            0.6
+          ],
+          "2023": [
+            0.3
+          ],
+          "2025": [
+            0.6
+          ]
+        },
+        "interior_5pt_latest_years": [
+          2025,
+          2025,
+          2025,
+          2025,
+          2025
+        ],
+        "recommended_max_zoom": 17,
+        "single_pass_pyramid_recommended": "Derive z14-16 (and z13) directly from the same NAIP COG reads/overviews instead of calling USGSImageryOnly tile-by-tile",
+        "z17_recommended": true,
+        "optional_superior_state_ortho": {
+          "program": "NJGIN High-Resolution Orthoimagery",
+          "access_type": "ogc_wms",
+          "free_public_verified": true,
+          "wms_url": "https://img.nj.gov/imagerywms/Natural2020?SERVICE=WMS&REQUEST=GetCapabilities",
+          "resolution": "30cm (1-foot) leaf-off natural color",
+          "verified_http": 200,
+          "notes": "WMS only; MPC NAIP 2025 COG is vastly faster for bulk tiling."
+        }
+      },
+      "lidar_elevation": {
+        "primary_terrarium_pmtiles_source": "mapterhorn_r2_pmtiles",
+        "primary_direct_cog_source": "usgs_prd_tnm_3dep_1m_and_13as_vrt",
+        "mapterhorn_z0_14_verified": true,
+        "usgs_3dep_1m_tiles_in_bbox": 686,
+        "usgs_3dep_1m_5pt_coverage": "5/5 (95-100%)",
+        "usgs_3dep_lpc_5pt_coverage": "5/5",
+        "usgs_3dep_13as_10m_coverage": "100% (62 1x1deg tiles in bbox; live in USGS_Seamless_DEM_13.vrt)",
+        "mpc_3dep_lidar_dtm_5pt_hits": "5/5",
+        "mpc_lidar_stale_warning": false,
+        "aws_usgs_lidar_public_ept_projects": 9
+      },
+      "storage_estimates": {
+        "land_area_km2": 19047,
+        "land_area_sqmi": 7354.1,
+        "centroid_lat": 40.1,
+        "polygon_clipped_z14_16_tiles": 121119,
+        "polygon_clipped_z17_tiles": 369123,
+        "recommended_z17_parts_160k_max": 3,
+        "packaged_pmtiles_gib": {
+          "sat_base_z0_13": 0.03,
+          "sat_hd_z14_16": 1.55,
+          "sat_hd_recommended": 1.55,
+          "sat_z17_if_full": 4.22,
+          "sat_z17_recommended": 4.22,
+          "terrain_base_z0_12": 0.05,
+          "lidar_terrain_z13_14": 0.63,
+          "lidar_terrain_z15_optional_from_1m_cog": 2.39,
+          "total_recommended_no_z17_gib": 2.26,
+          "total_recommended_with_z17_gib": 6.48
+        },
+        "raw_upstream_cog_stream_reference_gb": {
+          "raw_imagery_cogs_gb_not_stored": 209.5,
+          "raw_3dep_dem_cogs_gb_not_stored": 53.3
+        }
+      }
+    },
+    "ny": {
+      "code": "ny",
+      "postal": "NY",
+      "name": "New York",
+      "bbox": [
+        -79.762,
+        40.496,
+        -71.856,
+        45.016
+      ],
+      "is_conus": true,
+      "satellite": {
+        "primary_source": "mpc_naip_stac_cogs",
+        "mpc_naip_available": true,
+        "mpc_naip_latest_year": 2024,
+        "mpc_naip_latest_full_statewide_year": 2024,
+        "latest_year_is_partial_ingestion": false,
+        "composite_strategy": "Query MPC naip STAC preferring 2024 (full statewide) with automatic quad-level fallback to previous cycle for seam/nodata fill",
+        "recent_years_verified": {
+          "2021": "1000+",
+          "2022": "1000+",
+          "2024": "1000+"
+        },
+        "gsd_m_by_year": {
+          "2021": [
+            0.6
+          ],
+          "2022": [
+            0.6
+          ],
+          "2024": [
+            0.6
+          ]
+        },
+        "interior_5pt_latest_years": [
+          2024,
+          2024,
+          2024,
+          2024,
+          2025
+        ],
+        "recommended_max_zoom": 17,
+        "single_pass_pyramid_recommended": "Derive z14-16 (and z13) directly from the same NAIP COG reads/overviews instead of calling USGSImageryOnly tile-by-tile",
+        "z17_recommended": true,
+        "optional_superior_state_ortho": {
+          "program": "NYS GIS Program Office Orthos Online",
+          "access_type": "arcgis_imageserver",
+          "free_public_verified": true,
+          "rest_url": "https://orthos.its.ny.gov/arcgis/rest/services?f=json",
+          "resolution": "15cm\u201330cm leaf-off county cycles",
+          "verified_http": 200,
+          "notes": "Optional leaf-off upgrade; MPC NAIP 2024 COG is much faster for bulk z17 tiling."
+        }
+      },
+      "lidar_elevation": {
+        "primary_terrarium_pmtiles_source": "mapterhorn_r2_pmtiles",
+        "primary_direct_cog_source": "usgs_prd_tnm_3dep_1m_and_13as_vrt",
+        "mapterhorn_z0_14_verified": true,
+        "usgs_3dep_1m_tiles_in_bbox": 5697,
+        "usgs_3dep_1m_5pt_coverage": "5/5 (95-100%)",
+        "usgs_3dep_lpc_5pt_coverage": "5/5",
+        "usgs_3dep_13as_10m_coverage": "100% (235 1x1deg tiles in bbox; live in USGS_Seamless_DEM_13.vrt)",
+        "mpc_3dep_lidar_dtm_5pt_hits": "4/5",
+        "mpc_lidar_stale_warning": true,
+        "aws_usgs_lidar_public_ept_projects": 14
+      },
+      "storage_estimates": {
+        "land_area_km2": 122057,
+        "land_area_sqmi": 47126.5,
+        "centroid_lat": 42.9,
+        "polygon_clipped_z14_16_tiles": 846280,
+        "polygon_clipped_z17_tiles": 2579140,
+        "recommended_z17_parts_160k_max": 17,
+        "packaged_pmtiles_gib": {
+          "sat_base_z0_13": 0.12,
+          "sat_hd_z14_16": 10.67,
+          "sat_hd_recommended": 10.67,
+          "sat_z17_if_full": 29.02,
+          "sat_z17_recommended": 29.02,
+          "terrain_base_z0_12": 0.37,
+          "lidar_terrain_z13_14": 5.66,
+          "lidar_terrain_z15_optional_from_1m_cog": 21.51,
+          "total_recommended_no_z17_gib": 16.82,
+          "total_recommended_with_z17_gib": 45.84
+        },
+        "raw_upstream_cog_stream_reference_gb": {
+          "raw_imagery_cogs_gb_not_stored": 1342.6,
+          "raw_3dep_dem_cogs_gb_not_stored": 341.8
+        }
+      }
+    },
+    "ok": {
+      "code": "ok",
+      "postal": "OK",
+      "name": "Oklahoma",
+      "bbox": [
+        -103.003,
+        33.616,
+        -94.431,
+        37.002
+      ],
+      "is_conus": true,
+      "satellite": {
+        "primary_source": "mpc_naip_stac_cogs",
+        "mpc_naip_available": true,
+        "mpc_naip_latest_year": 2025,
+        "mpc_naip_latest_full_statewide_year": 2025,
+        "latest_year_is_partial_ingestion": false,
+        "composite_strategy": "Query MPC naip STAC preferring 2025 (full statewide) with automatic quad-level fallback to previous cycle for seam/nodata fill",
+        "recent_years_verified": {
+          "2021": "1000+",
+          "2023": "1000+",
+          "2025": "1000+"
+        },
+        "gsd_m_by_year": {
+          "2021": [
+            0.6
+          ],
+          "2023": [
+            0.3
+          ],
+          "2025": [
+            0.6
+          ]
+        },
+        "interior_5pt_latest_years": [
+          2025,
+          2025,
+          2025,
+          2025,
+          2025
+        ],
+        "recommended_max_zoom": 17,
+        "single_pass_pyramid_recommended": "Derive z14-16 (and z13) directly from the same NAIP COG reads/overviews instead of calling USGSImageryOnly tile-by-tile",
+        "z17_recommended": true
+      },
+      "lidar_elevation": {
+        "primary_terrarium_pmtiles_source": "mapterhorn_r2_pmtiles",
+        "primary_direct_cog_source": "usgs_prd_tnm_3dep_1m_and_13as_vrt",
+        "mapterhorn_z0_14_verified": true,
+        "usgs_3dep_1m_tiles_in_bbox": 4907,
+        "usgs_3dep_1m_5pt_coverage": "5/5 (95-100%)",
+        "usgs_3dep_lpc_5pt_coverage": "5/5",
+        "usgs_3dep_13as_10m_coverage": "100% (192 1x1deg tiles in bbox; live in USGS_Seamless_DEM_13.vrt)",
+        "mpc_3dep_lidar_dtm_5pt_hits": "5/5",
+        "mpc_lidar_stale_warning": false,
+        "aws_usgs_lidar_public_ept_projects": 13
+      },
+      "storage_estimates": {
+        "land_area_km2": 177660,
+        "land_area_sqmi": 68594.9,
+        "centroid_lat": 35.6,
+        "polygon_clipped_z14_16_tiles": 999812,
+        "polygon_clipped_z17_tiles": 3047047,
+        "recommended_z17_parts_160k_max": 20,
+        "packaged_pmtiles_gib": {
+          "sat_base_z0_13": 0.14,
+          "sat_hd_z14_16": 8.97,
+          "sat_hd_recommended": 8.97,
+          "sat_z17_if_full": 24.41,
+          "sat_z17_recommended": 24.41,
+          "terrain_base_z0_12": 0.43,
+          "lidar_terrain_z13_14": 5.14,
+          "lidar_terrain_z15_optional_from_1m_cog": 19.53,
+          "total_recommended_no_z17_gib": 14.68,
+          "total_recommended_with_z17_gib": 39.09
+        },
+        "raw_upstream_cog_stream_reference_gb": {
+          "raw_imagery_cogs_gb_not_stored": 1954.3,
+          "raw_3dep_dem_cogs_gb_not_stored": 497.4
+        }
+      }
+    },
+    "or": {
+      "code": "or",
+      "postal": "OR",
+      "name": "Oregon",
+      "bbox": [
+        -124.566,
+        41.992,
+        -116.463,
+        46.292
+      ],
+      "is_conus": true,
+      "satellite": {
+        "primary_source": "mpc_naip_stac_cogs",
+        "mpc_naip_available": true,
+        "mpc_naip_latest_year": 2024,
+        "mpc_naip_latest_full_statewide_year": 2024,
+        "latest_year_is_partial_ingestion": false,
+        "composite_strategy": "Query MPC naip STAC preferring 2024 (full statewide) with automatic quad-level fallback to previous cycle for seam/nodata fill",
+        "recent_years_verified": {
+          "2022": "1000+",
+          "2024": "1000+"
+        },
+        "gsd_m_by_year": {
+          "2022": [
+            0.3
+          ],
+          "2024": [
+            0.6
+          ]
+        },
+        "interior_5pt_latest_years": [
+          2024,
+          2024,
+          2024,
+          2024,
+          2024
+        ],
+        "recommended_max_zoom": 17,
+        "single_pass_pyramid_recommended": "Derive z14-16 (and z13) directly from the same NAIP COG reads/overviews instead of calling USGSImageryOnly tile-by-tile",
+        "z17_recommended": true,
+        "optional_superior_state_ortho": {
+          "program": "Oregon Imagery Explorer (OSIP)",
+          "access_type": "arcgis_imageserver",
+          "free_public_verified": true,
+          "rest_url": "https://imagery.oregonexplorer.info/arcgis/rest/services?f=json",
+          "resolution": "1-foot (30cm) OSIP statewide orthos",
+          "verified_http": 200,
+          "notes": "Optional supplement to MPC NAIP 2024 COG."
+        }
+      },
+      "lidar_elevation": {
+        "primary_terrarium_pmtiles_source": "mapterhorn_r2_pmtiles",
+        "primary_direct_cog_source": "usgs_prd_tnm_3dep_1m_and_13as_vrt",
+        "mapterhorn_z0_14_verified": true,
+        "usgs_3dep_1m_tiles_in_bbox": 4057,
+        "usgs_3dep_1m_5pt_coverage": "5/5 (95-100%)",
+        "usgs_3dep_lpc_5pt_coverage": "5/5",
+        "usgs_3dep_13as_10m_coverage": "100% (317 1x1deg tiles in bbox; live in USGS_Seamless_DEM_13.vrt)",
+        "mpc_3dep_lidar_dtm_5pt_hits": "1/5",
+        "mpc_lidar_stale_warning": true,
+        "aws_usgs_lidar_public_ept_projects": 32
+      },
+      "storage_estimates": {
+        "land_area_km2": 248608,
+        "land_area_sqmi": 95988.0,
+        "centroid_lat": 44.0,
+        "polygon_clipped_z14_16_tiles": 1787577,
+        "polygon_clipped_z17_tiles": 5447851,
+        "recommended_z17_parts_160k_max": 35,
+        "packaged_pmtiles_gib": {
+          "sat_base_z0_13": 0.25,
+          "sat_hd_z14_16": 21.96,
+          "sat_hd_recommended": 21.96,
+          "sat_z17_if_full": 59.75,
+          "sat_z17_recommended": 59.75,
+          "terrain_base_z0_12": 0.77,
+          "lidar_terrain_z13_14": 12.0,
+          "lidar_terrain_z15_optional_from_1m_cog": 45.6,
+          "total_recommended_no_z17_gib": 34.98,
+          "total_recommended_with_z17_gib": 94.73
+        },
+        "raw_upstream_cog_stream_reference_gb": {
+          "raw_imagery_cogs_gb_not_stored": 2734.7,
+          "raw_3dep_dem_cogs_gb_not_stored": 696.1
+        }
+      }
+    },
+    "pa": {
+      "code": "pa",
+      "postal": "PA",
+      "name": "Pennsylvania",
+      "bbox": [
+        -80.519,
+        39.72,
+        -74.69,
+        42.269
+      ],
+      "is_conus": true,
+      "satellite": {
+        "primary_source": "mpc_naip_stac_cogs",
+        "mpc_naip_available": true,
+        "mpc_naip_latest_year": 2022,
+        "mpc_naip_latest_full_statewide_year": 2022,
+        "latest_year_is_partial_ingestion": false,
+        "composite_strategy": "Query MPC naip STAC preferring 2022 (full statewide) with automatic quad-level fallback to previous cycle for seam/nodata fill",
+        "recent_years_verified": {
+          "2022": "1000+"
+        },
+        "gsd_m_by_year": {
+          "2022": [
+            0.6
+          ]
+        },
+        "interior_5pt_latest_years": [
+          2022,
+          2022,
+          2022,
+          2022,
+          2022
+        ],
+        "recommended_max_zoom": 17,
+        "single_pass_pyramid_recommended": "Derive z14-16 (and z13) directly from the same NAIP COG reads/overviews instead of calling USGSImageryOnly tile-by-tile",
+        "z17_recommended": true,
+        "optional_superior_state_ortho": {
+          "program": "PASDA Pennsylvania Imagery",
+          "access_type": "arcgis_imageserver",
+          "free_public_verified": true,
+          "rest_url": "https://imagery.pasda.psu.edu/arcgis/rest/services?f=json",
+          "resolution": "15cm\u201330cm county/PAMAP leaf-off orthos",
+          "verified_http": 200,
+          "notes": "Notable because PA's latest MPC NAIP is 2022 (0.6m); PASDA offers newer county orthos where needed."
+        }
+      },
+      "lidar_elevation": {
+        "primary_terrarium_pmtiles_source": "mapterhorn_r2_pmtiles",
+        "primary_direct_cog_source": "usgs_prd_tnm_3dep_1m_and_13as_vrt",
+        "mapterhorn_z0_14_verified": true,
+        "usgs_3dep_1m_tiles_in_bbox": 2646,
+        "usgs_3dep_1m_5pt_coverage": "5/5 (95-100%)",
+        "usgs_3dep_lpc_5pt_coverage": "5/5",
+        "usgs_3dep_13as_10m_coverage": "100% (168 1x1deg tiles in bbox; live in USGS_Seamless_DEM_13.vrt)",
+        "mpc_3dep_lidar_dtm_5pt_hits": "3/5",
+        "mpc_lidar_stale_warning": true,
+        "aws_usgs_lidar_public_ept_projects": 11
+      },
+      "storage_estimates": {
+        "land_area_km2": 115883,
+        "land_area_sqmi": 44742.7,
+        "centroid_lat": 40.9,
+        "polygon_clipped_z14_16_tiles": 754678,
+        "polygon_clipped_z17_tiles": 2299973,
+        "recommended_z17_parts_160k_max": 15,
+        "packaged_pmtiles_gib": {
+          "sat_base_z0_13": 0.11,
+          "sat_hd_z14_16": 9.27,
+          "sat_hd_recommended": 9.27,
+          "sat_z17_if_full": 25.22,
+          "sat_z17_recommended": 25.22,
+          "terrain_base_z0_12": 0.33,
+          "lidar_terrain_z13_14": 5.37,
+          "lidar_terrain_z15_optional_from_1m_cog": 20.41,
+          "total_recommended_no_z17_gib": 15.08,
+          "total_recommended_with_z17_gib": 40.3
+        },
+        "raw_upstream_cog_stream_reference_gb": {
+          "raw_imagery_cogs_gb_not_stored": 1274.7,
+          "raw_3dep_dem_cogs_gb_not_stored": 324.5
+        }
+      }
+    },
+    "ri": {
+      "code": "ri",
+      "postal": "RI",
+      "name": "Rhode Island",
+      "bbox": [
+        -71.862,
+        41.146,
+        -71.121,
+        42.019
+      ],
+      "is_conus": true,
+      "satellite": {
+        "primary_source": "mpc_naip_stac_cogs",
+        "mpc_naip_available": true,
+        "mpc_naip_latest_year": 2025,
+        "mpc_naip_latest_full_statewide_year": 2025,
+        "latest_year_is_partial_ingestion": false,
+        "composite_strategy": "Query MPC naip STAC preferring 2025 (full statewide) with automatic quad-level fallback to previous cycle for seam/nodata fill",
+        "recent_years_verified": {
+          "2021": 117,
+          "2023": 116,
+          "2025": 116
+        },
+        "gsd_m_by_year": {
+          "2021": [
+            0.6
+          ],
+          "2023": [
+            0.3
+          ],
+          "2025": [
+            0.6
+          ]
+        },
+        "interior_5pt_latest_years": [
+          2025,
+          2025,
+          2025,
+          2025,
+          2025
+        ],
+        "recommended_max_zoom": 17,
+        "single_pass_pyramid_recommended": "Derive z14-16 (and z13) directly from the same NAIP COG reads/overviews instead of calling USGSImageryOnly tile-by-tile",
+        "z17_recommended": true
+      },
+      "lidar_elevation": {
+        "primary_terrarium_pmtiles_source": "mapterhorn_r2_pmtiles",
+        "primary_direct_cog_source": "usgs_prd_tnm_3dep_1m_and_13as_vrt",
+        "mapterhorn_z0_14_verified": true,
+        "usgs_3dep_1m_tiles_in_bbox": 156,
+        "usgs_3dep_1m_5pt_coverage": "5/5 (95-100%)",
+        "usgs_3dep_lpc_5pt_coverage": "5/5",
+        "usgs_3dep_13as_10m_coverage": "100% (12 1x1deg tiles in bbox; live in USGS_Seamless_DEM_13.vrt)",
+        "mpc_3dep_lidar_dtm_5pt_hits": "0/5",
+        "mpc_lidar_stale_warning": true,
+        "aws_usgs_lidar_public_ept_projects": 1
+      },
+      "storage_estimates": {
+        "land_area_km2": 2678,
+        "land_area_sqmi": 1034.0,
+        "centroid_lat": 41.7,
+        "polygon_clipped_z14_16_tiles": 17873,
+        "polygon_clipped_z17_tiles": 54471,
+        "recommended_z17_parts_160k_max": 1,
+        "packaged_pmtiles_gib": {
+          "sat_base_z0_13": 0.03,
+          "sat_hd_z14_16": 0.23,
+          "sat_hd_recommended": 0.23,
+          "sat_z17_if_full": 0.62,
+          "sat_z17_recommended": 0.62,
+          "terrain_base_z0_12": 0.03,
+          "lidar_terrain_z13_14": 0.15,
+          "lidar_terrain_z15_optional_from_1m_cog": 0.57,
+          "total_recommended_no_z17_gib": 0.44,
+          "total_recommended_with_z17_gib": 1.06
+        },
+        "raw_upstream_cog_stream_reference_gb": {
+          "raw_imagery_cogs_gb_not_stored": 29.5,
+          "raw_3dep_dem_cogs_gb_not_stored": 10.0
+        }
+      }
+    },
+    "sc": {
+      "code": "sc",
+      "postal": "SC",
+      "name": "South Carolina",
+      "bbox": [
+        -83.354,
+        32.035,
+        -78.542,
+        35.215
+      ],
+      "is_conus": true,
+      "satellite": {
+        "primary_source": "mpc_naip_stac_cogs",
+        "mpc_naip_available": true,
+        "mpc_naip_latest_year": 2025,
+        "mpc_naip_latest_full_statewide_year": 2025,
+        "latest_year_is_partial_ingestion": false,
+        "composite_strategy": "Query MPC naip STAC preferring 2025 (full statewide) with automatic quad-level fallback to previous cycle for seam/nodata fill",
+        "recent_years_verified": {
+          "2021": "1000+",
+          "2023": "1000+",
+          "2025": "1000+"
+        },
+        "gsd_m_by_year": {
+          "2021": [
+            0.6
+          ],
+          "2023": [
+            0.6
+          ],
+          "2025": [
+            0.3
+          ]
+        },
+        "interior_5pt_latest_years": [
+          2025,
+          2025,
+          2025,
+          2025,
+          2025
+        ],
+        "recommended_max_zoom": 17,
+        "single_pass_pyramid_recommended": "Derive z14-16 (and z13) directly from the same NAIP COG reads/overviews instead of calling USGSImageryOnly tile-by-tile",
+        "z17_recommended": true
+      },
+      "lidar_elevation": {
+        "primary_terrarium_pmtiles_source": "mapterhorn_r2_pmtiles",
+        "primary_direct_cog_source": "usgs_prd_tnm_3dep_1m_and_13as_vrt",
+        "mapterhorn_z0_14_verified": true,
+        "usgs_3dep_1m_tiles_in_bbox": 1845,
+        "usgs_3dep_1m_5pt_coverage": "5/5 (95-100%)",
+        "usgs_3dep_lpc_5pt_coverage": "5/5",
+        "usgs_3dep_13as_10m_coverage": "100% (101 1x1deg tiles in bbox; live in USGS_Seamless_DEM_13.vrt)",
+        "mpc_3dep_lidar_dtm_5pt_hits": "4/5",
+        "mpc_lidar_stale_warning": true,
+        "aws_usgs_lidar_public_ept_projects": 37
+      },
+      "storage_estimates": {
+        "land_area_km2": 77857,
+        "land_area_sqmi": 30060.7,
+        "centroid_lat": 33.9,
+        "polygon_clipped_z14_16_tiles": 420481,
+        "polygon_clipped_z17_tiles": 1281466,
+        "recommended_z17_parts_160k_max": 9,
+        "packaged_pmtiles_gib": {
+          "sat_base_z0_13": 0.06,
+          "sat_hd_z14_16": 4.76,
+          "sat_hd_recommended": 4.76,
+          "sat_z17_if_full": 12.95,
+          "sat_z17_recommended": 12.95,
+          "terrain_base_z0_12": 0.18,
+          "lidar_terrain_z13_14": 2.4,
+          "lidar_terrain_z15_optional_from_1m_cog": 9.12,
+          "total_recommended_no_z17_gib": 7.4,
+          "total_recommended_with_z17_gib": 20.35
+        },
+        "raw_upstream_cog_stream_reference_gb": {
+          "raw_imagery_cogs_gb_not_stored": 3581.4,
+          "raw_3dep_dem_cogs_gb_not_stored": 218.0
+        }
+      }
+    },
+    "tn": {
+      "code": "tn",
+      "postal": "TN",
+      "name": "Tennessee",
+      "bbox": [
+        -90.31,
+        34.983,
+        -81.647,
+        36.678
+      ],
+      "is_conus": true,
+      "satellite": {
+        "primary_source": "mpc_naip_stac_cogs",
+        "mpc_naip_available": true,
+        "mpc_naip_latest_year": 2025,
+        "mpc_naip_latest_full_statewide_year": 2025,
+        "latest_year_is_partial_ingestion": false,
+        "composite_strategy": "Query MPC naip STAC preferring 2025 (full statewide) with automatic quad-level fallback to previous cycle for seam/nodata fill",
+        "recent_years_verified": {
+          "2021": "1000+",
+          "2023": "1000+",
+          "2025": "1000+"
+        },
+        "gsd_m_by_year": {
+          "2021": [
+            0.6
+          ],
+          "2023": [
+            0.6
+          ],
+          "2025": [
+            0.3
+          ]
+        },
+        "interior_5pt_latest_years": [
+          2025,
+          2025,
+          2025,
+          2025,
+          2025
+        ],
+        "recommended_max_zoom": 17,
+        "single_pass_pyramid_recommended": "Derive z14-16 (and z13) directly from the same NAIP COG reads/overviews instead of calling USGSImageryOnly tile-by-tile",
+        "z17_recommended": true
+      },
+      "lidar_elevation": {
+        "primary_terrarium_pmtiles_source": "mapterhorn_r2_pmtiles",
+        "primary_direct_cog_source": "usgs_prd_tnm_3dep_1m_and_13as_vrt",
+        "mapterhorn_z0_14_verified": true,
+        "usgs_3dep_1m_tiles_in_bbox": 3360,
+        "usgs_3dep_1m_5pt_coverage": "5/5 (95-100%)",
+        "usgs_3dep_lpc_5pt_coverage": "5/5",
+        "usgs_3dep_13as_10m_coverage": "100% (169 1x1deg tiles in bbox; live in USGS_Seamless_DEM_13.vrt)",
+        "mpc_3dep_lidar_dtm_5pt_hits": "4/5",
+        "mpc_lidar_stale_warning": true,
+        "aws_usgs_lidar_public_ept_projects": 8
+      },
+      "storage_estimates": {
+        "land_area_km2": 106798,
+        "land_area_sqmi": 41234.9,
+        "centroid_lat": 35.8,
+        "polygon_clipped_z14_16_tiles": 604047,
+        "polygon_clipped_z17_tiles": 1840905,
+        "recommended_z17_parts_160k_max": 12,
+        "packaged_pmtiles_gib": {
+          "sat_base_z0_13": 0.08,
+          "sat_hd_z14_16": 7.1,
+          "sat_hd_recommended": 7.1,
+          "sat_z17_if_full": 19.31,
+          "sat_z17_recommended": 19.31,
+          "terrain_base_z0_12": 0.26,
+          "lidar_terrain_z13_14": 4.33,
+          "lidar_terrain_z15_optional_from_1m_cog": 16.45,
+          "total_recommended_no_z17_gib": 11.77,
+          "total_recommended_with_z17_gib": 31.08
+        },
+        "raw_upstream_cog_stream_reference_gb": {
+          "raw_imagery_cogs_gb_not_stored": 4912.7,
+          "raw_3dep_dem_cogs_gb_not_stored": 299.0
+        }
+      }
+    },
+    "tx": {
+      "code": "tx",
+      "postal": "TX",
+      "name": "Texas",
+      "bbox": [
+        -106.646,
+        25.837,
+        -93.508,
+        36.501
+      ],
+      "is_conus": true,
+      "satellite": {
+        "primary_source": "mpc_naip_stac_cogs",
+        "mpc_naip_available": true,
+        "mpc_naip_latest_year": 2024,
+        "mpc_naip_latest_full_statewide_year": 2024,
+        "latest_year_is_partial_ingestion": false,
+        "composite_strategy": "Query MPC naip STAC preferring 2024 (full statewide) with automatic quad-level fallback to previous cycle for seam/nodata fill",
+        "recent_years_verified": {
+          "2022": "1000+",
+          "2024": "1000+"
+        },
+        "gsd_m_by_year": {
+          "2022": [
+            0.6
+          ],
+          "2024": [
+            0.6
+          ]
+        },
+        "interior_5pt_latest_years": [
+          2024,
+          2024,
+          2024,
+          2024,
+          2024
+        ],
+        "recommended_max_zoom": 17,
+        "single_pass_pyramid_recommended": "Derive z14-16 (and z13) directly from the same NAIP COG reads/overviews instead of calling USGSImageryOnly tile-by-tile",
+        "z17_recommended": true,
+        "optional_superior_state_ortho": {
+          "program": "TxGIO / TNRIS DataHub & Public S3",
+          "access_type": "catalog_api_and_s3",
+          "free_public_verified": true,
+          "api_url": "https://api.tnris.org/api/v1/collections",
+          "s3_bucket": "s3://tnris-public-data/",
+          "resolution": "6-inch (15cm) StratMap/CAPCOG regional orthos + statewide NAIP + LiDAR",
+          "verified_http": 200,
+          "notes": "241 collections verified on TxGIO API; use MPC NAIP 2024 COGs for uniform statewide TX z17."
+        }
+      },
+      "lidar_elevation": {
+        "primary_terrarium_pmtiles_source": "mapterhorn_r2_pmtiles",
+        "primary_direct_cog_source": "usgs_prd_tnm_3dep_1m_and_13as_vrt",
+        "mapterhorn_z0_14_verified": true,
+        "usgs_3dep_1m_tiles_in_bbox": 16944,
+        "usgs_3dep_1m_5pt_coverage": "5/5 (95-100%)",
+        "usgs_3dep_lpc_5pt_coverage": "5/5",
+        "usgs_3dep_13as_10m_coverage": "100% (475 1x1deg tiles in bbox; live in USGS_Seamless_DEM_13.vrt)",
+        "mpc_3dep_lidar_dtm_5pt_hits": "5/5",
+        "mpc_lidar_stale_warning": false,
+        "aws_usgs_lidar_public_ept_projects": 47
+      },
+      "storage_estimates": {
+        "land_area_km2": 676587,
+        "land_area_sqmi": 261231.6,
+        "centroid_lat": 31.5,
+        "polygon_clipped_z14_16_tiles": 3462659,
+        "polygon_clipped_z17_tiles": 10552865,
+        "recommended_z17_parts_160k_max": 66,
+        "packaged_pmtiles_gib": {
+          "sat_base_z0_13": 0.48,
+          "sat_hd_z14_16": 31.81,
+          "sat_hd_recommended": 31.81,
+          "sat_z17_if_full": 86.55,
+          "sat_z17_recommended": 86.55,
+          "terrain_base_z0_12": 1.5,
+          "lidar_terrain_z13_14": 18.81,
+          "lidar_terrain_z15_optional_from_1m_cog": 71.48,
+          "total_recommended_no_z17_gib": 52.6,
+          "total_recommended_with_z17_gib": 139.15
+        },
+        "raw_upstream_cog_stream_reference_gb": {
+          "raw_imagery_cogs_gb_not_stored": 7442.5,
+          "raw_3dep_dem_cogs_gb_not_stored": 1894.4
+        }
+      }
+    },
+    "vt": {
+      "code": "vt",
+      "postal": "VT",
+      "name": "Vermont",
+      "bbox": [
+        -73.438,
+        42.727,
+        -71.465,
+        45.017
+      ],
+      "is_conus": true,
+      "satellite": {
+        "primary_source": "mpc_naip_stac_cogs",
+        "mpc_naip_available": true,
+        "mpc_naip_latest_year": 2025,
+        "mpc_naip_latest_full_statewide_year": 2025,
+        "latest_year_is_partial_ingestion": false,
+        "composite_strategy": "Query MPC naip STAC preferring 2025 (full statewide) with automatic quad-level fallback to previous cycle for seam/nodata fill",
+        "recent_years_verified": {
+          "2021": 812,
+          "2023": 812,
+          "2025": 812
+        },
+        "gsd_m_by_year": {
+          "2021": [
+            0.6
+          ],
+          "2023": [
+            0.3
+          ],
+          "2025": [
+            0.3
+          ]
+        },
+        "interior_5pt_latest_years": [
+          2025,
+          2025,
+          2025,
+          2025,
+          2025
+        ],
+        "recommended_max_zoom": 17,
+        "single_pass_pyramid_recommended": "Derive z14-16 (and z13) directly from the same NAIP COG reads/overviews instead of calling USGSImageryOnly tile-by-tile",
+        "z17_recommended": true,
+        "optional_superior_state_ortho": {
+          "program": "VCGI Vermont Open Geospatial Data (AWS Open Data)",
+          "access_type": "direct_s3_cog",
+          "free_public_verified": true,
+          "s3_bucket": "s3://vtopendata-prd/",
+          "region": "us-east-2",
+          "sample_mosaic_cog": "https://vtopendata-prd.s3.us-east-2.amazonaws.com/Imagery/2023_15cm_LeafOFF_4Band.tif",
+          "elevation_prefix": "Elevation/",
+          "resolution": "15cm (6-inch) leaf-off 4-band statewide single-file COG (482.5 GB) + 70cm LiDAR DEMs",
+          "measured_pooled_8x_mb_s": 23.5,
+          "verified_http": 200,
+          "notes": "Single seamless 482 GB statewide 15cm leaf-off COG directly readable via /vsicurl/ with zero requester-pays."
+        }
+      },
+      "lidar_elevation": {
+        "primary_terrarium_pmtiles_source": "mapterhorn_r2_pmtiles",
+        "primary_direct_cog_source": "usgs_prd_tnm_3dep_1m_and_13as_vrt",
+        "mapterhorn_z0_14_verified": true,
+        "usgs_3dep_1m_tiles_in_bbox": 1365,
+        "usgs_3dep_1m_5pt_coverage": "5/5 (95-100%)",
+        "usgs_3dep_lpc_5pt_coverage": "5/5",
+        "usgs_3dep_13as_10m_coverage": "100% (62 1x1deg tiles in bbox; live in USGS_Seamless_DEM_13.vrt)",
+        "mpc_3dep_lidar_dtm_5pt_hits": "5/5",
+        "mpc_lidar_stale_warning": false,
+        "aws_usgs_lidar_public_ept_projects": 5
+      },
+      "storage_estimates": {
+        "land_area_km2": 23871,
+        "land_area_sqmi": 9216.6,
+        "centroid_lat": 44.0,
+        "polygon_clipped_z14_16_tiles": 171640,
+        "polygon_clipped_z17_tiles": 523095,
+        "recommended_z17_parts_160k_max": 4,
+        "packaged_pmtiles_gib": {
+          "sat_base_z0_13": 0.03,
+          "sat_hd_z14_16": 2.2,
+          "sat_hd_recommended": 2.2,
+          "sat_z17_if_full": 5.99,
+          "sat_z17_recommended": 5.99,
+          "terrain_base_z0_12": 0.07,
+          "lidar_terrain_z13_14": 1.24,
+          "lidar_terrain_z15_optional_from_1m_cog": 4.71,
+          "total_recommended_no_z17_gib": 3.54,
+          "total_recommended_with_z17_gib": 9.53
+        },
+        "raw_upstream_cog_stream_reference_gb": {
+          "raw_imagery_cogs_gb_not_stored": 1098.1,
+          "raw_3dep_dem_cogs_gb_not_stored": 66.8
+        }
+      }
+    },
+    "wa": {
+      "code": "wa",
+      "postal": "WA",
+      "name": "Washington",
+      "bbox": [
+        -124.763,
+        45.544,
+        -116.916,
+        49.002
+      ],
+      "is_conus": true,
+      "satellite": {
+        "primary_source": "mpc_naip_stac_cogs",
+        "mpc_naip_available": true,
+        "mpc_naip_latest_year": 2023,
+        "mpc_naip_latest_full_statewide_year": 2023,
+        "latest_year_is_partial_ingestion": false,
+        "composite_strategy": "Query MPC naip STAC preferring 2023 (full statewide) with automatic quad-level fallback to previous cycle for seam/nodata fill",
+        "recent_years_verified": {
+          "2021": "1000+",
+          "2023": "1000+"
+        },
+        "gsd_m_by_year": {
+          "2021": [
+            0.6
+          ],
+          "2023": [
+            0.6
+          ]
+        },
+        "interior_5pt_latest_years": [
+          2023,
+          2023,
+          2023,
+          2024,
+          2023
+        ],
+        "recommended_max_zoom": 17,
+        "single_pass_pyramid_recommended": "Derive z14-16 (and z13) directly from the same NAIP COG reads/overviews instead of calling USGSImageryOnly tile-by-tile",
+        "z17_recommended": true
+      },
+      "lidar_elevation": {
+        "primary_terrarium_pmtiles_source": "mapterhorn_r2_pmtiles",
+        "primary_direct_cog_source": "usgs_prd_tnm_3dep_1m_and_13as_vrt",
+        "mapterhorn_z0_14_verified": true,
+        "usgs_3dep_1m_tiles_in_bbox": 3511,
+        "usgs_3dep_1m_5pt_coverage": "5/5 (95-100%)",
+        "usgs_3dep_lpc_5pt_coverage": "5/5",
+        "usgs_3dep_13as_10m_coverage": "100% (227 1x1deg tiles in bbox; live in USGS_Seamless_DEM_13.vrt)",
+        "mpc_3dep_lidar_dtm_5pt_hits": "2/5",
+        "mpc_lidar_stale_warning": true,
+        "aws_usgs_lidar_public_ept_projects": 30
+      },
+      "storage_estimates": {
+        "land_area_km2": 172119,
+        "land_area_sqmi": 66455.5,
+        "centroid_lat": 47.4,
+        "polygon_clipped_z14_16_tiles": 1397745,
+        "polygon_clipped_z17_tiles": 4259797,
+        "recommended_z17_parts_160k_max": 27,
+        "packaged_pmtiles_gib": {
+          "sat_base_z0_13": 0.2,
+          "sat_hd_z14_16": 17.62,
+          "sat_hd_recommended": 17.62,
+          "sat_z17_if_full": 47.94,
+          "sat_z17_recommended": 47.94,
+          "terrain_base_z0_12": 0.6,
+          "lidar_terrain_z13_14": 8.97,
+          "lidar_terrain_z15_optional_from_1m_cog": 34.09,
+          "total_recommended_no_z17_gib": 27.39,
+          "total_recommended_with_z17_gib": 75.33
+        },
+        "raw_upstream_cog_stream_reference_gb": {
+          "raw_imagery_cogs_gb_not_stored": 1893.3,
+          "raw_3dep_dem_cogs_gb_not_stored": 481.9
+        }
+      }
+    },
+    "wv": {
+      "code": "wv",
+      "postal": "WV",
+      "name": "West Virginia",
+      "bbox": [
+        -82.645,
+        37.201,
+        -77.72,
+        40.639
+      ],
+      "is_conus": true,
+      "satellite": {
+        "primary_source": "mpc_naip_stac_cogs",
+        "mpc_naip_available": true,
+        "mpc_naip_latest_year": 2024,
+        "mpc_naip_latest_full_statewide_year": 2022,
+        "latest_year_is_partial_ingestion": true,
+        "composite_strategy": "Query MPC naip STAC 2020..2026 and deduplicate per DOQQ quad preferring newest year -> lowest GSD (composites partial 2024 over complete 2022)",
+        "recent_years_verified": {
+          "2022": "1000+",
+          "2024": 101
+        },
+        "gsd_m_by_year": {
+          "2022": [
+            0.6
+          ],
+          "2024": [
+            0.6
+          ]
+        },
+        "interior_5pt_latest_years": [
+          2022,
+          2025,
+          2022,
+          2022,
+          2022
+        ],
+        "recommended_max_zoom": 17,
+        "single_pass_pyramid_recommended": "Derive z14-16 (and z13) directly from the same NAIP COG reads/overviews instead of calling USGSImageryOnly tile-by-tile",
+        "z17_recommended": true
+      },
+      "lidar_elevation": {
+        "primary_terrarium_pmtiles_source": "mapterhorn_r2_pmtiles",
+        "primary_direct_cog_source": "usgs_prd_tnm_3dep_1m_and_13as_vrt",
+        "mapterhorn_z0_14_verified": true,
+        "usgs_3dep_1m_tiles_in_bbox": 2839,
+        "usgs_3dep_1m_5pt_coverage": "5/5 (95-100%)",
+        "usgs_3dep_lpc_5pt_coverage": "5/5",
+        "usgs_3dep_13as_10m_coverage": "100% (148 1x1deg tiles in bbox; live in USGS_Seamless_DEM_13.vrt)",
+        "mpc_3dep_lidar_dtm_5pt_hits": "2/5",
+        "mpc_lidar_stale_warning": true,
+        "aws_usgs_lidar_public_ept_projects": 7
+      },
+      "storage_estimates": {
+        "land_area_km2": 62259,
+        "land_area_sqmi": 24038.3,
+        "centroid_lat": 38.9,
+        "polygon_clipped_z14_16_tiles": 382463,
+        "polygon_clipped_z17_tiles": 1165601,
+        "recommended_z17_parts_160k_max": 8,
+        "packaged_pmtiles_gib": {
+          "sat_base_z0_13": 0.05,
+          "sat_hd_z14_16": 4.98,
+          "sat_hd_recommended": 4.98,
+          "sat_z17_if_full": 13.56,
+          "sat_z17_recommended": 13.56,
+          "terrain_base_z0_12": 0.17,
+          "lidar_terrain_z13_14": 3.25,
+          "lidar_terrain_z15_optional_from_1m_cog": 12.35,
+          "total_recommended_no_z17_gib": 8.45,
+          "total_recommended_with_z17_gib": 22.01
+        },
+        "raw_upstream_cog_stream_reference_gb": {
+          "raw_imagery_cogs_gb_not_stored": 684.8,
+          "raw_3dep_dem_cogs_gb_not_stored": 174.3
+        }
+      }
+    }
+  }
+}

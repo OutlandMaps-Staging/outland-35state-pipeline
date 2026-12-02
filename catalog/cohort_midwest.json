@@ -1,0 +1,675 @@
+{
+  "il": {
+    "name": "Illinois",
+    "agency": "IDNR",
+    "unitLabel": "County",
+    "bbox": [-91.55, 36.95, -87.45, 42.55],
+    "coreSubtitle": "IDNR State Sites & Public Hunting Areas, Shawnee NF, County Forest Preserves, County Units & offline search",
+    "parcelUrls": [
+      "https://gis.prairie.illinois.edu/arcgis/rest/services/OMLP/OMLP_Parcel_Fabric_No_LandUse/FeatureServer/24"
+    ],
+    "parcelOutFields": "OBJECTID,Name,StatedArea,CalculatedArea",
+    "bulkParcelUrl": null,
+    "bulkParcelFormat": null,
+    "publicLandUrls": [
+      {
+        "url": "https://services.arcgis.com/b9DHj1BjfdLLFv11/arcgis/rest/services/IDNR_Site_Boundaries_10_7_25/FeatureServer/0",
+        "agency": "IDNR"
+      },
+      {
+        "url": "https://services.arcgis.com/b9DHj1BjfdLLFv11/arcgis/rest/services/Disolve12Nov26/FeatureServer/0",
+        "agency": "IDNR"
+      },
+      {
+        "url": "https://services.arcgis.com/b9DHj1BjfdLLFv11/arcgis/rest/services/DavidHolmanProtectedLandsUpdate_1_3_23/FeatureServer/0",
+        "agency": "LOCAL"
+      }
+    ],
+    "bulkPublicLandUrls": [],
+    "gmuUrl": "https://gis.prairie.illinois.edu/arcgis/rest/services/Reference_Layers/Illinois_State_and_County_Boundaries/FeatureServer/1",
+    "bulkGmuUrl": null,
+    "accessUrl": "https://services.arcgis.com/b9DHj1BjfdLLFv11/arcgis/rest/services/HFSM_Points/FeatureServer/0",
+    "bulkAccessUrl": null,
+    "bmaUrl": null,
+    "verifiedStatus": "verified_rest_only_no_statewide_private_parcels",
+    "notes": "PARCEL GAP: Illinois has NO free unified statewide private tax parcel dataset (all 102 counties manage tax parcels independently; county portal index is at https://gis.prairie.illinois.edu/arcgis/rest/services/Hosted/GIS_data_2023/FeatureServer/0). Best free public fallback in parcelUrls is IDNR OMLP State Ownership Parcels (6,564 DNR-owned parcels, maxRecordCount=2000). PUBLIC LANDS & HUNTING: All IDNR endpoints are verified live from the official Hunt Illinois webmap (IDNR_Site_Boundaries_10_7_25: 396 sites; Disolve12Nov26 Hunting & Trapping Areas: 2,637 polygons; Protected Lands / County Forest Preserves: 3,355 polygons; HFSM_Points parking/check stations/blinds: 4,401 points; supplemental IPHAR_shp hunting site points: 262 pts; CWD_Zones_2Jan2026: 64 polygons). All REST layers have maxRecordCount=2000 and small counts (<7k total), so async REST fetch takes <5s. Federal lands (Shawnee NF, Crab Orchard/Chautauqua/Upper Miss NWRs, USACE) come from national PAD-US/USFS bulk.",
+    "regions": [
+      {
+        "id": "r1",
+        "title": "Region 1 — Northern & Driftless",
+        "subtitle": "Rockford, Galena, Chicago Metro, Chain O'Lakes, Starved Rock",
+        "bbox": [-90.70, 41.20, -87.45, 42.55]
+      },
+      {
+        "id": "r2",
+        "title": "Region 2 — West-Central & Illinois River",
+        "subtitle": "Peoria, Quincy, Macomb, Pike County, Jim Edgar Panther Creek",
+        "bbox": [-91.55, 39.25, -89.20, 41.45]
+      },
+      {
+        "id": "r3",
+        "title": "Region 3 — East-Central & Wabash",
+        "subtitle": "Springfield, Champaign, Bloomington, Decatur, Shelbyville",
+        "bbox": [-89.60, 38.95, -87.48, 41.40]
+      },
+      {
+        "id": "r4",
+        "title": "Region 4 — Southern & Shawnee NF",
+        "subtitle": "Carbondale, Marion, Effingham, Shawnee NF, Pyramid SRA, Crab Orchard",
+        "bbox": [-90.45, 36.95, -87.48, 39.20]
+      }
+    ],
+    "seedPlaces": [
+      ["Springfield", "Sangamon County • IL Capital", "CITY", 39.7817, -89.6501],
+      ["Carbondale", "Jackson County • Shawnee NF & Southern IL", "CITY", 37.7273, -89.2168],
+      ["Peoria", "Peoria County • Illinois River Valley", "CITY", 40.6936, -89.5890],
+      ["Quincy", "Adams County • West-Central Whitetail Country", "CITY", 39.9356, -91.4099],
+      ["Rockford", "Winnebago County • Northern Illinois", "CITY", 42.2711, -89.0940]
+    ]
+  },
+  "ky": {
+    "name": "Kentucky",
+    "agency": "KDFWR",
+    "unitLabel": "Zone",
+    "bbox": [-89.60, 36.48, -81.92, 39.18],
+    "coreSubtitle": "KDFWR Wildlife Management Areas & Public Hunting Areas, Daniel Boone NF, State Forests, Deer Zones & offline search",
+    "parcelUrls": [],
+    "bulkParcelUrl": null,
+    "bulkParcelFormat": null,
+    "publicLandUrls": [
+      {
+        "url": "https://services3.arcgis.com/ghsX9CKghMvyYjBU/arcgis/rest/services/Ky_KDFWR_PublicHuntingAreas_WM_gdb/FeatureServer/0",
+        "agency": "KDFWR"
+      },
+      {
+        "url": "https://services3.arcgis.com/ghsX9CKghMvyYjBU/arcgis/rest/services/Wildlife_Management_Areas_in_Kentucky/FeatureServer/0",
+        "agency": "KDFWR"
+      },
+      {
+        "url": "https://services3.arcgis.com/ghsX9CKghMvyYjBU/arcgis/rest/services/Ky_KDF_State_Forest_Boundaries/FeatureServer/0",
+        "agency": "KYDF"
+      },
+      {
+        "url": "https://services3.arcgis.com/ghsX9CKghMvyYjBU/arcgis/rest/services/Ky_KyHeritageLandConservationFund_WM_gdb/FeatureServer/0",
+        "agency": "KNP"
+      },
+      {
+        "url": "https://services3.arcgis.com/ghsX9CKghMvyYjBU/arcgis/rest/services/Ky_State_Park_Boundaries_WM_gdb/FeatureServer/0",
+        "agency": "KYPARKS"
+      }
+    ],
+    "bulkPublicLandUrls": [
+      {
+        "url": "https://hub.arcgis.com/api/download/v1/items/9901f5e35a17468b9b7bb7735f7e6fea/geoPackage?redirect=true&layers=0",
+        "format": "gpkg",
+        "agency": "KDFWR",
+        "label": "KDFWR Wildlife Management Areas (102 WMAs, 5.1 MB GPKG)"
+      },
+      {
+        "url": "https://hub.arcgis.com/api/download/v1/items/414494e902be4757bc544c953fca38c6/geoPackage?redirect=true&layers=0",
+        "format": "gpkg",
+        "agency": "KYDF",
+        "label": "Kentucky State Forest Boundaries (254 KB GPKG)"
+      },
+      {
+        "url": "https://hub.arcgis.com/api/download/v1/items/3b2baa2a81374c6687421a8d12c57417/geoPackage?redirect=true&layers=0",
+        "format": "gpkg",
+        "agency": "KNP",
+        "label": "Kentucky Heritage Land Conservation Fund Areas (672 KB GPKG)"
+      },
+      {
+        "url": "https://hub.arcgis.com/api/download/v1/items/b046e990178f43aaba3c9c9120108081/geoPackage?redirect=true&layers=0",
+        "format": "gpkg",
+        "agency": "KYPARKS",
+        "label": "Kentucky State Park Boundaries (733 KB GPKG)"
+      }
+    ],
+    "gmuUrl": "https://services3.arcgis.com/ghsX9CKghMvyYjBU/arcgis/rest/services/Ky_KDFWR_Annual_Deer_Management_Zones_WM_gdb/FeatureServer/0",
+    "bulkGmuUrl": "https://hub.arcgis.com/api/download/v1/items/507e26f3015b4936b171267e7a4d937e/geoPackage?redirect=true&layers=0",
+    "accessUrl": "https://services3.arcgis.com/ghsX9CKghMvyYjBU/arcgis/rest/services/Public_Hunting_Area_Entrances_in_Kentucky/FeatureServer/0",
+    "bulkAccessUrl": "https://hub.arcgis.com/api/download/v1/items/448682c8936142739d7c69f4064d474f/geoPackage?redirect=true&layers=0",
+    "bmaUrl": null,
+    "verifiedStatus": "verified_bulk_public_lands_no_statewide_parcels",
+    "notes": "PARCEL GAP: Kentucky has NO free unified statewide tax parcel layer (all 120 counties are managed independently by County PVAs; KyGeoNet only exposes 1 pilot county, Webster). Commercial aggregators or per-county PVA portals (LOJIC, LinkGIS, Lexington) are required for private parcels. BULK WILDLIFE & PUBLIC LANDS: Verified direct SQLite GeoPackage downloads via Kentucky DGI ArcGIS Hub for WMAs (102 WMAs, 5.1 MB), Deer Management Zones (120 counties with CURRENTZONE 1-4, 2.0 MB), Public Hunting Area Entrances (126 pts, 152 KB), State Forests (254 KB), Heritage Land Conservation Fund (672 KB), and State Parks (733 KB). Supplemental REST Ky_KDFWR_PublicHuntingAreas_WM_gdb/FeatureServer/0 (134 features, 1 REST call) adds federal/USACE/Daniel Boone NF hunting areas; verified 6 Elk Hunting Units GPKG is also available at https://hub.arcgis.com/api/download/v1/items/bb6f5af754c54574a9f8e80f58418f0c/geoPackage?redirect=true&layers=0 (840 KB).",
+    "regions": [
+      {
+        "id": "r1",
+        "title": "Region 1 — Western & Land Between The Lakes",
+        "subtitle": "Paducah, Murray, Owensboro, LBL, Peabody WMA, Ballard WMA",
+        "bbox": [-89.60, 36.48, -86.65, 38.05]
+      },
+      {
+        "id": "r2",
+        "title": "Region 2 — Central & Bluegrass",
+        "subtitle": "Louisville, Lexington, Frankfort, Bowling Green, Green River, Taylorsville",
+        "bbox": [-87.10, 36.55, -84.10, 39.18]
+      },
+      {
+        "id": "r3",
+        "title": "Region 3 — Northeast & Daniel Boone North",
+        "subtitle": "Morehead, Ashland, Maysville, Cave Run, Red River Gorge",
+        "bbox": [-84.50, 37.55, -82.10, 39.18]
+      },
+      {
+        "id": "r4",
+        "title": "Region 4 — Southeast & Elk Zone",
+        "subtitle": "London, Somerset, Hazard, Pikeville, Daniel Boone South, Big South Fork",
+        "bbox": [-84.90, 36.48, -81.92, 37.90]
+      }
+    ],
+    "seedPlaces": [
+      ["Frankfort", "Franklin County • KY Capital", "CITY", 38.2009, -84.8733],
+      ["Lexington", "Fayette County • Bluegrass Region", "CITY", 38.0406, -84.5037],
+      ["Paducah", "McCracken County • Western KY & LBL", "CITY", 37.0834, -88.6000],
+      ["London", "Laurel County • Daniel Boone NF & Elk Zone", "CITY", 37.1290, -84.0833],
+      ["Morehead", "Rowan County • Cave Run & Eastern KY", "CITY", 38.1840, -83.4327]
+    ]
+  },
+  "mi": {
+    "name": "Michigan",
+    "agency": "MDNR",
+    "unitLabel": "DMU",
+    "bbox": [-90.45, 41.68, -82.38, 48.32],
+    "coreSubtitle": "MDNR State Parcels (LOTS), 2.2M-acre Commercial Forest, State Game Areas, HAP, DMUs, National Forests & search",
+    "parcelUrls": [
+      "https://services3.arcgis.com/Jdnp1TjADvSDxMAX/arcgis/rest/services/DNRLOTSParcelsOPENDATA/FeatureServer/0"
+    ],
+    "parcelOutFields": "ObjectID,ParID,County,ParcelType,ParcelStatus,DivisionDepartment,Acreage",
+    "bulkParcelUrl": "https://hub.arcgis.com/api/download/v1/items/8a23b30052a24f92a409d9c8bb99a779/geoPackage?redirect=true&layers=0",
+    "bulkParcelFormat": "gpkg",
+    "publicLandUrls": [
+      {
+        "url": "https://services3.arcgis.com/Jdnp1TjADvSDxMAX/arcgis/rest/services/DNRWILDLandsOPENDATA/FeatureServer/2",
+        "agency": "MDNR"
+      },
+      {
+        "url": "https://services3.arcgis.com/Jdnp1TjADvSDxMAX/arcgis/rest/services/DNRBoundariesParksHuntableLandsOPENDATA/FeatureServer/2",
+        "agency": "MDNR"
+      },
+      {
+        "url": "https://services3.arcgis.com/Jdnp1TjADvSDxMAX/arcgis/rest/services/CommercialForestParcels_View/FeatureServer/0",
+        "agency": "MDNR_CFA"
+      },
+      {
+        "url": "https://services3.arcgis.com/Jdnp1TjADvSDxMAX/arcgis/rest/services/DNRLOTSParcelsOPENDATA/FeatureServer/2",
+        "agency": "MDNR"
+      }
+    ],
+    "bulkPublicLandUrls": [
+      {
+        "url": "https://hub.arcgis.com/api/download/v1/items/523dc80fe7d743429ba489080b181767/geoPackage?redirect=true&layers=0",
+        "format": "gpkg",
+        "agency": "MDNR_CFA",
+        "label": "Michigan Commercial Forest Act Parcels — Open to Public Hunting (17,183 parcels, 16.2 MB GPKG)"
+      },
+      {
+        "url": "https://hub.arcgis.com/api/download/v1/items/8a23b30052a24f92a409d9c8bb99a779/geoPackage?redirect=true&layers=0",
+        "format": "gpkg",
+        "agency": "MDNR",
+        "label": "Michigan DNR LOTS State-Owned Parcels — State Forests, Game Areas & Parks (132,690 parcels, 99.7 MB GPKG)"
+      }
+    ],
+    "gmuUrl": "https://services3.arcgis.com/Jdnp1TjADvSDxMAX/arcgis/rest/services/WILDGameSpeciesManagementUnitsAndZonesOPENDATA/FeatureServer/3",
+    "bulkGmuUrl": "https://hub.arcgis.com/api/download/v1/items/358541d7964d4a9c9d2d45217ca06588/geoPackage?redirect=true&layers=3",
+    "accessUrl": "https://services3.arcgis.com/Jdnp1TjADvSDxMAX/arcgis/rest/services/DNRWILDLandsOPENDATA/FeatureServer/0",
+    "bulkAccessUrl": null,
+    "bmaUrl": "https://services3.arcgis.com/Jdnp1TjADvSDxMAX/arcgis/rest/services/DNRWILDLandsOPENDATA/FeatureServer/0",
+    "verifiedStatus": "verified_bulk_dnr_parcels_no_statewide_private_parcels",
+    "notes": "PARCEL GAP: Michigan DTMB does NOT publish a free unified statewide private tax parcel dataset (all 83 counties maintain private parcels independently). However, bulkParcelUrl provides the verified 99.7 MB GeoPackage of all 132,690 MDNR LOTS state-owned parcels (~4.6M acres of State Forests, Game Areas & Parks), and bulkPublicLandUrls includes the verified 16.2 MB GeoPackage of 17,183 Commercial Forest Act (CFA) private timberland parcels (~2.2M acres open to public hunting/fishing). BULK & REST HUNTING: 115 Deer Management Units verified as 5.7 MB GPKG (same FeatureServer also hosts Bear /2, Elk /4, Turkey /5, Zones /0). Hunter Access Program (HAP, 378 private-land public-hunting polygons, mapped to accessUrl + bmaUrl), Wildlife Property Boundaries (235 SGAs/WMAs), and DNR Parks Hunting Lands (184 polygons) each have <400 features (maxRecordCount=2000 -> 1 REST request each). Note DNRLOTSParcelsOPENDATA/FeatureServer/2 has 135,962 features at maxRecordCount=1000 — prefer the 99.7 MB bulk GPKG over REST.",
+    "regions": [
+      {
+        "id": "r1",
+        "title": "Region 1 — Western Upper Peninsula",
+        "subtitle": "Marquette, Houghton, Ironwood, Ottawa NF, Porcupine Mtns, Isle Royale",
+        "bbox": [-90.45, 45.10, -86.80, 48.32]
+      },
+      {
+        "id": "r2",
+        "title": "Region 2 — Eastern Upper Peninsula",
+        "subtitle": "Sault Ste. Marie, Escanaba, Newberry, Hiawatha NF, Seney NWR",
+        "bbox": [-87.20, 45.65, -83.40, 46.85]
+      },
+      {
+        "id": "r3",
+        "title": "Region 3 — Northern Lower Peninsula",
+        "subtitle": "Traverse City, Gaylord, Alpena, Huron-Manistee NF, Pigeon River SF",
+        "bbox": [-86.60, 43.80, -83.25, 45.85]
+      },
+      {
+        "id": "r4",
+        "title": "Region 4 — Southwest & Central Lower",
+        "subtitle": "Grand Rapids, Kalamazoo, Lansing, Muskegon, Allegan SGA, Barry SGA",
+        "bbox": [-86.85, 41.70, -84.20, 44.00]
+      },
+      {
+        "id": "r5",
+        "title": "Region 5 — Southeast & Thumb",
+        "subtitle": "Detroit, Flint, Saginaw, Port Huron, Shiawassee, Tuscola SGA",
+        "bbox": [-84.50, 41.68, -82.38, 44.15]
+      }
+    ],
+    "seedPlaces": [
+      ["Lansing", "Ingham County • MI Capital", "CITY", 42.7325, -84.5555],
+      ["Marquette", "Marquette County • Upper Peninsula & Lake Superior", "CITY", 46.5436, -87.3954],
+      ["Traverse City", "Grand Traverse County • Northern Lower Peninsula", "CITY", 44.7631, -85.6206],
+      ["Gaylord", "Otsego County • Pigeon River & Elk Country", "TOWN", 45.0275, -84.6748],
+      ["Grand Rapids", "Kent County • West Michigan", "CITY", 42.9634, -85.6681]
+    ]
+  },
+  "mn": {
+    "name": "Minnesota",
+    "agency": "MNDNR",
+    "unitLabel": "DPA",
+    "bbox": [-97.28, 43.48, -89.45, 49.40],
+    "coreSubtitle": "60/87 opt-in MN counties parcels, 1,753 MNDNR WMAs, State Forests, Walk-In Access, 130 DPAs, Superior/Chippewa NF & search",
+    "parcelUrls": [
+      "https://enterprise.gisdata.mn.gov/aghost/rest/services/us_mn_state_mngeo/plan_parcels_open/FeatureServer/0"
+    ],
+    "parcelOutFields": "objectid,county_pin,co_name,owner_name,own_add_l1,acres_poly,acres_deed,useclass1",
+    "bulkParcelUrl": "https://operations.gis.data.mn.gov/api/publicdownload/download/511/plan_parcels_open.gpkg",
+    "bulkParcelFormat": "gpkg",
+    "publicLandUrls": [
+      {
+        "url": "https://enterprise.gisdata.mn.gov/aghost/rest/services/us_mn_state_dnr/bdry_dnr_wildlife_mgmt_areas_pub/FeatureServer/0",
+        "agency": "MNDNR"
+      },
+      {
+        "url": "https://enterprise.gisdata.mn.gov/aghost/rest/services/us_mn_state_dnr/bdry_state_forest/FeatureServer/4",
+        "agency": "MNDNR"
+      },
+      {
+        "url": "https://enterprise.gisdata.mn.gov/aghost/rest/services/us_mn_state_dnr/bdry_dnr_managed_areas/FeatureServer/3",
+        "agency": "MNDNR"
+      },
+      {
+        "url": "https://enterprise.gisdata.mn.gov/aghost/rest/services/us_mn_state_dnr/bdry_dnr_leg_hunting_prk_pub/FeatureServer/0",
+        "agency": "MNDNR"
+      },
+      {
+        "url": "https://enterprise.gisdata.mn.gov/aghost/rest/services/us_mn_state_mngeo/plan_gov_own_open/FeatureServer/0",
+        "agency": "STATE"
+      }
+    ],
+    "bulkPublicLandUrls": [
+      {
+        "url": "https://operations.gis.data.mn.gov/api/publicdownload/download/627/bdry_dnr_wildlife_mgmt_areas_pub.gpkg",
+        "format": "gpkg",
+        "agency": "MNDNR",
+        "label": "MNDNR Wildlife Management Areas (1,753 WMAs, GPKG)"
+      },
+      {
+        "url": "https://operations.gis.data.mn.gov/api/publicdownload/download/653/bdry_state_forest.zip",
+        "format": "shp_zip",
+        "agency": "MNDNR",
+        "label": "MNDNR State Forest Statutory Boundaries & Management Units (ZIP)"
+      },
+      {
+        "url": "https://operations.gis.data.mn.gov/api/publicdownload/download/508/plan_gov_own_open.gpkg",
+        "format": "gpkg",
+        "agency": "STATE",
+        "label": "MN Government-Owned Lands from Opt-In Counties (179,934 parcels, GPKG)"
+      },
+      {
+        "url": "https://operations.gis.data.mn.gov/api/publicdownload/download/622/bdry_dnr_managed_areas.gpkg",
+        "format": "gpkg",
+        "agency": "MNDNR",
+        "label": "MNDNR State Administered Lands — DNR Management Units (GPKG)"
+      },
+      {
+        "url": "https://operations.gis.data.mn.gov/api/publicdownload/download/1481/bdry_dnr_leg_hunting_prk_pub.gpkg",
+        "format": "gpkg",
+        "agency": "MNDNR",
+        "label": "MNDNR State Parks & Rec Areas Open to Public Hunting (GPKG)"
+      },
+      {
+        "url": "https://operations.gis.data.mn.gov/api/publicdownload/download/621/bdry_dnr_lrs_prk.gpkg",
+        "format": "gpkg",
+        "agency": "MNDNR",
+        "label": "MNDNR State Parks, Recreation Areas & Waysides (83 units, GPKG)"
+      },
+      {
+        "url": "https://operations.gis.data.mn.gov/api/publicdownload/download/650/bdry_scientific_and_nat_areas.gpkg",
+        "format": "gpkg",
+        "agency": "MNDNR",
+        "label": "MNDNR Scientific & Natural Areas (GPKG)"
+      }
+    ],
+    "gmuUrl": "https://enterprise.gisdata.mn.gov/aghost/rest/services/us_mn_state_dnr/bdry_deer_permit_areas/FeatureServer/0",
+    "bulkGmuUrl": "https://operations.gis.data.mn.gov/api/publicdownload/download/612/bdry_deer_permit_areas.gpkg",
+    "accessUrl": "https://enterprise.gisdata.mn.gov/aghost/rest/services/us_mn_state_dnr/bdry_dnr_walk_in_access_sites/FeatureServer/0",
+    "bulkAccessUrl": "https://operations.gis.data.mn.gov/api/publicdownload/download/624/bdry_dnr_walk_in_access_sites.gpkg",
+    "bmaUrl": "https://enterprise.gisdata.mn.gov/aghost/rest/services/us_mn_state_dnr/bdry_dnr_walk_in_access_sites/FeatureServer/0",
+    "verifiedStatus": "verified_full_bulk_gpkg_partial_optin_parcels",
+    "notes": "EXCELLENT DIRECT BULK GEOPACKAGES via Minnesota Geospatial Commons (operations.gis.data.mn.gov — all verified HTTP 200 with genuine SQLite GeoPackage / ZIP headers; note server omits Content-Length and streams directly). PARCEL COVERAGE: plan_parcels_open.gpkg has 2,714,537 parcels across 60/87 verified opt-in open-data MN counties with owner_name, own_add_l1, county_pin, co_name, and acres_poly (27/87 non-opt-in MN counties restrict free redistribution). Also available as zip at .../511/plan_parcels_open.zip. HUNTING & ACCESS: 1,753 WMAs, 130 Deer Permit Areas, 220 Walk-In Access (WIA) private-land hunting sites (mapped to accessUrl + bmaUrl), State Forests, Hunting-Open State Parks, and SNAs all have direct GPKG/ZIP downloads. Supplemental verified GPKGs: WMA Public Facilities (.../815/struc_dnr_wld_mgmt_areas_pub.gpkg) and Hunter Walking Trails (.../828/trans_hunter_walking_trails.gpkg).",
+    "regions": [
+      {
+        "id": "r1",
+        "title": "Region 1 — Arrowhead & Northwoods",
+        "subtitle": "Duluth, Ely, Grand Rapids, International Falls, Superior NF, BWCAW",
+        "bbox": [-94.40, 46.60, -89.45, 49.00]
+      },
+      {
+        "id": "r2",
+        "title": "Region 2 — Northwest & Pine-Prairie",
+        "subtitle": "Bemidji, Thief River Falls, Moorhead, Red Lake, Chippewa NF, Beltrami Island SF",
+        "bbox": [-97.28, 46.70, -94.00, 49.40]
+      },
+      {
+        "id": "r3",
+        "title": "Region 3 — Central Lakes & Brainerd",
+        "subtitle": "Brainerd, St. Cloud, Alexandria, Fergus Falls, Mille Lacs, Paul Bunyan SF",
+        "bbox": [-96.85, 45.20, -92.50, 47.00]
+      },
+      {
+        "id": "r4",
+        "title": "Region 4 — Twin Cities & Southeast Driftless",
+        "subtitle": "Minneapolis, St. Paul, Rochester, Winona, Richard J. Dorer SF, Whitewater",
+        "bbox": [-94.20, 43.48, -91.20, 45.65]
+      },
+      {
+        "id": "r5",
+        "title": "Region 5 — Southwest & Prairie Coteau",
+        "subtitle": "Mankato, Marshall, Willmar, Worthington, Lac qui Parle, Prairie WMAs",
+        "bbox": [-96.60, 43.48, -93.80, 45.55]
+      }
+    ],
+    "seedPlaces": [
+      ["Saint Paul", "Ramsey County • MN Capital & Twin Cities", "CITY", 44.9537, -93.0900],
+      ["Duluth", "St. Louis County • Arrowhead & Superior NF", "CITY", 46.7867, -92.1005],
+      ["Bemidji", "Beltrami County • Chippewa NF & Northwoods", "CITY", 47.4736, -94.8803],
+      ["Rochester", "Olmsted County • Southeast MN Driftless", "CITY", 44.0121, -92.4802],
+      ["Marshall", "Lyon County • Southwest Prairie Pheasant Country", "CITY", 44.4469, -95.7883]
+    ]
+  },
+  "pa": {
+    "name": "Pennsylvania",
+    "agency": "PGC",
+    "unitLabel": "WMU",
+    "bbox": [-80.55, 39.70, -74.68, 42.30],
+    "coreSubtitle": "PASDA PA Parcels (39/67 counties), 320 PGC State Game Lands, DCNR State Forests, 23 WMUs, Forest Game & search",
+    "parcelUrls": [
+      "https://apps.pasda.psu.edu/arcgis/rest/services/PA_Parcels/MapServer/1"
+    ],
+    "parcelOutFields": "OBJECTID,PIN,Source,Date",
+    "bulkParcelUrl": "https://www.pasda.psu.edu/download/orser/PA_Parcels202608.zip",
+    "bulkParcelFormat": "shp_zip",
+    "publicLandUrls": [
+      {
+        "url": "https://services1.arcgis.com/k8yxvICm95iIFicb/arcgis/rest/services/State_Game_Lands_Boundaries/FeatureServer/300",
+        "agency": "PGC"
+      },
+      {
+        "url": "https://services1.arcgis.com/k8yxvICm95iIFicb/arcgis/rest/services/Cooperative_Wildlife_Management_Areas/FeatureServer/300",
+        "agency": "PGC"
+      },
+      {
+        "url": "https://www.gis.dcnr.pa.gov/agsprod/rest/services/BOF/State_Forests/MapServer/4",
+        "agency": "PADCNR"
+      },
+      {
+        "url": "https://mapservices.pasda.psu.edu/server/rest/services/pasda/DCNR/MapServer/8",
+        "agency": "PADCNR"
+      }
+    ],
+    "bulkPublicLandUrls": [
+      {
+        "url": "https://hub.arcgis.com/api/download/v1/items/3e98997148374903b871c9201d954a86/geoPackage?redirect=true&layers=300",
+        "format": "gpkg",
+        "agency": "PGC",
+        "label": "PGC State Game Land Boundaries — Live Official (320 SGLs, 2.3 MB GPKG)"
+      },
+      {
+        "url": "https://www.pasda.psu.edu/download/pgc/PGC_StateGameland202301.zip",
+        "format": "shp_zip",
+        "agency": "PGC",
+        "label": "PASDA PGC State Game Lands Static Mirror (309 SGLs, 1.2 MB ZIP)"
+      },
+      {
+        "url": "https://www.pasda.psu.edu/download/dcnr/DCNR_Pennsylvania_State_Forest_Boundary202503.zip",
+        "format": "shp_zip",
+        "agency": "PADCNR",
+        "label": "PA DCNR Bureau of Forestry State Forests 2025 (670 polygons, 3.2 MB ZIP)"
+      },
+      {
+        "url": "https://www.pasda.psu.edu/download/dcnr/DCNR_StateParks202503.zip",
+        "format": "shp_zip",
+        "agency": "PADCNR",
+        "label": "PA DCNR State Parks 2025 (124 parks, 880 KB ZIP)"
+      },
+      {
+        "url": "https://www.pasda.psu.edu/download/dcnr/DCNR_BOF_WildandNaturalAreas202402.zip",
+        "format": "shp_zip",
+        "agency": "PADCNR",
+        "label": "PA DCNR Wild & Natural Areas 2024 (ZIP)"
+      }
+    ],
+    "gmuUrl": "https://services1.arcgis.com/k8yxvICm95iIFicb/arcgis/rest/services/PGC_Boundaries/FeatureServer/301",
+    "bulkGmuUrl": "https://www.pasda.psu.edu/download/pgc/PGC_BNDWildlifeManagementUnits2021.zip",
+    "accessUrl": "https://mapservices.pasda.psu.edu/server/rest/services/pasda/PennsylvaniaGameCommission/MapServer/9",
+    "bulkAccessUrl": "https://www.pasda.psu.edu/download/pgc/PGC_ParkingAreas2020.zip",
+    "bmaUrl": "https://services1.arcgis.com/k8yxvICm95iIFicb/arcgis/rest/services/FOREST_GAME_(LANDOWNERS)/FeatureServer/0",
+    "verifiedStatus": "verified_full_bulk_pasda_partial_parcels_no_owners",
+    "notes": "EXCELLENT DIRECT BULK DOWNLOADS via PASDA (HTTP Range-supported static ZIPs) + PGC live GeoPackage. PARCEL COVERAGE & ATTRIBUTE GAP: PA_Parcels202608.zip (1.13 GB ZIP, Aug 2026) contains 4,396,176 parcels across 39/67 participating PA counties, with parcel geometry + PIN + Source + Date ONLY (owner names are omitted statewide by PASDA; 28/67 counties do not yet contribute open parcels). WILDLIFE & PUBLIC LANDS: Live PGC State Game Lands GPKG (320 SGLs, 2.3 MB) + PASDA static zips for DCNR State Forests 2025 (3.2 MB), State Parks 2025 (880 KB), Wild & Natural Areas, WMUs (810 KB), and PGC Parking Areas. Live PGC_Boundaries/FeatureServer/301 includes historical rows — filter WHERE wmu_status = 'Active' for current 23 WMUs. Supplemental PGC REST layers: Cooperative WMAs (61 areas), FOREST_GAME_(LANDOWNERS) (1,058 private forest hunter-access parcels mapped to bmaUrl), and DMAP_Units/FeatureServer/300 (180 DMAP units).",
+    "regions": [
+      {
+        "id": "r1",
+        "title": "Region 1 — Northwest & Allegheny NF",
+        "subtitle": "Erie, Meadville, Warren, Clearfield, Allegheny NF, Kinzua",
+        "bbox": [-80.55, 40.75, -78.10, 42.30]
+      },
+      {
+        "id": "r2",
+        "title": "Region 2 — North-Central & PA Wilds",
+        "subtitle": "Williamsport, State College, Coudersport, Sproul SF, Susquehannock SF, Elk Range",
+        "bbox": [-78.50, 40.65, -76.20, 42.05]
+      },
+      {
+        "id": "r3",
+        "title": "Region 3 — Northeast & Poconos",
+        "subtitle": "Scranton, Wilkes-Barre, Stroudsburg, Delaware SF, Loyalsock SF, SGL 57",
+        "bbox": [-76.60, 40.55, -74.68, 42.05]
+      },
+      {
+        "id": "r4",
+        "title": "Region 4 — Southwest & Laurel Highlands",
+        "subtitle": "Pittsburgh, Greensburg, Johnstown, Forbes SF, Ohiopyle, Greene County",
+        "bbox": [-80.55, 39.70, -77.60, 41.00]
+      },
+      {
+        "id": "r5",
+        "title": "Region 5 — South-Central & Southeast",
+        "subtitle": "Harrisburg, Lancaster, Philadelphia, Michaux SF, Tuscarora SF, Rothrock SF",
+        "bbox": [-77.90, 39.70, -74.68, 40.95]
+      }
+    ],
+    "seedPlaces": [
+      ["Harrisburg", "Dauphin County • PA Capital & Susquehanna Valley", "CITY", 40.2732, -76.8867],
+      ["State College", "Centre County • Rothrock SF & Ridge-and-Valley", "CITY", 40.7934, -77.8600],
+      ["Pittsburgh", "Allegheny County • Southwest Pennsylvania", "CITY", 40.4406, -79.9959],
+      ["Williamsport", "Lycoming County • PA Wilds & Loyalsock SF", "CITY", 41.2412, -77.0011],
+      ["Erie", "Erie County • Lake Erie & Northwest PA", "CITY", 42.1292, -80.0851]
+    ]
+  },
+  "tn": {
+    "name": "Tennessee",
+    "agency": "TWRA",
+    "unitLabel": "DMU",
+    "bbox": [-90.35, 34.96, -81.62, 36.70],
+    "coreSubtitle": "86/95 TN counties parcels (STS GIS), TWRA WMAs & Hunting Lands, Cherokee NF, State Forests, DMUs & offline search",
+    "parcelUrls": [
+      "https://services1.arcgis.com/YuVBSS7Y1of2Qud1/arcgis/rest/services/Tennessee_Property_Boundaries_Public_Use/FeatureServer/0"
+    ],
+    "parcelOutFields": "OBJECTID,PARCELID,COUNTY_NAME,OWNER,OWNER2,ADDRESS,DEEDAC,PARCEL_TYPE",
+    "bulkParcelUrl": null,
+    "bulkParcelFormat": null,
+    "publicLandUrls": [
+      {
+        "url": "https://services3.arcgis.com/PWXNAH2YKmZY7lBq/arcgis/rest/services/Hunting_Allowed/FeatureServer/0",
+        "agency": "TWRA"
+      },
+      {
+        "url": "https://services3.arcgis.com/PWXNAH2YKmZY7lBq/arcgis/rest/services/TWRA_Lands_FieldMap_Nov26_updated/FeatureServer/0",
+        "agency": "TWRA"
+      },
+      {
+        "url": "https://services.arcgis.com/lvPBAGXeSupVUvx2/arcgis/rest/services/Tennessee_State_Forest_Boundaries/FeatureServer/0",
+        "agency": "TNDOF"
+      },
+      {
+        "url": "https://services5.arcgis.com/bPacKTm9cauMXVfn/arcgis/rest/services/TDEC_Public_Access_Lands/FeatureServer/0",
+        "agency": "TDEC"
+      }
+    ],
+    "bulkPublicLandUrls": [
+      {
+        "url": "https://hub.arcgis.com/api/download/v1/items/e4fb12241a214afea24b41377cc9f7bd/geoPackage?redirect=true&layers=0",
+        "format": "gpkg",
+        "agency": "TWRA",
+        "label": "TWRA Hunting Allowed Lands — WMAs, PHAs & Co-op Hunting Lands (224 areas, 6.8 MB GPKG)"
+      },
+      {
+        "url": "https://hub.arcgis.com/api/download/v1/items/cbae4ca785114a1d99d99c46f0f7df91/shapefile?redirect=true&layers=0",
+        "format": "shp_zip",
+        "agency": "TNDOF",
+        "label": "Tennessee Division of Forestry State Forest Boundaries (16 State Forests, 352 KB ZIP)"
+      },
+      {
+        "url": "https://hub.arcgis.com/api/download/v1/items/b382198d20df4175894e09c9b3f1e839/shapefile?redirect=true&layers=0",
+        "format": "shp_zip",
+        "agency": "TDEC",
+        "label": "TDEC Public Access Lands — State Parks & Natural Areas (183 areas, 3.2 MB ZIP)"
+      }
+    ],
+    "gmuUrl": "https://services3.arcgis.com/PWXNAH2YKmZY7lBq/arcgis/rest/services/DeerMgmtUnitCountie_Dissolve/FeatureServer/0",
+    "bulkGmuUrl": null,
+    "accessUrl": "https://services3.arcgis.com/PWXNAH2YKmZY7lBq/arcgis/rest/services/WMA_Entrances/FeatureServer/0",
+    "bulkAccessUrl": "https://hub.arcgis.com/api/download/v1/items/5ed7fa43f2df4409ab9d9fce4ba4faa7/geoPackage?redirect=true&layers=0",
+    "bmaUrl": null,
+    "verifiedStatus": "verified_rest_parcels_bulk_wildlife_and_public_lands",
+    "notes": "PARCELS (REST-ONLY, 86/95 COUNTIES): Tennessee_Property_Boundaries_Public_Use/FeatureServer/0 has 2,144,655 parcels across 86/95 counties with OWNER, OWNER2, ADDRESS, DEEDAC, PARCELID, and COUNTY_NAME (maxRecordCount=2000). Hub bulk shapefile export drops connections at 2.14M records and Comptroller county zips require an interactive form — use parallel async OID-range REST fetching with explicit parcelOutFields. 9 independent counties (Davidson, Shelby, Knox, Hamilton, Williamson, Rutherford, Montgomery, Chester, Hickman) maintain separate local GIS portals. BULK WILDLIFE & PUBLIC LANDS: Verified GPKG/ZIP downloads for TWRA Hunting Allowed WMAs/PHAs (6.8 MB GPKG, 224 areas), WMA Entrances (266 KB GPKG, 385 pts), TN State Forests (352 KB ZIP, 16 forests), and TDEC Public Access Lands (3.2 MB ZIP, 183 areas). Supplemental verified AllAccessSites (1,120 boat/fishing/hunting access pts, 208 KB ZIP at items/107870867c544c93a51d33ed69436f7b/shapefile?redirect=true&layers=0). DMUs (6 polygons) and county DeerHuntUnits (95 polygons) fetch in 1 REST call.",
+    "regions": [
+      {
+        "id": "r1",
+        "title": "Region 1 — West Tennessee",
+        "subtitle": "Memphis, Jackson, Paris, Reelfoot, Land Between The Lakes, Hatchie NWR",
+        "bbox": [-90.35, 34.96, -87.75, 36.68]
+      },
+      {
+        "id": "r2",
+        "title": "Region 2 — Middle Tennessee",
+        "subtitle": "Nashville, Clarksville, Columbia, Murfreesboro, Cheatham WMA, Yanahli",
+        "bbox": [-88.10, 34.96, -85.85, 36.68]
+      },
+      {
+        "id": "r3",
+        "title": "Region 3 — Cumberland Plateau",
+        "subtitle": "Chattanooga, Cookeville, Crossville, Catoosa WMA, Prentice Cooper SF, Big South Fork",
+        "bbox": [-86.10, 34.96, -84.20, 36.68]
+      },
+      {
+        "id": "r4",
+        "title": "Region 4 — East Tennessee & Appalachians",
+        "subtitle": "Knoxville, Johnson City, Gatlinburg, Cherokee NF, North Cumberland WMA",
+        "bbox": [-84.50, 34.96, -81.62, 36.70]
+      }
+    ],
+    "seedPlaces": [
+      ["Nashville", "Davidson County • TN Capital", "CITY", 36.1627, -86.7816],
+      ["Knoxville", "Knox County • East Tennessee & Smokies", "CITY", 35.9606, -83.9207],
+      ["Chattanooga", "Hamilton County • Cumberland Plateau", "CITY", 35.0456, -85.3097],
+      ["Memphis", "Shelby County • West TN & Mississippi Flyway", "CITY", 35.1495, -90.0490],
+      ["Crossville", "Cumberland County • Catoosa WMA & Plateau", "TOWN", 35.9490, -85.0269]
+    ]
+  },
+  "wv": {
+    "name": "West Virginia",
+    "agency": "WVDNR",
+    "unitLabel": "District",
+    "bbox": [-82.68, 37.18, -77.70, 40.66],
+    "coreSubtitle": "All 55 WV counties 2026 bulk parcels (WVGISTC), 111 WVDNR WMAs, State Forests, Monongahela NF & offline search",
+    "parcelUrls": [
+      "https://services.wvgis.wvu.edu/arcgis/rest/services/Planning_Cadastre/WV_Parcels/MapServer/0"
+    ],
+    "parcelOutFields": "OBJECTID,CleanParcelID,CountyID,FullOwnerName,OWNER1,FullOwnerAddress,FullPhysicalAddress,FullLegalDescription",
+    "bulkParcelUrl": "https://data.wvgis.wvu.edu/pub/Clearinghouse/planningLanduseCadastres/Parcels/WVGISTC_2026/WV_WVGISTC_Tax_2026.gdb.zip",
+    "bulkParcelFormat": "fgdb_zip",
+    "publicLandUrls": [
+      {
+        "url": "https://services9.arcgis.com/SQbkdxLkuQJuLGtx/arcgis/rest/services/West_Virginia_Wildlife_Management_Areas/FeatureServer/14",
+        "agency": "WVDNR"
+      },
+      {
+        "url": "https://services9.arcgis.com/SQbkdxLkuQJuLGtx/arcgis/rest/services/West_Virginia_State_Forests/FeatureServer/16",
+        "agency": "WVDOF"
+      },
+      {
+        "url": "https://services9.arcgis.com/SQbkdxLkuQJuLGtx/arcgis/rest/services/West_Virginia_State_Parks/FeatureServer/18",
+        "agency": "WVDNR"
+      },
+      {
+        "url": "https://services.wvgis.wvu.edu/arcgis/rest/services/Boundaries/wv_protected_lands/MapServer/6",
+        "agency": "WVDNR"
+      }
+    ],
+    "bulkPublicLandUrls": [
+      {
+        "url": "https://data.wvgis.wvu.edu/pub/Clearinghouse/Boundaries/Public_Lands/State_Public_Lands/WVDNR_ManagedLands_2024_utm83.zip",
+        "format": "fgdb_zip",
+        "agency": "WVDNR",
+        "label": "WVDNR Managed Lands — WMAs, NF WMAs & Public Hunting Lands (736 KB ZIP)"
+      },
+      {
+        "url": "https://data.wvgis.wvu.edu/pub/Clearinghouse/Boundaries/Public_Lands/State_Public_Lands/StateForestBoundaries.gdb.zip",
+        "format": "fgdb_zip",
+        "agency": "WVDOF",
+        "label": "WV Division of Forestry State Forest Boundaries (178 KB FGDB ZIP)"
+      },
+      {
+        "url": "https://data.wvgis.wvu.edu/pub/Clearinghouse/Boundaries/Public_Lands/State_Public_Lands/PublicLands_WVDNR_StateParks_2024_gdb.zip",
+        "format": "fgdb_zip",
+        "agency": "WVDNR",
+        "label": "WVDNR State Parks Boundaries 2024 (89 KB FGDB ZIP)"
+      },
+      {
+        "url": "https://data.wvgis.wvu.edu/pub/Clearinghouse/boundaries/nationalForestBoundaries/nationalForest_2024_utm83.gdb.zip",
+        "format": "fgdb_zip",
+        "agency": "USFS",
+        "label": "WV National Forest Boundaries — Monongahela & GW/Jefferson (531 KB FGDB ZIP)"
+      }
+    ],
+    "gmuUrl": "https://services9.arcgis.com/SQbkdxLkuQJuLGtx/arcgis/rest/services/WVDNR_Districts_view/FeatureServer/0",
+    "bulkGmuUrl": null,
+    "accessUrl": "https://services9.arcgis.com/SQbkdxLkuQJuLGtx/arcgis/rest/services/West_Virginia_Parking_Areas/FeatureServer/38",
+    "bulkAccessUrl": null,
+    "bmaUrl": null,
+    "verifiedStatus": "verified_full_bulk_all_55_counties_and_rest",
+    "notes": "GOLD STANDARD 100% STATEWIDE BULK COVERAGE via WV GIS Technical Center (data.wvgis.wvu.edu — all static ZIPs support HTTP Range requests). PARCELS: WV_WVGISTC_Tax_2026.gdb.zip (535.4 MB, updated Nov 2026) contains ALL 55/55 West Virginia counties (~1.39M surface parcels with full owner & tax attributes; geometry-only WV_Parcels_raw_2026.gdb.zip 306.3 MB also in same folder). REST fallback WV_Parcels/MapServer/0 verified 1,394,081 features across 55/55 counties (maxRecordCount=2000). PUBLIC LANDS & HUNTING: Direct WVGISTC bulk File Geodatabase ZIPs for WVDNR Managed Lands/WMAs (736 KB), State Forests (178 KB), State Parks (89 KB), and National Forests (531 KB). Live WVDNR FeatureServers use non-zero layer IDs (WMAs /14: 111 areas; State Forests /16: 8; State Parks /18: 38; Parking Areas /38: 491 pts; Public Fishing Access /28: 515 pts; CWD Containment Area /41: 2 polygons; WVDNR Districts /0: 6 districts — WV big game is managed by 55 counties + 6 WVDNR Districts).",
+    "regions": [
+      {
+        "id": "r1",
+        "title": "Region 1 — Northern & Panhandle",
+        "subtitle": "Morgantown, Wheeling, Parkersburg, Clarksburg, Coopers Rock SF, Lewis Wetzel WMA",
+        "bbox": [-81.80, 38.95, -79.45, 40.66]
+      },
+      {
+        "id": "r2",
+        "title": "Region 2 — Eastern Mountains & Potomac Highlands",
+        "subtitle": "Elkins, Martinsburg, Moorefield, Monongahela NF, Seneca SF, Nathaniel Mtn",
+        "bbox": [-80.45, 37.65, -77.70, 39.75]
+      },
+      {
+        "id": "r3",
+        "title": "Region 3 — Southern & Kanawha Valley",
+        "subtitle": "Charleston, Huntington, Beckley, Lewisburg, New River Gorge, Bluestone WMA",
+        "bbox": [-82.68, 37.18, -79.75, 39.15]
+      }
+    ],
+    "seedPlaces": [
+      ["Charleston", "Kanawha County • WV Capital", "CITY", 38.3498, -81.6326],
+      ["Morgantown", "Monongalia County • Northern WV & Coopers Rock", "CITY", 39.6295, -79.9559],
+      ["Elkins", "Randolph County • Monongahela NF & Highlands", "TOWN", 38.9259, -79.8467],
+      ["Beckley", "Raleigh County • New River Gorge & Southern WV", "CITY", 37.7782, -81.1882],
+      ["Martinsburg", "Berkeley County • Eastern Panhandle", "CITY", 39.4562, -77.9639]
+    ]
+  }
+}

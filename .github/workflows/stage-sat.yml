@@ -1,0 +1,284 @@
+name: Stage Waves 2-3 — HD & Ultra-HD (z17) Satellite (Part-Level Matrix)
+
+on:
+  workflow_dispatch:
+    inputs:
+      state:
+        description: "2-letter target state code (strictly one of the 35 expansion states)"
+        required: true
+        type: choice
+        options:
+          - ak
+          - al
+          - ar
+          - ca
+          - ct
+          - de
+          - ga
+          - hi
+          - il
+          - ks
+          - ky
+          - la
+          - ma
+          - md
+          - me
+          - mi
+          - mn
+          - mo
+          - ms
+          - nc
+          - nd
+          - ne
+          - nh
+          - nj
+          - ny
+          - ok
+          - or
+          - pa
+          - ri
+          - sc
+          - tn
+          - tx
+          - vt
+          - wa
+          - wv
+      layers:
+        description: "Satellite tier(s) to build in single pass"
+        required: false
+        type: choice
+        options: ["hd", "z17", "hd,z17", "sat_base"]
+        default: "hd,z17"
+      regions:
+        description: "Comma-separated regions (e.g. r1,r2) or 'all'"
+        required: false
+        type: string
+        default: "all"
+      max_tiles_per_part:
+        description: "Max tiles per PMTiles part (<=160000 keeps jobs ~25-55 min, zero 350m timeouts)"
+        required: false
+        type: number
+        default: 160000
+      threads:
+        description: "Concurrent COG decode/encode workers per runner (default 8)"
+        required: false
+        type: number
+        default: 8
+      max_parallel:
+        description: "Max concurrent matrix runners (default 4 while 15-state z17 drains; up to 16 after)"
+        required: false
+        type: number
+        default: 4
+      prefer_state_cog:
+        description: "Opt-in leaf-off state COG upgrade where verified (KY/VT)"
+        required: false
+        type: boolean
+        default: false
+      resume:
+        description: "Skip parts already verified in staging checkpoints/R2"
+        required: false
+        type: boolean
+        default: true
+      dry_run:
+        description: "Plan parts without downloading COGs or writing to R2"
+        required: false
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+env:
+  FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: "true"
+  R2_STAGING_BUCKET: "outland-35state-staging"
+  PYTHONPATH: "."
+
+concurrency:
+  group: stage-35state-sat-${{ inputs.state }}-${{ inputs.layers || 'hd_z17' }}-${{ inputs.regions || 'all' }}
+  cancel-in-progress: false
+
+jobs:
+  plan:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    outputs:
+      parts_json: ${{ steps.meta.outputs.parts_json }}
+      part_count: ${{ steps.meta.outputs.part_count }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install Planner Dependencies
+        run: python3 -m pip install --break-system-packages -q shapely mercantile requests boto3 pmtiles
+      - id: meta
+        env:
+          INPUT_STATE: ${{ inputs.state }}
+          INPUT_LAYERS: ${{ inputs.layers || 'hd,z17' }}
+          INPUT_REGIONS: ${{ inputs.regions || 'all' }}
+          MAX_TILES: ${{ inputs.max_tiles_per_part }}
+          R2_ACCOUNT_ID: ${{ secrets.R2_ACCOUNT_ID }}
+          R2_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+          R2_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+        run: |
+          set -euo pipefail
+          python3 -c 'import os; from pipeline.orchestrator.safety import validate_state_code; validate_state_code(os.environ["INPUT_STATE"], allow_national=False)'
+
+          # Optionally pull polygon-clipped regions GeoJSON from R2 staging if already built in Wave 1
+          REG_FLAG=()
+          if python3 -m pipeline.orchestrator.r2_sync download \
+               --key "states/${INPUT_STATE}/regions/${INPUT_STATE}_regions_buffered.geojson" \
+               --out "/tmp/${INPUT_STATE}_regions_buffered.geojson" \
+               --min-free-gb 10.0 2>/dev/null; then
+            REG_FLAG=(--regions-geojson "/tmp/${INPUT_STATE}_regions_buffered.geojson")
+          fi
+
+          python3 -u -m pipeline.sat.cli plan \
+            --state "$INPUT_STATE" \
+            --registry catalog/registry_35states.json \
+            --sat-catalog catalog/sat_lidar_sources.json \
+            --layers "$INPUT_LAYERS" \
+            --max-tiles-per-part "$MAX_TILES" \
+            "${REG_FLAG[@]}" \
+            --out /tmp/sat_plan.json
+
+          python3 - << 'PYEOF' > /tmp/sat_matrix.json
+          import json, os
+          plan = json.load(open("/tmp/sat_plan.json", encoding="utf-8"))
+          reg_filter = os.environ["INPUT_REGIONS"].strip().lower()
+          wanted = None if reg_filter == "all" else {r.strip() for r in reg_filter.split(",") if r.strip()}
+          shards = plan.get("parts") or plan.get("shards") or []
+          out = []
+          for s in shards:
+              rid = str(s.get("region") or s.get("regionId") or "r1")
+              if wanted is not None and rid not in wanted:
+                  continue
+              if s.get("skipped_policy"):
+                  continue
+              out.append({
+                  "region": rid,
+                  "part_index": int(s.get("part_index", s.get("partIndex", 0))),
+                  "layers": str(s.get("layers") or os.environ["INPUT_LAYERS"]),
+              })
+          # GitHub Actions hard cap is 256 matrix jobs per run
+          if len(out) > 250:
+              raise SystemExit(f"Planned {len(out)} parts (>250 GHA matrix cap); filter --regions to split cleanly.")
+          print(json.dumps(out))
+          PYEOF
+
+          PARTS_JSON=$(cat /tmp/sat_matrix.json)
+          PART_COUNT=$(python3 -c 'import json; print(len(json.load(open("/tmp/sat_matrix.json"))))')
+          echo "parts_json=$PARTS_JSON" >> "$GITHUB_OUTPUT"
+          echo "part_count=$PART_COUNT" >> "$GITHUB_OUTPUT"
+          echo "Planned $PART_COUNT part-level satellite jobs for $INPUT_STATE ($INPUT_LAYERS)"
+
+  stage-sat-part:
+    needs: [plan]
+    if: ${{ needs.plan.outputs.part_count != '0' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 180
+    strategy:
+      fail-fast: false
+      max-parallel: ${{ inputs.max_parallel }}
+      matrix:
+        part: ${{ fromJson(needs.plan.outputs.parts_json) }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Free Runner Disk Space
+        run: |
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL /usr/local/share/boost /usr/share/swift || true
+          mkdir -p /tmp/sat_out
+          df -h /
+
+      - name: Install Direct-COG Satellite Deps & go-pmtiles
+        env:
+          R2_ACCOUNT_ID: ${{ secrets.R2_ACCOUNT_ID }}
+          R2_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+          R2_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+        run: |
+          set -euo pipefail
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq gdal-bin curl python3-pip
+          python3 -m pip install --break-system-packages -q \
+            boto3 aiohttp requests rasterio numpy pillow shapely mercantile pmtiles pystac-client planetary-computer
+
+          if python3 -m pipeline.orchestrator.r2_sync download \
+               --key national/tools/linux_x86_64_tools.tar.gz \
+               --out /tmp/linux_x86_64_tools.tar.gz \
+               --min-free-gb 10.0; then
+            sudo tar -xzf /tmp/linux_x86_64_tools.tar.gz -C /usr/local/bin pmtiles
+            sudo chmod +x /usr/local/bin/pmtiles
+            rm -f /tmp/linux_x86_64_tools.tar.gz
+          else
+            PMTILES_URL=$(curl -fsSL -H "User-Agent: Outland35StateBuilder/1.0" -H "Authorization: Bearer ${{ secrets.GITHUB_TOKEN }}" \
+              https://api.github.com/repos/protomaps/go-pmtiles/releases/latest \
+              | grep -Eo 'https://[^"]+Linux_x86_64\.tar\.gz' | head -n 1)
+            curl -fsSL "$PMTILES_URL" | sudo tar -xz -C /usr/local/bin pmtiles
+            sudo chmod +x /usr/local/bin/pmtiles
+          fi
+
+      - name: Stream Direct-COG Satellite Part -> Direct PMTiles v3 -> R2 Staging
+        env:
+          TARGET_STATE: ${{ inputs.state }}
+          MATRIX_REGION: ${{ matrix.part.region }}
+          MATRIX_PART_INDEX: ${{ matrix.part.part_index }}
+          MATRIX_LAYERS: ${{ matrix.part.layers }}
+          INPUT_THREADS: ${{ inputs.threads }}
+          PREFER_STATE_COG: ${{ inputs.prefer_state_cog }}
+          RESUME: ${{ inputs.resume }}
+          DRY_RUN: ${{ inputs.dry_run }}
+          R2_ACCOUNT_ID: ${{ secrets.R2_ACCOUNT_ID }}
+          R2_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+          R2_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+        run: |
+          set -euo pipefail
+          python3 -c 'import os; from pipeline.orchestrator.safety import validate_state_code; validate_state_code(os.environ["TARGET_STATE"], allow_national=False)'
+
+          REG_FLAG=()
+          if python3 -m pipeline.orchestrator.r2_sync download \
+               --key "states/${TARGET_STATE}/regions/${TARGET_STATE}_regions_buffered.geojson" \
+               --out "/tmp/${TARGET_STATE}_regions_buffered.geojson" \
+               --min-free-gb 10.0 2>/dev/null; then
+            REG_FLAG=(--regions-geojson "/tmp/${TARGET_STATE}_regions_buffered.geojson")
+          fi
+
+          EXTRA_FLAGS=()
+          if [ "$PREFER_STATE_COG" = "true" ]; then EXTRA_FLAGS+=(--prefer-state-cog); fi
+          if [ "$RESUME" = "true" ]; then EXTRA_FLAGS+=(--resume); fi
+          if [ "$DRY_RUN" = "true" ]; then EXTRA_FLAGS+=(--dry-run); fi
+
+          python3 -u -m pipeline.sat.cli build-part \
+            --state "$TARGET_STATE" \
+            --region "$MATRIX_REGION" \
+            --part-index "$MATRIX_PART_INDEX" \
+            --layers "$MATRIX_LAYERS" \
+            --sat-catalog catalog/sat_lidar_sources.json \
+            --out-dir /tmp/sat_out \
+            --threads "$INPUT_THREADS" \
+            --upload-r2 \
+            --cleanup \
+            --min-free-gb 10.0 \
+            "${REG_FLAG[@]}" \
+            "${EXTRA_FLAGS[@]}"
+
+          rm -rf /tmp/sat_out "/tmp/${TARGET_STATE}_regions_buffered.geojson"
+          df -h /
+
+  publish-manifests:
+    needs: [plan, stage-sat-part]
+    if: ${{ !cancelled() && needs.plan.result == 'success' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - run: python3 -m pip install --break-system-packages -q boto3
+      - name: Update State Staging & Drop-In Manifests
+        env:
+          TARGET_STATE: ${{ inputs.state }}
+          DRY_RUN: ${{ inputs.dry_run }}
+          R2_ACCOUNT_ID: ${{ secrets.R2_ACCOUNT_ID }}
+          R2_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+          R2_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+        run: |
+          set -euo pipefail
+          PUB_FLAGS=(--state "$TARGET_STATE" --registry catalog/registry_35states.json)
+          if [ "$DRY_RUN" = "true" ]; then PUB_FLAGS+=(--dry-run); fi
+          python3 -u -m pipeline.orchestrator.r2_sync publish-manifests "${PUB_FLAGS[@]}"

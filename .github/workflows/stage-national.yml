@@ -1,0 +1,108 @@
+name: Stage Wave 0 — National Bulk Bundle & Tool Cache
+
+on:
+  workflow_dispatch:
+    inputs:
+      rebuild_tool_cache:
+        description: "Rebuild and upload precompiled tippecanoe + go-pmtiles archive to R2 national/tools/"
+        required: false
+        type: boolean
+        default: true
+      resume:
+        description: "Skip national artifacts already staged in outland-35state-staging"
+        required: false
+        type: boolean
+        default: true
+      dry_run:
+        description: "Plan national fetch without downloading or writing to R2"
+        required: false
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+env:
+  FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: "true"
+  R2_STAGING_BUCKET: "outland-35state-staging"
+  PYTHONPATH: "."
+
+concurrency:
+  group: stage-35state-national
+  cancel-in-progress: false
+
+jobs:
+  stage-national:
+    runs-on: ubuntu-latest
+    timeout-minutes: 180
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Free Runner Disk Space
+        run: |
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL /usr/local/share/boost /usr/share/swift || true
+          mkdir -p /tmp/nat_work /tmp/nat_out /tmp/tools_stage
+          df -h /
+
+      - name: Install System & Python Geospatial Dependencies
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq gdal-bin libgdal-dev sqlite3 aria2 zstd build-essential libsqlite3-dev zlib1g-dev curl unzip python3-pip
+          python3 -m pip install --break-system-packages -q \
+            boto3 aiohttp requests pyarrow pyogrio shapely duckdb pmtiles mercantile pillow
+
+      - name: Build & Cache Precompiled go-pmtiles + Tippecanoe to R2 national/tools/
+        if: ${{ inputs.rebuild_tool_cache }}
+        env:
+          R2_ACCOUNT_ID: ${{ secrets.R2_ACCOUNT_ID }}
+          R2_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+          R2_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+          DRY_RUN: ${{ inputs.dry_run }}
+        run: |
+          set -euo pipefail
+          PMTILES_URL=$(curl -fsSL -H "User-Agent: Outland35StateBuilder/1.0" -H "Authorization: Bearer ${{ secrets.GITHUB_TOKEN }}" \
+            https://api.github.com/repos/protomaps/go-pmtiles/releases/latest \
+            | grep -Eo 'https://[^"]+Linux_x86_64\.tar\.gz' | head -n 1)
+          curl -fsSL "$PMTILES_URL" | tar -xz -C /tmp/tools_stage pmtiles
+          chmod +x /tmp/tools_stage/pmtiles
+          sudo cp /tmp/tools_stage/pmtiles /usr/local/bin/pmtiles
+
+          git clone --depth 1 https://github.com/felt/tippecanoe.git /tmp/tippecanoe_src
+          make -C /tmp/tippecanoe_src -j"$(nproc)"
+          cp /tmp/tippecanoe_src/tippecanoe /tmp/tippecanoe_src/tile-join /tmp/tools_stage/
+          sudo make -C /tmp/tippecanoe_src install
+          rm -rf /tmp/tippecanoe_src
+
+          tar -czf /tmp/linux_x86_64_tools.tar.gz -C /tmp/tools_stage pmtiles tippecanoe tile-join
+          rm -rf /tmp/tools_stage
+          FLAGS="--file /tmp/linux_x86_64_tools.tar.gz --key national/tools/linux_x86_64_tools.tar.gz --no-verify-pmtiles"
+          if [ "$DRY_RUN" = "true" ]; then
+            FLAGS="$FLAGS --dry-run"
+          fi
+          python3 -u -m pipeline.orchestrator.r2_sync upload $FLAGS
+
+      - name: Fetch, Normalize & Upload National Bulk Bundle (3.58 GiB -> R2 national/)
+        env:
+          R2_ACCOUNT_ID: ${{ secrets.R2_ACCOUNT_ID }}
+          R2_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+          R2_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+          RESUME: ${{ inputs.resume }}
+          DRY_RUN: ${{ inputs.dry_run }}
+        run: |
+          set -euo pipefail
+          ARGS=(
+            --catalog catalog/national_sources.json
+            --work-dir /tmp/nat_work
+            --out-dir /tmp/nat_out
+            --upload-r2
+            --min-free-gb 10.0
+          )
+          if [ "$RESUME" = "true" ]; then
+            ARGS+=(--resume)
+          fi
+          if [ "$DRY_RUN" = "true" ]; then
+            ARGS+=(--dry-run)
+          fi
+          python3 -u -m pipeline.core.cli fetch-national "${ARGS[@]}"
+          rm -rf /tmp/nat_work /tmp/nat_out
+          df -h /

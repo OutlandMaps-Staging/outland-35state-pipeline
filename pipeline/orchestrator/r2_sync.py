@@ -1,0 +1,1318 @@
+"""Zero-disk-overflow streaming uploader & manifest publisher for Cloudflare R2 staging.
+
+Implements the locked `eng-sync` contract (`docs/ARCHITECTURE.md` §5.4):
+- Hard-enforces `StagingPolicy` (`outland-35state-staging` bucket + allowlisted
+  prefixes + 35-state isolation) before every R2 request.
+- Streams multipart uploads (64 MiB chunks, 8 threads), stores `Metadata.sha256`,
+  verifies remote `HEAD ContentLength` + `sha256`, and unlinks local temp files
+  immediately after confirmed remote integrity.
+- Checks local disk free-space floor (>= 15.0 GiB) BEFORE downloading objects
+  from staging.
+- Publishes schema-valid `ShardCheckpoint`, `DropInProdManifest`,
+  `StateStagingManifest`, and `checksums.sha256` directly to staging.
+
+CLI:
+  python -m pipeline.orchestrator.r2_sync upload --file <path> --key <r2_key>
+  python -m pipeline.orchestrator.r2_sync download --key <r2_key> --out <path>
+  python -m pipeline.orchestrator.r2_sync exists --key <r2_key>
+  python -m pipeline.orchestrator.r2_sync list --prefix <prefix>
+  python -m pipeline.orchestrator.r2_sync publish-manifests --state <st> --registry catalog/registry_35states.json
+  python -m pipeline.orchestrator.r2_sync check-bucket
+"""
+
+from __future__ import annotations
+
+import argparse
+import concurrent.futures
+import configparser
+import dataclasses
+import datetime
+import hashlib
+import json
+import math
+import os
+import re
+import shutil
+import struct
+import subprocess
+import sys
+import tempfile
+import time
+from pathlib import Path
+from typing import Any, Iterable
+
+from pipeline.orchestrator.safety import (
+    ALLOWED_BUCKETS,
+    ALLOWED_PREFIXES,
+    DEFAULT_STAGING_POLICY,
+    MIN_FREE_DISK_GIB,
+    STAGING_BUCKET,
+    DiskSpaceGuardError,
+    StagingIsolationError,
+    StagingPolicy,
+    check_disk_space,
+    normalize_s3_key,
+    redact_secrets,
+    validate_staging_target,
+    validate_state_code,
+)
+
+SHA256_RE = re.compile(r"^[0-9a-f]{64}\Z")
+MULTIPART_THRESHOLD_BYTES = 64 * 1024 * 1024  # 64 MiB
+MULTIPART_CHUNKSIZE_BYTES = 64 * 1024 * 1024  # 64 MiB (keeps 1.5 TB < 24k Class A ops)
+MULTIPART_MAX_CONCURRENCY = 8
+
+_CONTENT_TYPES: dict[str, str] = {
+    ".pmtiles": "application/vnd.pmtiles",
+    ".db": "application/vnd.sqlite3",
+    ".sqlite": "application/vnd.sqlite3",
+    ".gpkg": "application/geopackage+sqlite3",
+    ".parquet": "application/vnd.apache.parquet",
+    ".json": "application/json; charset=utf-8",
+    ".geojson": "application/geo+json; charset=utf-8",
+    ".sha256": "text/plain; charset=utf-8",
+    ".zip": "application/zip",
+    ".gz": "application/gzip",
+    ".tar": "application/x-tar",
+    ".zst": "application/zstd",
+}
+
+_NON_RETRYABLE_EXC = (
+    StagingIsolationError,
+    DiskSpaceGuardError,
+    FileNotFoundError,
+    IsADirectoryError,
+    ValueError,
+    KeyError,
+)
+
+
+def utc_now_iso() -> str:
+    """Return ISO-8601 UTC timestamp with trailing 'Z' matching manifest_schema.json."""
+    return datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+
+
+@dataclasses.dataclass(frozen=True)
+class UploadResult:
+    bucket: str
+    r2_key: str
+    filename: str
+    size_bytes: int
+    sha256: str
+    elapsed_sec: float
+    throughput_mb_s: float
+    verified_head: bool
+    deleted_local: bool
+    dry_run: bool = False
+
+    def to_dict(self) -> dict[str, Any]:
+        return dataclasses.asdict(self)
+
+
+def compute_sha256(path: str | Path, chunk_size: int = 4 * 1024 * 1024) -> str:
+    """Stream-hash a local file with SHA-256 in constant memory."""
+    h = hashlib.sha256()
+    with Path(path).open("rb") as fh:
+        while True:
+            chunk = fh.read(chunk_size)
+            if not chunk:
+                break
+            h.update(chunk)
+    return h.hexdigest()
+
+
+def verify_pmtiles_header_quick(path: str | Path) -> dict[str, Any]:
+    """Validate PMTiles v3 binary header locally (plus `pmtiles verify` CLI if installed)."""
+    p = Path(path)
+    fsize = p.stat().st_size
+    if fsize < 127:
+        raise ValueError(f"PMTiles file too small ({fsize} < 127 bytes): {p.name}")
+
+    with p.open("rb") as fh:
+        raw = fh.read(127)
+    if raw[0:7] != b"PMTiles":
+        raise ValueError(f"Invalid PMTiles magic in {p.name}: {raw[0:7]!r}")
+    spec_version = raw[7]
+    if spec_version != 3:
+        raise ValueError(f"Unsupported PMTiles spec version {spec_version} in {p.name} (expected 3)")
+
+    (
+        root_off, root_len,
+        meta_off, meta_len,
+        leaf_off, leaf_len,
+        tile_off, tile_len,
+        addressed_tiles, tile_entries, tile_contents,
+    ) = struct.unpack_from("<11Q", raw, 8)
+    (
+        clustered, int_comp, tile_comp, tile_type,
+        min_zoom, max_zoom,
+        min_lon_e7, min_lat_e7, max_lon_e7, max_lat_e7,
+        center_zoom, center_lon_e7, center_lat_e7,
+    ) = struct.unpack_from("<6B4iB2i", raw, 96)
+
+    for label, off, ln in (
+        ("root_dir", root_off, root_len),
+        ("json_metadata", meta_off, meta_len),
+        ("leaf_dirs", leaf_off, leaf_len),
+        ("tile_data", tile_off, tile_len),
+    ):
+        if off + ln > fsize:
+            raise ValueError(f"PMTiles section '{label}' exceeds EOF in {p.name} ({off}+{ln} > {fsize})")
+
+    if addressed_tiles < 1 or tile_entries < 1:
+        raise ValueError(
+            f"PMTiles archive {p.name} has 0 tiles (addressed={addressed_tiles}, entries={tile_entries})"
+        )
+    if min_zoom > max_zoom:
+        raise ValueError(f"PMTiles archive {p.name} has invalid zoom range {min_zoom}..{max_zoom}")
+
+    bbox = [min_lon_e7 / 1e7, min_lat_e7 / 1e7, max_lon_e7 / 1e7, max_lat_e7 / 1e7]
+    if bbox[0] > bbox[2] or bbox[1] > bbox[3]:
+        raise ValueError(f"PMTiles archive {p.name} has inverted bbox {bbox}")
+
+    pmtiles_bin = shutil.which("pmtiles")
+    if pmtiles_bin:
+        proc = subprocess.run(
+            [pmtiles_bin, "verify", str(p)],
+            capture_output=True,
+            text=True,
+        )
+        if proc.returncode != 0:
+            detail = redact_secrets((proc.stderr or proc.stdout or "").strip())
+            raise ValueError(f"`pmtiles verify` failed for {p.name}: {detail}")
+
+    return {
+        "spec_version": spec_version,
+        "addressed_tiles": addressed_tiles,
+        "tile_entries": tile_entries,
+        "tile_contents": tile_contents,
+        "clustered": bool(clustered),
+        "internal_compression": int_comp,
+        "tile_compression": tile_comp,
+        "tile_type": tile_type,
+        "min_zoom": min_zoom,
+        "max_zoom": max_zoom,
+        "bbox": bbox,
+    }
+
+
+def _guess_content_type(path_or_key: str | Path) -> str:
+    ext = Path(str(path_or_key)).suffix.lower()
+    return _CONTENT_TYPES.get(ext, "application/octet-stream")
+
+
+def load_r2_credentials() -> tuple[str, str, str]:
+    """Resolve (endpoint_url, access_key_id, secret_access_key) from env or rclone.conf.
+
+    Never prints or includes credential values in raised exceptions.
+    """
+    acct = os.environ.get("R2_ACCOUNT_ID", "").strip()
+    ak = os.environ.get("R2_ACCESS_KEY_ID", "").strip()
+    sk = os.environ.get("R2_SECRET_ACCESS_KEY", "").strip()
+    endpoint = os.environ.get("R2_ENDPOINT_URL", "").strip()
+    if not endpoint and acct:
+        endpoint = f"https://{acct}.r2.cloudflarestorage.com"
+
+    if not (ak and sk and endpoint):
+        candidates: list[Path] = []
+        env_rclone = os.environ.get("RCLONE_CONFIG", "").strip()
+        if env_rclone:
+            candidates.append(Path(env_rclone))
+        appdata = os.environ.get("APPDATA", "").strip()
+        if appdata:
+            candidates.append(Path(appdata) / "rclone" / "rclone.conf")
+        candidates.append(Path.home() / ".config" / "rclone" / "rclone.conf")
+
+        for cand in candidates:
+            if not cand.exists() or not cand.is_file():
+                continue
+            cp = configparser.ConfigParser(interpolation=None)
+            cp.read(cand, encoding="utf-8")
+            sections = list(cp.sections())
+            if "r2" in sections:
+                sections.remove("r2")
+                sections.insert(0, "r2")
+            for sec in sections:
+                ep = cp.get(sec, "endpoint", fallback="").strip()
+                if "r2.cloudflarestorage.com" in ep.lower():
+                    endpoint = ep
+                    ak = cp.get(sec, "access_key_id", fallback="").strip()
+                    sk = cp.get(sec, "secret_access_key", fallback="").strip()
+                    break
+            if ak and sk and endpoint:
+                break
+
+    if not (ak and sk and endpoint):
+        raise RuntimeError(
+            "Missing R2 S3 credentials: set R2_ACCOUNT_ID, R2_ACCESS_KEY_ID, "
+            "and R2_SECRET_ACCESS_KEY env vars or configure an [r2] remote in rclone.conf."
+        )
+    if not endpoint.startswith("https://"):
+        endpoint = "https://" + endpoint.lstrip("/")
+    return endpoint, ak, sk
+
+
+def create_r2_client():
+    """Create a pooled boto3 S3 client configured for Cloudflare R2."""
+    import boto3
+    from botocore.config import Config
+
+    endpoint, ak, sk = load_r2_credentials()
+    cfg = Config(
+        region_name="auto",
+        retries={"max_attempts": 5, "mode": "adaptive"},
+        max_pool_connections=16,
+        connect_timeout=30,
+        read_timeout=180,
+        s3={"addressing_style": "path"},
+    )
+    return boto3.client(
+        "s3",
+        endpoint_url=endpoint,
+        aws_access_key_id=ak,
+        aws_secret_access_key=sk,
+        config=cfg,
+    )
+
+
+# Compatibility aliases for ops-launch / downstream callers
+get_r2_client = create_r2_client
+_get_client = create_r2_client
+
+
+def _extract_sha256_meta(head_resp: dict[str, Any]) -> str | None:
+    meta = head_resp.get("Metadata") or {}
+    raw = meta.get("sha256")
+    if raw is None:
+        for k, v in meta.items():
+            if str(k).lower() == "sha256":
+                raw = v
+                break
+    s = str(raw or "").strip().lower()
+    return s if SHA256_RE.match(s) else None
+
+
+def _retry_call(fn, *, max_retries: int = 4, base_delay: float = 1.5):
+    last_exc: Exception | None = None
+    for attempt in range(max_retries):
+        try:
+            return fn()
+        except _NON_RETRYABLE_EXC:
+            raise
+        except Exception as exc:
+            last_exc = exc
+            if attempt + 1 >= max_retries:
+                raise RuntimeError(redact_secrets(f"R2 operation failed after {max_retries} attempts: {exc}")) from exc
+            time.sleep(base_delay * (2 ** attempt))
+    assert last_exc is not None
+    raise last_exc
+
+
+def upload_file(
+    local_path: str | Path,
+    r2_key: str,
+    *,
+    bucket: str = STAGING_BUCKET,
+    verify_pmtiles: bool = True,
+    delete_local: bool = True,
+    content_type: str | None = None,
+    min_size_bytes: int | None = None,
+    dry_run: bool = False,
+    client=None,
+    policy: StagingPolicy = DEFAULT_STAGING_POLICY,
+    max_retries: int = 4,
+) -> UploadResult:
+    """Verify, SHA-256 hash, multipart-upload, HEAD-verify, and clean up a local staging artifact."""
+    b, norm_key = validate_staging_target(bucket, r2_key, policy=policy, operation="write")
+
+    lp = Path(local_path)
+    if not lp.exists() or not lp.is_file():
+        raise FileNotFoundError(f"Local artifact not found: {lp}")
+
+    size_bytes = lp.stat().st_size
+    ext = lp.suffix.lower()
+    floor = min_size_bytes if min_size_bytes is not None else (1025 if ext in (".pmtiles", ".db") else 1)
+    if size_bytes < floor:
+        raise ValueError(f"Refusing to upload undersized artifact {lp.name}: {size_bytes} < {floor} bytes")
+
+    if verify_pmtiles and ext == ".pmtiles":
+        verify_pmtiles_header_quick(lp)
+
+    t0 = time.monotonic()
+    sha_hex = compute_sha256(lp)
+    ct = content_type or _guess_content_type(norm_key)
+
+    if dry_run:
+        elapsed = max(1e-6, time.monotonic() - t0)
+        return UploadResult(
+            bucket=b,
+            r2_key=norm_key,
+            filename=lp.name,
+            size_bytes=size_bytes,
+            sha256=sha_hex,
+            elapsed_sec=round(elapsed, 3),
+            throughput_mb_s=0.0,
+            verified_head=False,
+            deleted_local=False,
+            dry_run=True,
+        )
+
+    from boto3.s3.transfer import TransferConfig
+
+    s3 = client or create_r2_client()
+    tcfg = TransferConfig(
+        multipart_threshold=MULTIPART_THRESHOLD_BYTES,
+        multipart_chunksize=MULTIPART_CHUNKSIZE_BYTES,
+        max_concurrency=MULTIPART_MAX_CONCURRENCY,
+    )
+    extra_args = {
+        "Metadata": {"sha256": sha_hex},
+        "ContentType": ct,
+    }
+
+    upload_t0 = time.monotonic()
+
+    def _do_upload() -> dict[str, Any]:
+        s3.upload_file(
+            str(lp),
+            b,
+            norm_key,
+            ExtraArgs=extra_args,
+            Config=tcfg,
+        )
+        head = s3.head_object(Bucket=b, Key=norm_key)
+        remote_len = int(head.get("ContentLength", -1))
+        if remote_len != size_bytes:
+            raise RuntimeError(
+                f"Post-upload ContentLength mismatch for r2://{b}/{norm_key}: "
+                f"remote={remote_len} != local={size_bytes}"
+            )
+        remote_sha = _extract_sha256_meta(head)
+        if remote_sha != sha_hex:
+            raise RuntimeError(
+                f"Post-upload sha256 metadata verification failed for r2://{b}/{norm_key}: "
+                f"remote={remote_sha!r} != local={sha_hex!r}"
+            )
+        return head
+
+    _retry_call(_do_upload, max_retries=max_retries)
+    elapsed = max(1e-6, time.monotonic() - upload_t0)
+    mb_s = (size_bytes / (1024 * 1024)) / elapsed
+
+    deleted = False
+    if delete_local:
+        os.remove(lp)
+        deleted = True
+
+    return UploadResult(
+        bucket=b,
+        r2_key=norm_key,
+        filename=lp.name,
+        size_bytes=size_bytes,
+        sha256=sha_hex,
+        elapsed_sec=round(elapsed, 3),
+        throughput_mb_s=round(mb_s, 2),
+        verified_head=True,
+        deleted_local=deleted,
+        dry_run=False,
+    )
+
+
+def upload_bytes(
+    payload: bytes,
+    r2_key: str,
+    *,
+    bucket: str = STAGING_BUCKET,
+    content_type: str | None = None,
+    dry_run: bool = False,
+    client=None,
+    policy: StagingPolicy = DEFAULT_STAGING_POLICY,
+    max_retries: int = 4,
+) -> UploadResult:
+    """Safely upload an in-memory bytes payload to staging with SHA-256 + HEAD verify."""
+    b, norm_key = validate_staging_target(bucket, r2_key, policy=policy, operation="write")
+    size_bytes = len(payload)
+    if size_bytes < 1:
+        raise ValueError(f"Refusing to upload empty payload to {norm_key}")
+    sha_hex = hashlib.sha256(payload).hexdigest()
+    ct = content_type or _guess_content_type(norm_key)
+    fname = norm_key.rsplit("/", 1)[-1]
+
+    if dry_run:
+        return UploadResult(
+            bucket=b,
+            r2_key=norm_key,
+            filename=fname,
+            size_bytes=size_bytes,
+            sha256=sha_hex,
+            elapsed_sec=0.0,
+            throughput_mb_s=0.0,
+            verified_head=False,
+            deleted_local=False,
+            dry_run=True,
+        )
+
+    s3 = client or create_r2_client()
+    t0 = time.monotonic()
+
+    def _do_put() -> None:
+        s3.put_object(
+            Bucket=b,
+            Key=norm_key,
+            Body=payload,
+            ContentType=ct,
+            Metadata={"sha256": sha_hex},
+        )
+        head = s3.head_object(Bucket=b, Key=norm_key)
+        remote_len = int(head.get("ContentLength", -1))
+        if remote_len != size_bytes:
+            raise RuntimeError(
+                f"Post-put ContentLength mismatch for r2://{b}/{norm_key}: "
+                f"remote={remote_len} != local={size_bytes}"
+            )
+        remote_sha = _extract_sha256_meta(head)
+        if remote_sha != sha_hex:
+            raise RuntimeError(
+                f"Post-put sha256 metadata verification failed for r2://{b}/{norm_key}: "
+                f"remote={remote_sha!r} != local={sha_hex!r}"
+            )
+
+    _retry_call(_do_put, max_retries=max_retries)
+    elapsed = max(1e-6, time.monotonic() - t0)
+    mb_s = (size_bytes / (1024 * 1024)) / elapsed
+    return UploadResult(
+        bucket=b,
+        r2_key=norm_key,
+        filename=fname,
+        size_bytes=size_bytes,
+        sha256=sha_hex,
+        elapsed_sec=round(elapsed, 3),
+        throughput_mb_s=round(mb_s, 2),
+        verified_head=True,
+        deleted_local=False,
+        dry_run=False,
+    )
+
+
+def upload_json(
+    data: dict[str, Any],
+    r2_key: str,
+    *,
+    bucket: str = STAGING_BUCKET,
+    dry_run: bool = False,
+    client=None,
+    policy: StagingPolicy = DEFAULT_STAGING_POLICY,
+) -> UploadResult:
+    """Serialize a dict as pretty UTF-8 JSON and upload to staging."""
+    raw = (json.dumps(data, indent=2, ensure_ascii=False) + "\n").encode("utf-8")
+    return upload_bytes(
+        raw,
+        r2_key,
+        bucket=bucket,
+        content_type="application/json; charset=utf-8",
+        dry_run=dry_run,
+        client=client,
+        policy=policy,
+    )
+
+
+def object_exists(
+    r2_key: str,
+    *,
+    min_bytes: int = 1024,
+    bucket: str = STAGING_BUCKET,
+    client=None,
+    policy: StagingPolicy = DEFAULT_STAGING_POLICY,
+) -> dict[str, Any] | None:
+    """Idempotent resume check: return remote object metadata if present and >= min_bytes."""
+    b, norm_key = validate_staging_target(bucket, r2_key, policy=policy, operation="read")
+    s3 = client or create_r2_client()
+    try:
+        head = s3.head_object(Bucket=b, Key=norm_key)
+    except Exception as exc:
+        resp = getattr(exc, "response", None) or {}
+        code = str((resp.get("Error") or {}).get("Code", ""))
+        status = int((resp.get("ResponseMetadata") or {}).get("HTTPStatusCode", 0) or 0)
+        if status == 404 or code in ("404", "NoSuchKey", "NotFound"):
+            return None
+        raise RuntimeError(redact_secrets(f"head_object failed for r2://{b}/{norm_key}: {exc}")) from exc
+
+    size_bytes = int(head.get("ContentLength", 0))
+    if size_bytes < min_bytes:
+        return None
+    lm = head.get("LastModified")
+    return {
+        "bucket": b,
+        "r2_key": norm_key,
+        "size_bytes": size_bytes,
+        "sha256": _extract_sha256_meta(head),
+        "etag": str(head.get("ETag", "")).strip('"'),
+        "last_modified": lm.isoformat() if hasattr(lm, "isoformat") else (str(lm) if lm else None),
+    }
+
+
+def download_file(
+    r2_key: str,
+    local_path: str | Path,
+    *,
+    bucket: str = STAGING_BUCKET,
+    required_free_floor_gib: float = MIN_FREE_DISK_GIB,
+    verify_sha256: bool = True,
+    cleanup_paths: Iterable[str | Path] = (),
+    dry_run: bool = False,
+    client=None,
+    policy: StagingPolicy = DEFAULT_STAGING_POLICY,
+    max_retries: int = 4,
+) -> dict[str, Any]:
+    """Download a staging object after hard-enforcing the local disk free-space floor."""
+    b, norm_key = validate_staging_target(bucket, r2_key, policy=policy, operation="read")
+    dest = Path(local_path)
+    dest.parent.mkdir(parents=True, exist_ok=True)
+    min_free_bytes = int(float(required_free_floor_gib) * (1024 ** 3))
+
+    if dry_run:
+        free_bytes = check_disk_space(dest.parent, required_extra_bytes=0, min_free_bytes=min_free_bytes)
+        return {
+            "bucket": b,
+            "r2_key": norm_key,
+            "local_path": str(dest),
+            "dry_run": True,
+            "free_disk_gib": round(free_bytes / (1024 ** 3), 2),
+        }
+
+    s3 = client or create_r2_client()
+    head = s3.head_object(Bucket=b, Key=norm_key)
+    remote_size = int(head.get("ContentLength", 0))
+    remote_sha = _extract_sha256_meta(head)
+
+    # Hard local disk guard BEFORE streaming any bytes!
+    check_disk_space(
+        dest.parent,
+        required_extra_bytes=remote_size,
+        min_free_bytes=min_free_bytes,
+        cleanup_paths=cleanup_paths,
+    )
+
+    from boto3.s3.transfer import TransferConfig
+
+    tcfg = TransferConfig(
+        multipart_threshold=MULTIPART_THRESHOLD_BYTES,
+        multipart_chunksize=MULTIPART_CHUNKSIZE_BYTES,
+        max_concurrency=MULTIPART_MAX_CONCURRENCY,
+    )
+
+    fd, tmp_name = tempfile.mkstemp(dir=str(dest.parent), prefix=f".{dest.name}.", suffix=".part")
+    os.close(fd)
+    tmp_path = Path(tmp_name)
+
+    t0 = time.monotonic()
+    try:
+        def _do_dl() -> None:
+            s3.download_file(b, norm_key, str(tmp_path), Config=tcfg)
+            if tmp_path.stat().st_size != remote_size:
+                raise RuntimeError(
+                    f"Download size mismatch for {norm_key}: {tmp_path.stat().st_size} != {remote_size}"
+                )
+
+        _retry_call(_do_dl, max_retries=max_retries)
+        actual_sha = compute_sha256(tmp_path)
+        if verify_sha256 and remote_sha and actual_sha != remote_sha:
+            raise RuntimeError(
+                f"Download SHA-256 mismatch for {norm_key}: local={actual_sha} != remote={remote_sha}"
+            )
+        os.replace(tmp_path, dest)
+    except Exception:
+        tmp_path.unlink(missing_ok=True)
+        raise
+
+    elapsed = max(1e-6, time.monotonic() - t0)
+    mb_s = (remote_size / (1024 * 1024)) / elapsed
+    return {
+        "bucket": b,
+        "r2_key": norm_key,
+        "local_path": str(dest),
+        "size_bytes": remote_size,
+        "sha256": actual_sha,
+        "elapsed_sec": round(elapsed, 3),
+        "throughput_mb_s": round(mb_s, 2),
+        "dry_run": False,
+    }
+
+
+def _validate_list_prefix(prefix: str, bucket: str, policy: StagingPolicy) -> tuple[str, str]:
+    b = (bucket or "").strip()
+    if b not in policy.allowed_buckets:
+        raise StagingIsolationError(f"BLOCKED: list bucket {b!r} not in allowed_buckets")
+    p = (prefix or "").replace("\\", "/")
+    if p and not any(p.startswith(ap) or ap.startswith(p) for ap in policy.allowed_prefixes):
+        raise StagingIsolationError(f"BLOCKED: list prefix {p!r} outside allowed_prefixes {policy.allowed_prefixes}")
+    if ".." in p.split("/"):
+        raise StagingIsolationError(f"BLOCKED: traversal in list prefix {p!r}")
+    return b, p
+
+
+def list_objects(
+    prefix: str = "",
+    *,
+    bucket: str = STAGING_BUCKET,
+    client=None,
+    policy: StagingPolicy = DEFAULT_STAGING_POLICY,
+) -> list[dict[str, Any]]:
+    """List objects under an allowlisted staging prefix."""
+    b, p = _validate_list_prefix(prefix, bucket, policy)
+    s3 = client or create_r2_client()
+    items: list[dict[str, Any]] = []
+    token: str | None = None
+    while True:
+        kw: dict[str, Any] = {"Bucket": b}
+        if p:
+            kw["Prefix"] = p
+        if token:
+            kw["ContinuationToken"] = token
+        resp = s3.list_objects_v2(**kw)
+        for obj in resp.get("Contents") or []:
+            key = str(obj["Key"])
+            lm = obj.get("LastModified")
+            items.append({
+                "key": key,
+                "name": key.rsplit("/", 1)[-1],
+                "size_bytes": int(obj["Size"]),
+                "etag": str(obj.get("ETag", "")).strip('"'),
+                "last_modified": lm.isoformat() if hasattr(lm, "isoformat") else (str(lm) if lm else None),
+            })
+        if not resp.get("IsTruncated"):
+            break
+        token = resp.get("NextContinuationToken")
+    return sorted(items, key=lambda x: x["key"])
+
+
+def write_checkpoint(
+    checkpoint_dict: dict[str, Any],
+    *,
+    bucket: str = STAGING_BUCKET,
+    dry_run: bool = False,
+    client=None,
+    policy: StagingPolicy = DEFAULT_STAGING_POLICY,
+) -> UploadResult:
+    """Validate and write a schema-compliant ShardCheckpoint to `checkpoints/{st}/{shardId}.json`."""
+    st = validate_state_code(str(checkpoint_dict.get("stateCode", "")), allow_national=True)
+    shard_id = str(checkpoint_dict.get("shardId", "")).strip()
+    if not re.match(r"^[a-z0-9][a-z0-9._-]{1,127}$", shard_id):
+        raise ValueError(f"Invalid shardId for checkpoint: {shard_id!r}")
+
+    doc = dict(checkpoint_dict)
+    doc["manifestKind"] = "shard_checkpoint"
+    doc["schemaVersion"] = "1.0.0"
+    doc["stateCode"] = st
+    doc["shardId"] = shard_id
+    doc["updatedAtUtc"] = doc.get("updatedAtUtc") or utc_now_iso()
+    if not str(doc["updatedAtUtc"]).endswith("Z"):
+        doc["updatedAtUtc"] = utc_now_iso()
+
+    r2_key = f"checkpoints/{st}/{shard_id}.json"
+    return upload_json(doc, r2_key, bucket=bucket, dry_run=dry_run, client=client, policy=policy)
+
+
+def read_checkpoints(
+    state_code: str,
+    *,
+    bucket: str = STAGING_BUCKET,
+    client=None,
+    policy: StagingPolicy = DEFAULT_STAGING_POLICY,
+) -> dict[str, dict[str, Any]]:
+    """Load all ShardCheckpoint JSON objects under `checkpoints/{state_code}/`."""
+    st = validate_state_code(state_code, allow_national=True)
+    s3 = client or create_r2_client()
+    objs = list_objects(f"checkpoints/{st}/", bucket=bucket, client=s3, policy=policy)
+    json_keys = [o["key"] for o in objs if o["key"].endswith(".json")]
+    if not json_keys:
+        return {}
+
+    def _fetch_one(key: str) -> tuple[str, dict[str, Any] | None]:
+        try:
+            resp = s3.get_object(Bucket=bucket, Key=key)
+            body = resp["Body"].read().decode("utf-8")
+            parsed = json.loads(body)
+            sid = str(parsed.get("shardId") or Path(key).stem)
+            return sid, parsed
+        except Exception:
+            return Path(key).stem, None
+
+    out: dict[str, dict[str, Any]] = {}
+    with concurrent.futures.ThreadPoolExecutor(max_workers=8) as ex:
+        for sid, data in ex.map(_fetch_one, json_keys):
+            if data is not None:
+                out[sid] = data
+    return out
+
+
+# ---------------------------------------------------------------------------
+# Drop-In & Staging Manifest Publishing (docs/manifest_schema.json compliant)
+# ---------------------------------------------------------------------------
+
+def _tile_bbox(z: int, x: int, y: int) -> list[float]:
+    n = 2.0 ** z
+    w = (x / n) * 360.0 - 180.0
+    e = ((x + 1) / n) * 360.0 - 180.0
+    no = math.degrees(math.atan(math.sinh(math.pi * (1.0 - 2.0 * y / n))))
+    so = math.degrees(math.atan(math.sinh(math.pi * (1.0 - 2.0 * (y + 1) / n))))
+    return [w, so, e, no]
+
+
+def _bboxes_overlap(a: list[float], b: list[float]) -> bool:
+    return a[0] < b[2] and a[2] > b[0] and a[1] < b[3] and a[3] > b[1]
+
+
+def _sanitize_agency_code(raw: str | None, state_code: str) -> str:
+    txt = (raw or "").strip()
+    if re.match(r"^[A-Z0-9_]{2,16}$", txt):
+        return txt
+    cleaned = re.sub(r"[^A-Za-z0-9]+", "_", txt).strip("_").upper()
+    if 2 <= len(cleaned) <= 16:
+        return cleaned
+    words = [w for w in re.split(r"[^A-Za-z0-9]+", txt) if w]
+    if len(words) >= 2:
+        acronym = "".join(w[0].upper() for w in words)[:16]
+        if len(acronym) >= 2:
+            return acronym
+    return f"{state_code.upper()}_DNR"
+
+
+def _infer_artifact_spec(state_code: str, r2_key: str, filename: str) -> dict[str, Any]:
+    """Infer layerType, format, crs, regionId, blockKey, zoomRange for a staged ready/ file."""
+    st = state_code
+    if filename == f"{st}_basemap.pmtiles":
+        return {"layerType": "basemap", "format": "pmtiles_mvt", "crs": "EPSG:3857", "zoomRange": {"minZoom": 0, "maxZoom": 14}}
+    if filename == f"{st}_parcels.pmtiles":
+        return {"layerType": "parcels", "format": "pmtiles_mvt", "crs": "EPSG:3857", "zoomRange": {"minZoom": 10, "maxZoom": 14}}
+    if filename == f"{st}_public_hunt.pmtiles":
+        return {"layerType": "public_hunt", "format": "pmtiles_mvt", "crs": "EPSG:3857", "zoomRange": {"minZoom": 5, "maxZoom": 13}}
+    if filename == f"{st}_search.db":
+        return {"layerType": "search_db", "format": "sqlite_fts5", "crs": "EPSG:4326", "zoomRange": None}
+    if filename == f"{st}_sat_base_z0_13.pmtiles":
+        return {"layerType": "sat_base", "format": "pmtiles_webp_lossy", "crs": "EPSG:3857", "zoomRange": {"minZoom": 0, "maxZoom": 13}}
+    if filename == f"{st}_terrain_z0_12.pmtiles":
+        return {
+            "layerType": "terrain_base",
+            "format": "pmtiles_webp_lossless_terrarium",
+            "crs": "EPSG:3857",
+            "verticalDatum": "EGM2008/NAVD88",
+            "zoomRange": {"minZoom": 0, "maxZoom": 12},
+        }
+
+    m_lidar = re.match(rf"^{st}_terrain_hd_([678])-(\d+)-(\d+)\.pmtiles\Z", filename)
+    if m_lidar:
+        z, x, y = map(int, m_lidar.groups())
+        return {
+            "layerType": "terrain_hd",
+            "format": "pmtiles_webp_lossless_terrarium",
+            "crs": "EPSG:3857",
+            "verticalDatum": "EGM2008/NAVD88",
+            "blockKey": f"{z}-{x}-{y}",
+            "bbox": _tile_bbox(z, x, y),
+            "zoomRange": {"minZoom": 13, "maxZoom": 14},
+        }
+
+    m_hd = re.match(rf"^{st}_sat_(r\d+)_z14_1[56](?:-part\d+)?\.pmtiles\Z", filename)
+    if m_hd:
+        max_z = 15 if "_z14_15" in filename else 16
+        return {
+            "layerType": "sat_hd",
+            "format": "pmtiles_webp_lossy",
+            "crs": "EPSG:3857",
+            "regionId": m_hd.group(1),
+            "zoomRange": {"minZoom": 14, "maxZoom": max_z},
+        }
+
+    m_z17 = re.match(rf"^{st}_sat_(r\d+)_z17(?:-part\d+)?\.pmtiles\Z", filename)
+    if m_z17:
+        return {
+            "layerType": "sat_z17",
+            "format": "pmtiles_webp_lossy",
+            "crs": "EPSG:3857",
+            "regionId": m_z17.group(1),
+            "zoomRange": {"minZoom": 17, "maxZoom": 17},
+        }
+
+    if r2_key.startswith(f"states/{st}/normalized/") and filename.endswith(".parquet"):
+        return {"layerType": "normalized_vector", "format": "geoparquet", "crs": "EPSG:4326", "zoomRange": None}
+    if r2_key.startswith(f"states/{st}/regions/") and filename.endswith(".geojson"):
+        return {"layerType": "regions_geojson", "format": "geojson", "crs": "EPSG:4326", "zoomRange": None}
+
+    return {"layerType": "normalized_vector", "format": "json", "crs": "EPSG:4326", "zoomRange": None}
+
+
+def build_dropin_manifest(
+    state_code: str,
+    registry_entry: dict[str, Any],
+    ready_items: list[dict[str, Any]],
+    *,
+    geo_bboxes: dict[str, list[float]] | None = None,
+) -> dict[str, Any]:
+    """Build a DropInProdManifest matching `deploy_r2.py` & `docs/manifest_schema.json`."""
+    st = validate_state_code(state_code, allow_national=False)
+    expected_core = [
+        f"{st}_basemap.pmtiles",
+        f"{st}_parcels.pmtiles",
+        f"{st}_public_hunt.pmtiles",
+        f"{st}_sat_base_z0_13.pmtiles",
+        f"{st}_search.db",
+        f"{st}_terrain_z0_12.pmtiles",
+    ]
+
+    by_name = {x["name"]: x for x in ready_items if x.get("sha256") and int(x.get("size_bytes", 0)) > 0}
+
+    def _entry(item: dict[str, Any]) -> dict[str, Any]:
+        return {
+            "name": item["name"],
+            "sizeBytes": int(item["size_bytes"]),
+            "sha256": str(item["sha256"]).lower(),
+        }
+
+    core_files = [_entry(by_name[n]) for n in expected_core if n in by_name]
+
+    lidar_re = re.compile(rf"^{st}_terrain_hd_([678])-(\d+)-(\d+)\.pmtiles\Z")
+    lidar_grid = []
+    for item in ready_items:
+        if not item.get("sha256"):
+            continue
+        m = lidar_re.match(item["name"])
+        if m:
+            z, x, y = map(int, m.groups())
+            lidar_grid.append({"item": item, "bbox": _tile_bbox(z, x, y)})
+
+    gb = geo_bboxes or {}
+    regions_out = []
+    for reg in registry_entry.get("regions") or []:
+        rid = str(reg["id"])
+        bb = [round(float(v), 4) for v in gb.get(rid, reg["bbox"])]
+        hd = [
+            _entry(x)
+            for x in ready_items
+            if x.get("sha256")
+            and (x["name"].startswith(f"{st}_sat_{rid}_z14_16") or x["name"].startswith(f"{st}_sat_{rid}_z14_15"))
+            and x["name"].endswith(".pmtiles")
+        ]
+        z17 = [
+            _entry(x)
+            for x in ready_items
+            if x.get("sha256")
+            and x["name"].startswith(f"{st}_sat_{rid}_z17")
+            and x["name"].endswith(".pmtiles")
+        ]
+        ld = [_entry(t["item"]) for t in lidar_grid if _bboxes_overlap(bb, t["bbox"])]
+        for x in ready_items:
+            if x.get("sha256") and x["name"].startswith(f"{st}_lidar_{rid}") and x["name"].endswith(".pmtiles"):
+                ld.append(_entry(x))
+
+        regions_out.append({
+            "id": rid,
+            "title": str(reg.get("title") or reg.get("regionName") or rid.upper()),
+            "subtitle": str(reg.get("subtitle") or registry_entry.get("name") or rid.upper()),
+            "bbox": bb,
+            "hdFiles": hd,
+            "lidarFiles": ld,
+            "ultraZ17Files": z17,
+        })
+
+    return {
+        "version": datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%d-%H%M"),
+        "core": {
+            "id": "core",
+            "title": f"{registry_entry.get('name', st.upper())} Core Pack",
+            "subtitle": str(
+                registry_entry.get("coreSubtitle")
+                or f"Statewide {registry_entry.get('name', st.upper())} parcels, public lands, hunt units, trails & search"
+            ),
+            "files": core_files,
+        },
+        "regions": regions_out,
+    }
+
+
+def read_json_object(
+    r2_key: str,
+    *,
+    bucket: str = STAGING_BUCKET,
+    client=None,
+    policy: StagingPolicy = DEFAULT_STAGING_POLICY,
+) -> dict[str, Any] | None:
+    """Read and parse a JSON object from staging, returning None if absent (404)."""
+    b, norm_key = validate_staging_target(bucket, r2_key, policy=policy, operation="read")
+    s3 = client or create_r2_client()
+    try:
+        resp = s3.get_object(Bucket=b, Key=norm_key)
+        raw = resp["Body"].read().decode("utf-8")
+        return json.loads(raw)
+    except Exception as exc:
+        err_resp = getattr(exc, "response", None) or {}
+        code = str((err_resp.get("Error") or {}).get("Code", ""))
+        status = int((err_resp.get("ResponseMetadata") or {}).get("HTTPStatusCode", 0) or 0)
+        if status == 404 or code in ("404", "NoSuchKey", "NotFound"):
+            return None
+        raise RuntimeError(redact_secrets(f"get_object failed for r2://{b}/{norm_key}: {exc}")) from exc
+
+
+def publish_state_manifests(
+    state_code: str,
+    registry_entry: dict[str, Any],
+    *,
+    bucket: str = STAGING_BUCKET,
+    existing_staging_manifest: dict[str, Any] | None = None,
+    regions_geojson_path: str | Path | None = None,
+    dry_run: bool = False,
+    client=None,
+    policy: StagingPolicy = DEFAULT_STAGING_POLICY,
+) -> dict[str, Any]:
+    """Inspect R2 `states/{st}/ready/*`, build and upload dropin/staging manifests & checksums."""
+    st = validate_state_code(state_code, allow_national=False)
+    s3 = client or create_r2_client()
+
+    all_objs = list_objects(f"states/{st}/", bucket=bucket, client=s3, policy=policy)
+    ready_objs = [o for o in all_objs if o["key"].startswith(f"states/{st}/ready/")]
+    norm_objs = [o for o in all_objs if o["key"].startswith(f"states/{st}/normalized/")]
+    reg_objs = [o for o in all_objs if o["key"].startswith(f"states/{st}/regions/")]
+
+    inspect_objs = ready_objs + norm_objs + reg_objs
+
+    def _head_sha(obj: dict[str, Any]) -> dict[str, Any]:
+        enriched = dict(obj)
+        try:
+            head = s3.head_object(Bucket=bucket, Key=obj["key"])
+            enriched["sha256"] = _extract_sha256_meta(head)
+            enriched["size_bytes"] = int(head.get("ContentLength", obj["size_bytes"]))
+        except Exception:
+            enriched["sha256"] = None
+        return enriched
+
+    with concurrent.futures.ThreadPoolExecutor(max_workers=8) as ex:
+        enriched_all = list(ex.map(_head_sha, inspect_objs))
+
+    enriched_ready = [x for x in enriched_all if x["key"].startswith(f"states/{st}/ready/")]
+    enriched_norm = [x for x in enriched_all if x["key"].startswith(f"states/{st}/normalized/")]
+
+    geo_bboxes: dict[str, list[float]] = {}
+    if regions_geojson_path and Path(regions_geojson_path).exists():
+        fc = json.loads(Path(regions_geojson_path).read_text(encoding="utf-8"))
+        for feat in fc.get("features") or []:
+            p = feat.get("properties") or {}
+            rid = p.get("regionId") or p.get("id")
+            if rid and len(p.get("bbox") or []) == 4:
+                geo_bboxes[str(rid)] = [round(float(v), 4) for v in p["bbox"]]
+
+    dropin_manifest = build_dropin_manifest(st, registry_entry, enriched_ready, geo_bboxes=geo_bboxes)
+
+    # Merge any existing staging manifest metadata (QA gates, provenance, parcel/search stats)
+    prior = existing_staging_manifest or {}
+    prior_by_key = {a.get("r2Key"): a for a in (prior.get("artifacts") or []) if isinstance(a, dict)}
+    now_iso = utc_now_iso()
+    state_bbox = [float(v) for v in registry_entry["bbox"]]
+    region_bbox_map = {str(r["id"]): [float(v) for v in geo_bboxes.get(str(r["id"]), r["bbox"])] for r in (registry_entry.get("regions") or [])}
+
+    artifacts: list[dict[str, Any]] = []
+    seen_artifact_ids: set[str] = set()
+    missing_sha_keys: list[str] = []
+    for item in enriched_all:
+        sha = item.get("sha256")
+        if not sha:
+            missing_sha_keys.append(item["key"])
+            continue
+        key = item["key"]
+        fname = item["name"]
+        prev = prior_by_key.get(key) or {}
+        inferred = _infer_artifact_spec(st, key, fname)
+        rid = prev.get("regionId", inferred.get("regionId"))
+        bb = prev.get("bbox") or inferred.get("bbox") or (region_bbox_map.get(rid) if rid else None) or state_bbox
+        stem = re.sub(r"[^a-z0-9._-]+", "_", Path(fname).stem.lower()).strip("._-") or "artifact"
+        if key.startswith(f"states/{st}/normalized/"):
+            default_art_id = f"norm_{stem}"
+        elif key.startswith(f"states/{st}/regions/"):
+            default_art_id = f"region_{stem}"
+        else:
+            default_art_id = stem
+        art_id = str(prev.get("artifactId") or default_art_id)[:128]
+        if art_id in seen_artifact_ids:
+            suffix = re.sub(r"[^a-z0-9]+", "", Path(fname).suffix.lower()) or "dup"
+            base_id = f"{art_id}_{suffix}"[:124]
+            cand = base_id
+            idx = 2
+            while cand in seen_artifact_ids:
+                cand = f"{base_id}_{idx}"[:128]
+                idx += 1
+            art_id = cand
+        seen_artifact_ids.add(art_id)
+        prov = prev.get("provenance") or {
+            "provider": "outland_35state_pipeline",
+            "sourceType": "national_clip" if key.startswith(f"states/{st}/normalized/") else "pmtiles_range_extract",
+            "urls": [f"https://outlandmaps.com/staging/{st}/{fname}"],
+            "license": "US Federal / State Open Data",
+            "fetchedAtUtc": now_iso,
+        }
+        artifacts.append({
+            "artifactId": art_id,
+            "stateCode": st,
+            "regionId": rid,
+            "blockKey": prev.get("blockKey", inferred.get("blockKey")),
+            "layerType": prev.get("layerType", inferred["layerType"]),
+            "format": prev.get("format", inferred["format"]),
+            "dropInReady": key.startswith(f"states/{st}/ready/"),
+            "r2Bucket": bucket,
+            "r2Key": key,
+            "filename": fname,
+            "sizeBytes": int(item["size_bytes"]),
+            "sha256": sha,
+            "bbox": bb,
+            "crs": prev.get("crs", inferred["crs"]),
+            "verticalDatum": prev.get("verticalDatum", inferred.get("verticalDatum")),
+            "zoomRange": prev.get("zoomRange", inferred.get("zoomRange")),
+            "tileCount": prev.get("tileCount"),
+            "featureCount": prev.get("featureCount"),
+            "vectorLayers": prev.get("vectorLayers"),
+            "rasterStats": prev.get("rasterStats"),
+            "elevationStats": prev.get("elevationStats"),
+            "pmtilesVerified": prev.get("pmtilesVerified", fname.endswith(".pmtiles")),
+            "provenance": prov,
+            "verificationStatus": "verified_r2",
+            "verifiedAtUtc": now_iso,
+            "createdAtUtc": prev.get("createdAtUtc") or now_iso,
+        })
+
+    ready_names = {x["name"] for x in enriched_ready if x.get("sha256")}
+    core_required = {
+        f"{st}_basemap.pmtiles",
+        f"{st}_parcels.pmtiles",
+        f"{st}_public_hunt.pmtiles",
+        f"{st}_search.db",
+    }
+    has_core_any = any(n in ready_names for n in core_required)
+    core_status = "complete" if core_required.issubset(ready_names) else ("in_progress" if has_core_any else "pending")
+    has_lidar = any(n.startswith(f"{st}_terrain_hd_") or n.startswith(f"{st}_lidar_") for n in ready_names)
+    has_hd = any("_z14_16" in n or "_z14_15" in n for n in ready_names)
+    has_z17 = any("_z17" in n for n in ready_names)
+    prior_tiers = prior.get("tiersStatus") or {}
+    tiers_status = {
+        "core": prior_tiers.get("core") if prior_tiers.get("core") == "complete" else core_status,
+        "lidar": prior_tiers.get("lidar") or ("in_progress" if has_lidar else "pending"),
+        "sat_hd": prior_tiers.get("sat_hd") or ("in_progress" if has_hd else "pending"),
+        "sat_z17": prior_tiers.get("sat_z17") or ("skipped_policy" if (st == "ak" and not has_z17) else ("in_progress" if has_z17 else "pending")),
+    }
+
+    qa_gates = list(prior.get("qaGates") or [])
+    qa_gates.append({
+        "gateId": "r2_sha256_metadata",
+        "passed": len(missing_sha_keys) == 0,
+        "detail": (
+            f"All {len(artifacts)} objects have verified Metadata.sha256"
+            if not missing_sha_keys
+            else f"{len(missing_sha_keys)} object(s) missing Metadata.sha256"
+        ),
+    })
+
+    staging_manifest: dict[str, Any] = {
+        "manifestKind": "state_staging_manifest",
+        "schemaVersion": "1.0.0",
+        "stateCode": st,
+        "stateName": str(registry_entry.get("name") or st.upper()),
+        "wildlifeAgencyCode": _sanitize_agency_code(
+            registry_entry.get("wildlifeAgencyCode") or registry_entry.get("agency"),
+            st,
+        ),
+        "unitLabel": str(registry_entry.get("unitLabel") or "GMU"),
+        "r2Bucket": bucket,
+        "r2StatePrefix": f"states/{st}/",
+        "builtAtUtc": now_iso,
+        "bbox": state_bbox,
+        "regions": [
+            {
+                "id": str(r["id"]),
+                "title": str(r.get("title") or r["id"].upper()),
+                "subtitle": str(r.get("subtitle") or registry_entry.get("name") or r["id"].upper()),
+                "bbox": [round(float(v), 4) for v in geo_bboxes.get(str(r["id"]), r["bbox"])],
+                "polygonClipped": str(r["id"]) in geo_bboxes,
+                "bufferMiles": 2.0,
+            }
+            for r in (registry_entry.get("regions") or [])
+        ],
+        "tiersStatus": tiers_status,
+        "parcelCoverage": prior.get("parcelCoverage"),
+        "publicHuntLayerCounts": prior.get("publicHuntLayerCounts"),
+        "searchDbStats": prior.get("searchDbStats"),
+        "artifacts": artifacts,
+        "totalReadyBytes": sum(int(x["size_bytes"]) for x in enriched_ready),
+        "totalNormalizedBytes": sum(int(x["size_bytes"]) for x in enriched_norm),
+        "qaPassed": all(bool(g.get("passed")) for g in qa_gates) and len(enriched_ready) > 0,
+        "qaGates": qa_gates,
+        "qaWarnings": list(prior.get("qaWarnings") or []) + (
+            [f"Missing sha256 metadata on: {', '.join(missing_sha_keys[:5])}"] if missing_sha_keys else []
+        ),
+    }
+
+    checksum_lines = [
+        f"{x['sha256']}  {x['name']}"
+        for x in sorted(enriched_ready, key=lambda item: item["name"])
+        if x.get("sha256")
+    ]
+    checksums_text = ("\n".join(checksum_lines) + "\n") if checksum_lines else "# no verified ready artifacts yet\n"
+
+    res_dropin = upload_json(
+        dropin_manifest,
+        f"states/{st}/manifest.dropin.json",
+        bucket=bucket,
+        dry_run=dry_run,
+        client=s3,
+        policy=policy,
+    )
+    res_staging = upload_json(
+        staging_manifest,
+        f"states/{st}/staging_manifest.json",
+        bucket=bucket,
+        dry_run=dry_run,
+        client=s3,
+        policy=policy,
+    )
+    res_sums = upload_bytes(
+        checksums_text.encode("utf-8"),
+        f"states/{st}/checksums.sha256",
+        bucket=bucket,
+        content_type="text/plain; charset=utf-8",
+        dry_run=dry_run,
+        client=s3,
+        policy=policy,
+    )
+
+    return {
+        "state": st,
+        "bucket": bucket,
+        "ready_count": len(enriched_ready),
+        "normalized_count": len(enriched_norm),
+        "missing_sha256_count": len(missing_sha_keys),
+        "total_ready_bytes": staging_manifest["totalReadyBytes"],
+        "uploads": {
+            "dropin": res_dropin.to_dict(),
+            "staging": res_staging.to_dict(),
+            "checksums": res_sums.to_dict(),
+        },
+        "dropin_manifest": dropin_manifest,
+        "staging_manifest": staging_manifest,
+    }
+
+
+# ---------------------------------------------------------------------------
+# CLI Entrypoint
+# ---------------------------------------------------------------------------
+
+def _build_arg_parser() -> argparse.ArgumentParser:
+    ap = argparse.ArgumentParser(
+        prog="python -m pipeline.orchestrator.r2_sync",
+        description="Zero-disk-overflow Cloudflare R2 staging uploader & verifier (outland-35state-staging ONLY).",
+    )
+    sub = ap.add_subparsers(dest="command", required=True)
+
+    p_up = sub.add_parser("upload", help="Verify, upload, HEAD-verify, and clean up a local file.")
+    p_up.add_argument("--file", required=True, help="Local artifact path")
+    p_up.add_argument("--key", required=True, help="Target R2 key inside outland-35state-staging")
+    p_up.add_argument("--bucket", default=STAGING_BUCKET, help=f"Bucket (locked to {STAGING_BUCKET})")
+    p_up.add_argument("--no-verify-pmtiles", action="store_true", help="Skip PMTiles v3 header check")
+    p_up.add_argument("--keep-local", action="store_true", help="Do not delete local file after verified upload")
+    p_up.add_argument("--content-type", default=None, help="Explicit Content-Type header")
+    p_up.add_argument("--dry-run", action="store_true", help="Validate & hash without uploading or deleting")
+
+    p_dl = sub.add_parser("download", help="Download a staging object with >=15 GiB disk floor enforcement.")
+    p_dl.add_argument("--key", required=True, help="Source R2 key inside outland-35state-staging")
+    p_dl.add_argument("--out", required=True, help="Destination local path")
+    p_dl.add_argument("--bucket", default=STAGING_BUCKET)
+    p_dl.add_argument("--min-free-gb", type=float, default=MIN_FREE_DISK_GIB)
+    p_dl.add_argument("--dry-run", action="store_true")
+
+    p_ex = sub.add_parser("exists", help="Check whether an object exists in staging.")
+    p_ex.add_argument("--key", required=True)
+    p_ex.add_argument("--bucket", default=STAGING_BUCKET)
+    p_ex.add_argument("--min-bytes", type=int, default=1024)
+
+    p_ls = sub.add_parser("list", help="List objects under a staging prefix.")
+    p_ls.add_argument("--prefix", default="states/")
+    p_ls.add_argument("--bucket", default=STAGING_BUCKET)
+
+    p_pub = sub.add_parser("publish-manifests", help="Generate & upload staging/drop-in manifests for a state.")
+    p_pub.add_argument("--state", required=True, help="2-letter state code (35 expansion states ONLY)")
+    p_pub.add_argument("--registry", required=True, help="Path to catalog/registry_35states.json")
+    p_pub.add_argument("--regions-geojson", default=None)
+    p_pub.add_argument("--bucket", default=STAGING_BUCKET)
+    p_pub.add_argument("--dry-run", action="store_true")
+
+    p_chk = sub.add_parser("check-bucket", help="Verify R2 credentials and staging bucket reachability.")
+    p_chk.add_argument("--bucket", default=STAGING_BUCKET)
+
+    return ap
+
+
+def main(argv: list[str] | None = None) -> int:
+    args = _build_arg_parser().parse_args(argv)
+    try:
+        if args.command == "upload":
+            res = upload_file(
+                args.file,
+                args.key,
+                bucket=args.bucket,
+                verify_pmtiles=not args.no_verify_pmtiles,
+                delete_local=not args.keep_local,
+                content_type=args.content_type,
+                dry_run=args.dry_run,
+            )
+            print(json.dumps(res.to_dict(), indent=2))
+            return 0
+
+        if args.command == "download":
+            res = download_file(
+                args.key,
+                args.out,
+                bucket=args.bucket,
+                required_free_floor_gib=args.min_free_gb,
+                dry_run=args.dry_run,
+            )
+            print(json.dumps(res, indent=2))
+            return 0
+
+        if args.command == "exists":
+            info = object_exists(args.key, min_bytes=args.min_bytes, bucket=args.bucket)
+            print(json.dumps({"exists": info is not None, "object": info}, indent=2))
+            return 0 if info is not None else 2
+
+        if args.command == "list":
+            items = list_objects(args.prefix, bucket=args.bucket)
+            print(json.dumps({"bucket": args.bucket, "prefix": args.prefix, "count": len(items), "objects": items}, indent=2))
+            return 0
+
+        if args.command == "publish-manifests":
+            st = validate_state_code(args.state, allow_national=False)
+            reg_raw = json.loads(Path(args.registry).read_text(encoding="utf-8"))
+            states_map = reg_raw.get("states") if isinstance(reg_raw, dict) and "states" in reg_raw else reg_raw
+            if st not in states_map:
+                raise KeyError(f"State {st!r} not found in registry {args.registry}")
+            summary = publish_state_manifests(
+                st,
+                states_map[st],
+                bucket=args.bucket,
+                regions_geojson_path=args.regions_geojson,
+                dry_run=args.dry_run,
+            )
+            slim = {k: v for k, v in summary.items() if k not in ("dropin_manifest", "staging_manifest")}
+            print(json.dumps(slim, indent=2))
+            return 0
+
+        if args.command == "check-bucket":
+            if args.bucket not in ALLOWED_BUCKETS:
+                raise StagingIsolationError(f"Bucket {args.bucket!r} is not in ALLOWED_BUCKETS")
+            s3 = create_r2_client()
+            s3.head_bucket(Bucket=args.bucket)
+            print(json.dumps({"bucket": args.bucket, "reachable": True}, indent=2))
+            return 0
+
+    except Exception as exc:
+        print(f"ERROR: {redact_secrets(str(exc))}", file=sys.stderr)
+        return 1
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

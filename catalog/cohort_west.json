@@ -1,0 +1,772 @@
+{
+  "ak": {
+    "name": "Alaska",
+    "agency": "ADF&G",
+    "unitLabel": "GMU",
+    "bbox": [-179.99, 51.15, -129.95, 71.45],
+    "antimeridianBbox": [172.35, 51.15, 179.99, 53.20],
+    "coreSubtitle": "Major AK Borough parcels (Mat-Su, Anchorage, Kenai, Fairbanks, Juneau+), BLM/DNR/Refuge public lands, ADF&G GMUs & Special Areas, 17(b) easements & search",
+    "bulkParcelUrl": null,
+    "bulkParcelFormat": null,
+    "bulkPublicLandUrls": [
+      {
+        "url": "https://www.arcgis.com/sharing/rest/content/items/67fd162568ed4e3aba27ca504353d878/data",
+        "format": "SHP_ZIP",
+        "agency": "ADFG",
+        "name": "Alaska Wildlife Special Areas (State Game Refuges, Sanctuaries, Critical Habitat Areas, eff 7/1/2026)",
+        "sizeMb": 4.07
+      },
+      {
+        "url": "https://data-soa-dnr.opendata.arcgis.com/api/download/v1/items/26be74aa58ce44fb87ca79fbcdfa5b28/shapefile?layers=2",
+        "format": "SHP_ZIP",
+        "agency": "AKDNR",
+        "name": "Alaska State Park Boundaries (DPOR)",
+        "sizeMb": null
+      },
+      {
+        "url": "https://data-soa-dnr.opendata.arcgis.com/api/download/v1/items/c3fe3822f20640aea2f36b629f13c054/shapefile?layers=0",
+        "format": "SHP_ZIP",
+        "agency": "AKMHT",
+        "name": "Alaska Mental Health Trust Parcels",
+        "sizeMb": null
+      }
+    ],
+    "bulkGmuUrl": "https://www.arcgis.com/sharing/rest/content/items/f1019b8731aa4ec4921501d035c7ba5e/data",
+    "bulkGmuFormat": "SHP_ZIP",
+    "bulkAccessUrl": null,
+    "bulkAccessFormat": null,
+    "parcelUrls": [
+      "https://maps.matsugov.us/map/rest/services/OpenData/Cadastral_Parcels/FeatureServer/0",
+      "https://services2.arcgis.com/Ce3DhLRthdwbHlfF/arcgis/rest/services/PropertyInformation_Hosted/FeatureServer/0",
+      "https://services.arcgis.com/ba4DH9pIcqkXJVfl/arcgis/rest/services/Redacted_Parcels_view/FeatureServer/0",
+      "https://arcgis.dnr.alaska.gov/arcgis/rest/services/OpenData/Administrative_BoroughParcels/FeatureServer/9",
+      "https://arcgis.dnr.alaska.gov/arcgis/rest/services/OpenData/Administrative_BoroughParcels/FeatureServer/3",
+      "https://arcgis.dnr.alaska.gov/arcgis/rest/services/OpenData/Administrative_BoroughParcels/FeatureServer/8",
+      "https://arcgis.dnr.alaska.gov/arcgis/rest/services/OpenData/Administrative_BoroughParcels/FeatureServer/10",
+      "https://arcgis.dnr.alaska.gov/arcgis/rest/services/OpenData/Administrative_BoroughParcels/FeatureServer/1",
+      "https://arcgis.dnr.alaska.gov/arcgis/rest/services/OpenData/Administrative_BoroughParcels/FeatureServer/11"
+    ],
+    "publicLandUrls": [
+      {
+        "url": "https://gis.blm.gov/akarcgis/rest/services/lands/BLM_AK_Administered_Lands_SMA/FeatureServer/0",
+        "agency": "AUTO"
+      },
+      {
+        "url": "https://arcgis.dnr.alaska.gov/arcgis/rest/services/Mapper/Ownership_Layers/FeatureServer/13",
+        "agency": "AKDNR"
+      },
+      {
+        "url": "https://arcgis.dnr.alaska.gov/arcgis/rest/services/DPOR/Park_Boundary_Facility/FeatureServer/2",
+        "agency": "AKDNR"
+      },
+      {
+        "url": "https://arcgis.dnr.alaska.gov/arcgis/rest/services/OpenData/Ownership_MentalHealthTrustParcels/FeatureServer/0",
+        "agency": "AKMHT"
+      }
+    ],
+    "gmuUrl": "https://services.arcgis.com/VdkVOAHovLuozJG4/arcgis/rest/services/Subunits_shp/FeatureServer/0",
+    "accessUrl": "https://gis.blm.gov/akarcgis/rest/services/lands/BLM_AK_Federal_Subsistence_Hunting_Lands/MapServer/1",
+    "bmaUrl": "https://gis.blm.gov/akarcgis/rest/services/lands/BLM_AK_Easements_17b/FeatureServer/1",
+    "verifiedStatus": "verified_partial_borough_rest",
+    "notes": "PARCELS GAP & COVERAGE: Alaska has NO single free unified statewide private parcel file because >50% of Alaska is Unorganized Borough (federal, state, and ANCSA Native corporation lands rather than taxed private parcels). The 9 verified borough FeatureServers in parcelUrls total 364,526 parcels covering >85% of Alaska's private property & population: Mat-Su (111,736, maxRecordCount=25000, OWNER_1), Anchorage/MOA (99,792, Owner_Name), Kenai Peninsula/KPB (66,557, OWNER), plus AK DNR Administrative_BoroughParcels (maxRecordCount=10,000,000!) for Fairbanks North Star (/9, 57,685), Juneau (/3, 13,119, OWNERS), North Slope (/8, 7,056), Sitka (/10, 3,679), Denali (/1, 3,127), and Skagway (/11, 1,775). WILDLIFE & PUBLIC LANDS: Official ADF&G direct bulk SHP ZIPs verified HTTP 200 with valid PK zip headers: GMUs eff 7/1/2025 (6.29 MB, 73 subunits in REST fallback) and Wildlife Special Areas eff 7/1/2026 (4.07 MB — State Game Refuges, Sanctuaries, Critical Habitat Areas). BLM AK Administered Lands SMA (419,846 polygons) and national PAD-US 4.1 / BLM SMA bulk cover federal/ANCSA lands; AK DNR State TA Patented (19,303) covers state general domain; BLM AK 17(b) Easements (4,377 polyline access corridors across Native corp lands) and Federal Subsistence Hunting Lands (12,044 polygons) provide critical Alaska hunting access layers. ANTIMERIDIAN: Main bbox [-179.99, 51.15, -129.95, 71.45] stays strictly within [-180, 180] with minLon < maxLon; Western Aleutians east of 180° (Near & Rat Islands: Attu, Agattu, Shemya, Kiska, Amchitka) are cleanly isolated in antimeridianBbox and region r8 [172.35, 51.15, 179.99, 53.20] so no tool wraps 360° across the globe.",
+    "regions": [
+      {
+        "id": "r1",
+        "title": "Region 1 \u2014 Southeast Panhandle",
+        "subtitle": "Juneau, Ketchikan, Sitka, Tongass NF, Glacier Bay, Yakutat",
+        "bbox": [-141.00, 54.40, -129.95, 60.50]
+      },
+      {
+        "id": "r2",
+        "title": "Region 2 \u2014 Southcentral & Kenai",
+        "subtitle": "Anchorage, Mat-Su Valley, Kenai Peninsula, Chugach NF, Wrangell-St. Elias",
+        "bbox": [-154.00, 59.00, -141.00, 63.50]
+      },
+      {
+        "id": "r3",
+        "title": "Region 3 \u2014 Kodiak, AK Peninsula & Aleutians West",
+        "subtitle": "Kodiak, Katmai, Cold Bay, Unalaska/Dutch Harbor, Adak, Pribilofs",
+        "bbox": [-179.99, 51.15, -151.00, 59.00]
+      },
+      {
+        "id": "r4",
+        "title": "Region 4 \u2014 Southwest & Yukon-Kuskokwim",
+        "subtitle": "Bethel, Dillingham, Togiak NWR, Yukon Delta NWR, St. Lawrence Island",
+        "bbox": [-174.00, 59.00, -154.00, 64.00]
+      },
+      {
+        "id": "r5",
+        "title": "Region 5 \u2014 Interior & Tanana Valley",
+        "subtitle": "Fairbanks, Denali NP, Delta Junction, Tok, Yukon Flats",
+        "bbox": [-154.00, 63.50, -141.00, 68.00]
+      },
+      {
+        "id": "r6",
+        "title": "Region 6 \u2014 Northwest & Seward Peninsula",
+        "subtitle": "Nome, Kotzebue, Kobuk Valley, Noatak, Selawik",
+        "bbox": [-169.10, 64.00, -154.00, 68.00]
+      },
+      {
+        "id": "r7",
+        "title": "Region 7 \u2014 Arctic & North Slope",
+        "subtitle": "Utqiagvik, Prudhoe Bay, Brooks Range, Gates of the Arctic, ANWR",
+        "bbox": [-167.00, 68.00, -141.00, 71.45]
+      },
+      {
+        "id": "r8",
+        "title": "Region 8 \u2014 Western Aleutians (East of Antimeridian)",
+        "subtitle": "Attu, Agattu, Shemya, Kiska, Amchitka (172.35\u00b0E\u2013180\u00b0E)",
+        "bbox": [172.35, 51.15, 179.99, 53.20]
+      }
+    ],
+    "seedPlaces": [
+      ["Anchorage", "Municipality of Anchorage \u2022 Southcentral AK", "CITY", 61.2181, -149.9003],
+      ["Fairbanks", "Fairbanks North Star Borough \u2022 Interior AK", "CITY", 64.8378, -147.7164],
+      ["Juneau", "City & Borough of Juneau \u2022 AK Capital & Tongass NF", "CITY", 58.3019, -134.4197],
+      ["Soldotna", "Kenai Peninsula Borough \u2022 Kenai River & NWR", "CITY", 60.4878, -151.0583],
+      ["Kodiak", "Kodiak Island Borough \u2022 Kodiak NWR", "CITY", 57.7900, -152.4072],
+      ["Bethel", "Bethel Census Area \u2022 Yukon-Kuskokwim Delta", "CITY", 60.7922, -161.7558],
+      ["Nome", "Nome Census Area \u2022 Seward Peninsula", "TOWN", 64.5011, -165.4064],
+      ["Ketchikan", "Ketchikan Gateway Borough \u2022 Southern Panhandle", "CITY", 55.3422, -131.6461]
+    ]
+  },
+  "ca": {
+    "name": "California",
+    "agency": "CDFW",
+    "unitLabel": "Zone",
+    "bbox": [-124.50, 32.50, -114.10, 42.05],
+    "coreSubtitle": "CPAD Holdings (162k parcel-aligned public lands), CDFW Wildlife Areas & Ecological Reserves, Deer/Elk/Bighorn Hunt Zones, BLM/USFS lands & search",
+    "bulkParcelUrl": null,
+    "bulkParcelFormat": null,
+    "bulkPublicLandUrls": [
+      {
+        "url": "https://data-cdfw.opendata.arcgis.com/api/download/v1/items/f04ab55056744f09a2154ff1615e462f/shapefile?layers=0",
+        "format": "SHP_ZIP",
+        "agency": "AUTO",
+        "name": "California Protected Areas Database (CPAD) Holdings (162,773 parcel-aligned public land holdings)",
+        "sizeMb": null
+      },
+      {
+        "url": "https://filelib.wildlife.ca.gov/Public/BDB/GIS/BIOS/Public_Datasets/3000_3099/ds3092.zip",
+        "format": "SHP_ZIP",
+        "agency": "CDFW",
+        "name": "CDFW Owned and Operated Lands and Conservation Easements [ds3092] (Wildlife Areas & Ecological Reserves)",
+        "sizeMb": 0.83
+      }
+    ],
+    "bulkGmuUrl": "https://filelib.wildlife.ca.gov/Public/BDB/GIS/BIOS/Public_Datasets/300_399/ds342.zip",
+    "bulkGmuFormat": "SHP_ZIP",
+    "bulkAccessUrl": "https://filelib.wildlife.ca.gov/Public/BDB/GIS/BIOS/Public_Datasets/3000_3099/ds3077.zip",
+    "bulkAccessFormat": "SHP_ZIP",
+    "additionalBulkGmuUrls": [
+      {
+        "url": "https://filelib.wildlife.ca.gov/Public/BDB/GIS/BIOS/Public_Datasets/700_799/ds786.zip",
+        "format": "SHP_ZIP",
+        "name": "CDFW Elk Hunt Zones [ds786]",
+        "sizeMb": 0.75
+      },
+      {
+        "url": "https://filelib.wildlife.ca.gov/Public/BDB/GIS/BIOS/Public_Datasets/700_799/ds784.zip",
+        "format": "SHP_ZIP",
+        "name": "CDFW Bighorn Sheep Hunt Zones [ds784]",
+        "sizeMb": 0.26
+      }
+    ],
+    "parcelUrls": [],
+    "regionalParcelFallbacks": [
+      {
+        "name": "CPAD Holdings (Statewide parcel-aligned public/protected lands proxy, 162,773 polygons)",
+        "url": "https://services2.arcgis.com/Uq9r85Potqm3MfRV/arcgis/rest/services/CPAD_Holdings_wm/FeatureServer/0",
+        "format": "ARCGIS_REST",
+        "coverage": "statewide_public_only"
+      },
+      {
+        "name": "Los Angeles County Assessor Parcels (2,433,823 polygons)",
+        "url": "https://public.gis.lacounty.gov/public/rest/services/LACounty_Cache/LACounty_Parcel/MapServer/0",
+        "format": "ARCGIS_REST",
+        "coverage": "county_los_angeles"
+      }
+    ],
+    "publicLandUrls": [
+      {
+        "url": "https://services2.arcgis.com/Uq9r85Potqm3MfRV/arcgis/rest/services/biosds3092_fpu/FeatureServer/0",
+        "agency": "CDFW"
+      },
+      {
+        "url": "https://services2.arcgis.com/Uq9r85Potqm3MfRV/arcgis/rest/services/CPAD_Holdings_wm/FeatureServer/0",
+        "agency": "AUTO"
+      },
+      {
+        "url": "https://gis.cnra.ca.gov/arcgis/rest/services/Boundaries/CPAD_AccessType/MapServer/1",
+        "agency": "AUTO"
+      },
+      {
+        "url": "https://gis.blm.gov/caarcgis/rest/services/lands/BLM_CA_Surface_Management_Agency_and_Land_Status/FeatureServer/0",
+        "agency": "AUTO"
+      }
+    ],
+    "gmuUrl": "https://services2.arcgis.com/Uq9r85Potqm3MfRV/arcgis/rest/services/biosds342_fpu/FeatureServer/0",
+    "accessUrl": "https://services2.arcgis.com/Uq9r85Potqm3MfRV/arcgis/rest/services/biosds3077_fpu/FeatureServer/0",
+    "bmaUrl": null,
+    "verifiedStatus": "verified_bulk_no_statewide_parcels",
+    "notes": "PARCELS GAP: California has NO free unified statewide private parcel dataset (58 county assessors publish independently; statewide private parcel aggregations are commercial-only). Left bulkParcelUrl=null and parcelUrls=[] so the core pipeline does not mislabel a single county as statewide; best free public fallbacks are documented in regionalParcelFallbacks (CPAD Holdings provides 162,773 parcel-aligned public land holdings statewide, and LA County MapServer/0 provides 2.43M parcels; note San Diego returns 499 Token Required and Riverside returns 403). WILDLIFE & PUBLIC LANDS: All CDFW BIOS direct ZIP files on filelib.wildlife.ca.gov verified HTTP 200 with PK zip headers: Deer Hunt Zones ds342.zip (3.79 MB, 46 zones), Elk Hunt Zones ds786.zip (0.75 MB), Bighorn Sheep ds784.zip (0.26 MB), CDFW Owned & Operated Lands ds3092.zip (0.83 MB, 1,862 polygons), and CDFW Public Access Lands ds3077.zip (0.41 MB, 295 public hunting/access polygons). Note: CDFW's private-land SHARE program uses temporary/annual ALDS lottery agreements without a permanent public statewide GIS polygon layer, so ds3077 is the authoritative public access layer. CPAD CAVEAT: data.cnra.ca.gov CKAN zip download currently redirects to opengovstatus.com (portal outage), so bulkPublicLandUrls uses CDFW's verified live Hub export of CPAD_Holdings_wm (HTTP 200 application/zip) plus live REST fallbacks on services2.arcgis.com and gis.cnra.ca.gov (17,930 CPAD Units) and BLM CA SMA (62,975 polygons).",
+    "regions": [
+      {
+        "id": "r1",
+        "title": "Region 1 \u2014 North Coast & Klamath-Shasta",
+        "subtitle": "Eureka, Redding, Yreka, Klamath, Six Rivers & Shasta-Trinity NFs",
+        "bbox": [-124.50, 39.50, -121.60, 42.05]
+      },
+      {
+        "id": "r2",
+        "title": "Region 2 \u2014 Northeast & Modoc-Lassen",
+        "subtitle": "Alturas, Susanville, Quincy, Modoc NF, Lassen NF, Plumas NF",
+        "bbox": [-121.60, 39.50, -119.95, 42.05]
+      },
+      {
+        "id": "r3",
+        "title": "Region 3 \u2014 Bay Area, Sacramento & North Sierra",
+        "subtitle": "Sacramento, San Francisco, South Lake Tahoe, Mendocino, Tahoe & Stanislaus NFs",
+        "bbox": [-123.90, 37.20, -117.70, 39.50]
+      },
+      {
+        "id": "r4",
+        "title": "Region 4 \u2014 Central Coast & San Joaquin Valley",
+        "subtitle": "Fresno, Monterey, San Luis Obispo, Santa Barbara, Los Padres NF",
+        "bbox": [-122.40, 34.40, -119.00, 37.20]
+      },
+      {
+        "id": "r5",
+        "title": "Region 5 \u2014 Southern Sierra, Owens Valley & Mojave",
+        "subtitle": "Bishop, Bakersfield, Ridgecrest, Sierra, Sequoia & Inyo NFs, Mojave",
+        "bbox": [-119.00, 34.40, -114.10, 37.20]
+      },
+      {
+        "id": "r6",
+        "title": "Region 6 \u2014 Southern California & Colorado Desert",
+        "subtitle": "Los Angeles, San Diego, San Bernardino NF, Cleveland NF, Imperial Valley",
+        "bbox": [-120.50, 32.50, -114.10, 34.40]
+      }
+    ],
+    "seedPlaces": [
+      ["Sacramento", "Sacramento County \u2022 CA Capital & Central Valley", "CITY", 38.5816, -121.4944],
+      ["Redding", "Shasta County \u2022 Shasta-Trinity NF & Northern CA", "CITY", 40.5865, -122.3917],
+      ["Alturas", "Modoc County \u2022 Modoc NF & X-Zone Big Game", "TOWN", 41.4871, -120.5425],
+      ["Bishop", "Inyo County \u2022 Eastern Sierra & Inyo NF", "TOWN", 37.3614, -118.3997],
+      ["Fresno", "Fresno County \u2022 Sierra & Sequoia NFs", "CITY", 36.7378, -119.7871],
+      ["San Diego", "San Diego County \u2022 Cleveland NF & Southern CA", "CITY", 32.7157, -117.1611]
+    ]
+  },
+  "hi": {
+    "name": "Hawaii",
+    "agency": "DLNR DOFAW",
+    "unitLabel": "Unit",
+    "bbox": [-160.30, 18.85, -154.75, 22.28],
+    "coreSubtitle": "All HI islands TMK parcels, DLNR DOFAW Public Hunting Areas & Forest Reserves, Government Land Ownership, DHHL lands & offline search",
+    "bulkParcelUrl": "https://files.hawaii.gov/dbedt/op/gis/data/tmk_state.shp.zip",
+    "bulkParcelFormat": "SHP_ZIP",
+    "bulkPublicLandUrls": [
+      {
+        "url": "https://files.hawaii.gov/dbedt/op/gis/data/reserves.shp.zip",
+        "format": "SHP_ZIP",
+        "agency": "DLNR",
+        "name": "DLNR Reserves (Forest Reserves, Natural Area Reserves, Wildlife Sanctuaries, Game Management Areas)",
+        "sizeMb": 1.89
+      },
+      {
+        "url": "https://files.hawaii.gov/dbedt/op/gis/data/gov_own_detailed.shp.zip",
+        "format": "SHP_ZIP",
+        "agency": "AUTO",
+        "name": "Government Land Ownership Detailed by TMK (Federal, State, County, DHHL)",
+        "sizeMb": 14.31
+      },
+      {
+        "url": "https://files.hawaii.gov/dbedt/op/gis/data/gov_own.shp.zip",
+        "format": "SHP_ZIP",
+        "agency": "AUTO",
+        "name": "Government Land Ownership Generalized",
+        "sizeMb": 8.77
+      },
+      {
+        "url": "https://files.hawaii.gov/dbedt/op/gis/data/dhhl_lands_detailed.shp.zip",
+        "format": "SHP_ZIP",
+        "agency": "DHHL",
+        "name": "Department of Hawaiian Home Lands Detailed Inventory",
+        "sizeMb": 2.78
+      }
+    ],
+    "bulkGmuUrl": "https://files.hawaii.gov/dbedt/op/gis/data/hunting_areas.shp.zip",
+    "bulkGmuFormat": "SHP_ZIP",
+    "bulkAccessUrl": "https://files.hawaii.gov/dbedt/op/gis/data/hunting_areas.shp.zip",
+    "bulkAccessFormat": "SHP_ZIP",
+    "parcelUrls": [
+      "https://geodata.hawaii.gov/arcgis/rest/services/ParcelsZoning/MapServer/25"
+    ],
+    "parcelOutFields": "objectid,tmk,tmk_txt,county,division,island,zone,section,plat,parcel,gisacres,cty_tmk,qpub_link",
+    "publicLandUrls": [
+      {
+        "url": "https://geodata.hawaii.gov/arcgis/rest/services/Terrestrial/MapServer/1",
+        "agency": "DLNR"
+      },
+      {
+        "url": "https://geodata.hawaii.gov/arcgis/rest/services/ParcelsZoning/MapServer/23",
+        "agency": "AUTO"
+      },
+      {
+        "url": "https://geodata.hawaii.gov/arcgis/rest/services/ParcelsZoning/MapServer/8",
+        "agency": "DHHL"
+      }
+    ],
+    "gmuUrl": "https://geodata.hawaii.gov/arcgis/rest/services/Terrestrial/MapServer/33",
+    "accessUrl": "https://geodata.hawaii.gov/arcgis/rest/services/Terrestrial/MapServer/33",
+    "bmaUrl": null,
+    "verifiedStatus": "verified_bulk",
+    "notes": "ALL PRIMARY DATASETS AVAILABLE AS DIRECT BULK SHP ZIPS on files.hawaii.gov (100% HTTP 200 with valid PK zip headers): tmk_state.shp.zip (67.97 MB, 384,035 TMK parcels across all main islands; private owner names not bundled — qpub_link links to county tax portals, public ownership joins via gov_own_detailed.shp.zip), hunting_areas.shp.zip (0.77 MB, 186 DLNR DOFAW Public Hunting Units for game mammals & game birds — serves as both GMU and Public Access layer), reserves.shp.zip (1.89 MB, 381 DLNR reserves), gov_own_detailed.shp.zip (14.31 MB), gov_own.shp.zip (8.77 MB), and dhhl_lands_detailed.shp.zip (2.78 MB). RATE-LIMIT WARNING: files.hawaii.gov enforces aggressive burst rate limiting (HTTP 429 on rapid concurrent requests) — fetch the 4-6 HI ZIPs sequentially with a >=2s delay between requests. REST CAVEAT: geodata.hawaii.gov ParcelsZoning/MapServer/19 (gov_own_detailed) returns HTTP 500 on full-table query, so REST fallback uses /23 (gov_own, 28 multi-part polygons) and bulk gov_own_detailed.shp.zip is strictly preferred. Also Terrestrial/MapServer/34 provides Na Ala Hele public trails. Bbox covers the 8 main Hawaiian Islands (Niihau to Hawaii Island).",
+    "regions": [
+      {
+        "id": "r1",
+        "title": "Region 1 \u2014 Kauai & Niihau",
+        "subtitle": "Lihue, Waimea, Kokee, Na Pali Coast, Alakai, Niihau",
+        "bbox": [-160.30, 21.75, -159.25, 22.28]
+      },
+      {
+        "id": "r2",
+        "title": "Region 2 \u2014 Oahu",
+        "subtitle": "Honolulu, Kailua, Waianae Range, Koolau Range, North Shore",
+        "bbox": [-158.32, 21.20, -157.60, 21.75]
+      },
+      {
+        "id": "r3",
+        "title": "Region 3 \u2014 Maui Nui (Maui, Molokai, Lanai, Kahoolawe)",
+        "subtitle": "Kahului, Lahaina, Hana, Haleakala, Molokai, Lanai",
+        "bbox": [-157.35, 20.45, -155.95, 21.25]
+      },
+      {
+        "id": "r4",
+        "title": "Region 4 \u2014 Hawaii Island (Big Island)",
+        "subtitle": "Hilo, Kailua-Kona, Waimea, Mauna Kea, Mauna Loa, Volcano",
+        "bbox": [-156.10, 18.85, -154.75, 20.32]
+      }
+    ],
+    "seedPlaces": [
+      ["Honolulu", "Honolulu County \u2022 HI Capital & Oahu", "CITY", 21.3069, -157.8583],
+      ["Hilo", "Hawaii County \u2022 East Big Island & Mauna Kea", "CITY", 19.7241, -155.0868],
+      ["Kailua-Kona", "Hawaii County \u2022 West Big Island", "TOWN", 19.6400, -155.9969],
+      ["Kahului", "Maui County \u2022 Central Maui & Haleakala", "CITY", 20.8893, -156.4729],
+      ["Lihue", "Kauai County \u2022 Kauai & Kokee Hunting Units", "TOWN", 21.9811, -159.3711]
+    ]
+  },
+  "nd": {
+    "name": "North Dakota",
+    "agency": "NDGF",
+    "unitLabel": "Unit",
+    "bbox": [-104.08, 45.92, -96.52, 49.02],
+    "coreSubtitle": "All 53 ND counties parcels (ND GIS Hub FGDB), NDGF PLOTS walk-in access, WMAs, State School Trust Lands, Deer Units & offline search",
+    "bulkParcelUrl": "https://www.arcgis.com/sharing/rest/content/items/c9e6956684c14fa299ee9e38c90dc003/data",
+    "bulkParcelFormat": "FGDB_ZIP",
+    "bulkPublicLandUrls": [
+      {
+        "url": "https://gishubdata-ndgov.hub.arcgis.com/api/download/v1/items/3e6100a0369a4c23ab1a58fb39699d77/shapefile?layers=0",
+        "format": "SHP_ZIP",
+        "agency": "NDGF",
+        "name": "NDGISHUB Wildlife Management Areas (395 WMAs)",
+        "sizeMb": 0.95
+      },
+      {
+        "url": "https://gishubdata-ndgov.hub.arcgis.com/api/download/v1/items/8b67fa3f69fb490ea9918cd0cbbbc632/shapefile?layers=0",
+        "format": "SHP_ZIP",
+        "agency": "NDTRUST",
+        "name": "NDGISHUB Surface Trust Lands (4,888 school trust tracts open to foot hunting)",
+        "sizeMb": 0.78
+      }
+    ],
+    "bulkGmuUrl": "https://gishubdata-ndgov.hub.arcgis.com/api/download/v1/items/ccec32829fec444bae581169da6ffab5/shapefile?layers=0",
+    "bulkGmuFormat": "SHP_ZIP",
+    "bulkAccessUrl": "https://gishubdata-ndgov.hub.arcgis.com/api/download/v1/items/227f1bbc73804b19886b63b83f60b126/shapefile?layers=0",
+    "bulkAccessFormat": "SHP_ZIP",
+    "parcelUrls": [
+      "https://services1.arcgis.com/GOcSXpzwBHyk2nog/arcgis/rest/services/NDGISHUB_Parcels/FeatureServer/0"
+    ],
+    "parcelOutFields": "OBJECTID,GISID,UniqueGISID,CountyName,CountyFIPS,Section,Township,Range,CalculatedAcres,FeatureType,Ownership",
+    "publicLandUrls": [
+      {
+        "url": "https://services1.arcgis.com/GOcSXpzwBHyk2nog/arcgis/rest/services/NDGISHUB_Wildlife_Management_Areas/FeatureServer/0",
+        "agency": "NDGF"
+      },
+      {
+        "url": "https://services1.arcgis.com/GOcSXpzwBHyk2nog/arcgis/rest/services/NDGISHUBSurfaceTrustLands/FeatureServer/0",
+        "agency": "NDTRUST"
+      },
+      {
+        "url": "https://ndgishub.nd.gov/ArcGIS/rest/services/All_GovtLands_State/MapServer/0",
+        "agency": "NDFS"
+      },
+      {
+        "url": "https://ndgishub.nd.gov/ArcGIS/rest/services/All_GovtLands_State/MapServer/1",
+        "agency": "NDPRD"
+      }
+    ],
+    "gmuUrl": "https://services1.arcgis.com/GOcSXpzwBHyk2nog/arcgis/rest/services/NDGISHUB_Deer_Units/FeatureServer/0",
+    "accessUrl": "https://services1.arcgis.com/GOcSXpzwBHyk2nog/arcgis/rest/services/NDGISHUB_PLOTS_Lands/FeatureServer/0",
+    "bmaUrl": "https://services1.arcgis.com/GOcSXpzwBHyk2nog/arcgis/rest/services/NDGISHUB_PLOTS_Lands/FeatureServer/0",
+    "verifiedStatus": "verified_bulk",
+    "notes": "EXCELLENT BULK COVERAGE: NDGISHUB Parcels bulk File Geodatabase ZIP (244.94 MB, verified HTTP 200 PK zip) contains all 53 counties (719,488 parcels) PLUS the related Tax Roll table joined by UniqueGISID (far richer than REST which lacks the tax roll join). NDGF PLOTS (Private Land Open To Sportsmen, 3,854 walk-in tracts, 1.01 MB SHP ZIP), NDGF WMAs (395 areas, 0.95 MB SHP ZIP), ND Surface Trust Lands (4,888 tracts, 0.78 MB SHP ZIP — open to non-motorized public hunting), and NDGF Deer Gun Hunting Units (39 units, 1.36 MB SHP ZIP) are all verified HTTP 200 via ND GIS Hub v1 download API (note: on cold cache Hub v1 can return HTTP 202 briefly while generating the ZIP — retry after 5-10s for 200). Additional NDGF hunting units (Elk, Pronghorn, Moose, Bighorn, Waterfowl, Turkey) and Electronically Posted Lands are available on ndgishub.nd.gov/ArcGIS/rest/services/Applications/GNF_GeneralInformation/MapServer and GNF_PLOTSGuide/MapServer.",
+    "regions": [
+      {
+        "id": "r1",
+        "title": "Region 1 \u2014 Northwest & Missouri Coteau",
+        "subtitle": "Williston, Minot, Watford City, Lake Sakakawea, Turtle Mountains",
+        "bbox": [-104.08, 47.45, -100.30, 49.02]
+      },
+      {
+        "id": "r2",
+        "title": "Region 2 \u2014 Southwest & Badlands",
+        "subtitle": "Dickinson, Bismarck, Medora, Little Missouri National Grassland, Killdeer Mtns",
+        "bbox": [-104.08, 45.92, -100.30, 47.45]
+      },
+      {
+        "id": "r3",
+        "title": "Region 3 \u2014 Northeast & Devils Lake",
+        "subtitle": "Grand Forks, Devils Lake, Rugby, Pembina Gorge, Bottineau",
+        "bbox": [-100.30, 47.45, -96.52, 49.02]
+      },
+      {
+        "id": "r4",
+        "title": "Region 4 \u2014 Southeast & Sheyenne Grasslands",
+        "subtitle": "Fargo, Jamestown, Valley City, Sheyenne National Grassland, Prairie Potholes",
+        "bbox": [-100.30, 45.92, -96.52, 47.45]
+      }
+    ],
+    "seedPlaces": [
+      ["Bismarck", "Burleigh County \u2022 ND Capital & Missouri River", "CITY", 46.8083, -100.7837],
+      ["Fargo", "Cass County \u2022 Red River Valley", "CITY", 46.8772, -96.7898],
+      ["Minot", "Ward County \u2022 North-Central ND", "CITY", 48.2325, -101.2963],
+      ["Dickinson", "Stark County \u2022 Badlands & Little Missouri NG", "CITY", 46.8792, -102.7896],
+      ["Williston", "Williams County \u2022 Northwest ND & Sakakawea", "CITY", 48.1470, -103.6180],
+      ["Devils Lake", "Ramsey County \u2022 Prairie Pothole Waterfowl Country", "CITY", 48.1128, -98.8651]
+    ]
+  },
+  "ne": {
+    "name": "Nebraska",
+    "agency": "NGPC",
+    "unitLabel": "Unit",
+    "bbox": [-104.08, 39.98, -95.28, 43.02],
+    "coreSubtitle": "All 93 NE counties parcels (NebraskaMap FGDB), NGPC Open Fields & Waters (OFW) 2026-2027, WMAs, BELF School Trust Lands, Deer Units & search",
+    "bulkParcelUrl": "https://gis.ne.gov/resources/CurrentParcels_ExternalUsers_2025.gdb.zip",
+    "bulkParcelFormat": "FGDB_ZIP",
+    "bulkPublicLandUrls": [
+      {
+        "url": "https://data-outdoornebraska.opendata.arcgis.com/api/download/v1/items/1e7d80433a1d4710a099e974bfb75db5/shapefile?layers=268",
+        "format": "SHP_ZIP",
+        "agency": "NGPC",
+        "name": "NGPC State Properties (WMAs, State Parks, State Recreation Areas — 366 polygons)",
+        "sizeMb": null
+      },
+      {
+        "url": "https://www.nebraskamap.gov/api/download/v1/items/8b662dd780454f3e938f1af24e4ab70a/shapefile?layers=0",
+        "format": "SHP_ZIP",
+        "agency": "NEBELF",
+        "name": "Board of Educational Lands and Funds (BELF School Trust Lands)",
+        "sizeMb": null
+      },
+      {
+        "url": "https://www.nebraskamap.gov/api/download/v1/items/da2c1ccd2bc14463833d2c7fa5ec56fc/shapefile?layers=0",
+        "format": "SHP_ZIP",
+        "agency": "PARTNER",
+        "name": "NGPC Public Access Atlas Conservation Partner Lands (68 polygons)",
+        "sizeMb": 0.04
+      },
+      {
+        "url": "https://www.nebraskamap.gov/api/download/v1/items/af252fbc68ba48f890e1a709b5730fdb/shapefile?layers=0",
+        "format": "SHP_ZIP",
+        "agency": "FEDERAL",
+        "name": "NGPC Public Access Atlas Federal Lands (115 polygons)",
+        "sizeMb": 0.15
+      }
+    ],
+    "bulkGmuUrl": "https://www.nebraskamap.gov/api/download/v1/items/3e2bb321c28240088df56fa7d6a73640/shapefile?layers=0",
+    "bulkGmuFormat": "SHP_ZIP",
+    "bulkAccessUrl": "https://data-outdoornebraska.opendata.arcgis.com/api/download/v1/items/0fbeceb8f5ae4e249710ecbc2cf7849e/shapefile?layers=0",
+    "bulkAccessFormat": "SHP_ZIP",
+    "parcelUrls": [
+      "https://gis.ne.gov/Enterprise/rest/services/StatewideParcelsExternal/FeatureServer/0"
+    ],
+    "parcelOutFields": "OBJECTID,State_PID,Parcel_ID,Situs_Address,Ph_City,Ph_Zip5,Legal_Description,Twn,Sect,Rng,Acres_Deeded,GIS_Acres,County_ID,Total_Assessed_Value,Land_Value,Classification_Code,Property_Parcel_Type,Ownership_Type,Parcel_URL",
+    "publicLandUrls": [
+      {
+        "url": "https://services5.arcgis.com/IOshH1zLrIieqrNk/arcgis/rest/services/NPGCProperties2023_2024/FeatureServer/268",
+        "agency": "NGPC"
+      },
+      {
+        "url": "https://gis.ne.gov/Enterprise/rest/services/Board_of_Educational_Lands_and_Funds/FeatureServer/0",
+        "agency": "NEBELF"
+      },
+      {
+        "url": "https://services5.arcgis.com/IOshH1zLrIieqrNk/arcgis/rest/services/Conservation_Partner_Lands/FeatureServer/0",
+        "agency": "PARTNER"
+      },
+      {
+        "url": "https://services5.arcgis.com/IOshH1zLrIieqrNk/arcgis/rest/services/StateLands/FeatureServer/0",
+        "agency": "FEDERAL"
+      }
+    ],
+    "gmuUrl": "https://services5.arcgis.com/IOshH1zLrIieqrNk/arcgis/rest/services/Deer_Mangement_Units_2022/FeatureServer/0",
+    "accessUrl": "https://services5.arcgis.com/IOshH1zLrIieqrNk/arcgis/rest/services/OFW_2026_2027_QA_Web_Map_View/FeatureServer/0",
+    "bmaUrl": "https://services5.arcgis.com/IOshH1zLrIieqrNk/arcgis/rest/services/STUBBLE_2026_2027_Public_View/FeatureServer/0",
+    "verifiedStatus": "verified_bulk",
+    "notes": "EXCELLENT BULK COVERAGE: Nebraska OCIO hosts the official 93-county Statewide Parcels File Geodatabase ZIP directly at gis.ne.gov/resources/CurrentParcels_ExternalUsers_2025.gdb.zip (207.93 MB, HTTP 200, valid PK zip, 1,154,898 parcels; note NE omits private owner names externally per statute, providing Ownership_Type + Parcel_URL to county assessor). WILDLIFE & ACCESS: All live NGPC 2026-2027 Public Access Atlas layers verified HTTP 200 on services5.arcgis.com/IOshH1zLrIieqrNk AND via Hub bulk shapefile downloads: Open Fields and Waters (OFW 2026-2027, 1,591 walk-in hunting/fishing polygons), Stubble Access Program (2026-2027, 125 upland access tracts in bmaUrl), NGPC Properties/WMAs (366 polygons on layer 268), BELF School Trust Lands (gis.ne.gov FeatureServer/0, 359,209 features — note BELF bulk SHP or attribute filter recommended because layer includes subdivided trust parcels), Conservation Partner Lands (68 polygons), Federal Lands PAA (115 polygons), and Deer Management Units (18 units; Elk, Antelope, Bighorn Sheep, Mt Lion, and Waterfowl units also live on same NGPC org). Note legacy maps.outdoornebraska.gov DNS is retired; use services5.arcgis.com/IOshH1zLrIieqrNk.",
+    "regions": [
+      {
+        "id": "r1",
+        "title": "Region 1 \u2014 Panhandle & Pine Ridge",
+        "subtitle": "Scottsbluff, Chadron, Alliance, Nebraska NF, Oglala National Grassland",
+        "bbox": [-104.08, 40.98, -102.05, 43.02]
+      },
+      {
+        "id": "r2",
+        "title": "Region 2 \u2014 Sandhills & Southwest",
+        "subtitle": "North Platte, Valentine, McCook, Samuel R. McKelvie NF, Niobrara River",
+        "bbox": [-102.05, 39.98, -99.80, 43.02]
+      },
+      {
+        "id": "r3",
+        "title": "Region 3 \u2014 Central & Platte Valley",
+        "subtitle": "Kearney, Grand Island, O'Neill, Rainwater Basin, Harlan County",
+        "bbox": [-99.80, 39.98, -97.55, 43.02]
+      },
+      {
+        "id": "r4",
+        "title": "Region 4 \u2014 Eastern & Missouri River",
+        "subtitle": "Omaha, Lincoln, Norfolk, Nebraska City, Indian Cave, Loess Hills",
+        "bbox": [-97.55, 39.98, -95.28, 43.02]
+      }
+    ],
+    "seedPlaces": [
+      ["Lincoln", "Lancaster County \u2022 NE Capital", "CITY", 40.8136, -96.7026],
+      ["Omaha", "Douglas County \u2022 Missouri River & Eastern NE", "CITY", 41.2565, -95.9345],
+      ["North Platte", "Lincoln County \u2022 Platte Valley & Sandhills Gateway", "CITY", 41.1239, -100.7654],
+      ["Valentine", "Cherry County \u2022 Sandhills & Niobrara River", "TOWN", 42.8728, -100.5510],
+      ["Chadron", "Dawes County \u2022 Pine Ridge & Nebraska NF", "TOWN", 42.8294, -102.9999],
+      ["Kearney", "Buffalo County \u2022 Central Platte & Rainwater Basin", "CITY", 40.6995, -99.0815]
+    ]
+  },
+  "or": {
+    "name": "Oregon",
+    "agency": "ODFW",
+    "unitLabel": "WMU",
+    "bbox": [-124.65, 41.97, -116.44, 46.32],
+    "coreSubtitle": "Oregon Land Management & BLM/USFS/DSL Public Lands, ODFW Wildlife Management Units, Wildlife Areas, Access & Habitat, TMAs & search",
+    "bulkParcelUrl": null,
+    "bulkParcelFormat": null,
+    "bulkPublicLandUrls": [
+      {
+        "url": "https://geohub.oregon.gov/api/download/v1/items/310ad022ac5f4ed39fe664fa0f88ad49/shapefile?layers=0",
+        "format": "SHP_ZIP",
+        "agency": "AUTO",
+        "name": "Oregon GEOHub Statewide Land Management & Ownership (3,218 polygons)",
+        "sizeMb": null
+      }
+    ],
+    "bulkGmuUrl": "https://geohub.oregon.gov/api/download/v1/items/8bfaa3a4e10e49dd9b0cc95693977e37/shapefile?layers=0",
+    "bulkGmuFormat": "SHP_ZIP",
+    "bulkAccessUrl": null,
+    "bulkAccessFormat": null,
+    "parcelUrls": [],
+    "regionalParcelFallbacks": [
+      {
+        "name": "Portland Metro RLIS Taxlots (Clackamas, Multnomah, Washington counties — 648,079 parcels, direct bulk SHP ZIP)",
+        "url": "https://www.arcgis.com/sharing/rest/content/items/9d3c396ffad44649bc7451465aa300f0/data",
+        "restUrl": "https://services2.arcgis.com/McQ0OlIABe29rJJy/arcgis/rest/services/Taxlots_(Public)/FeatureServer/3",
+        "format": "SHP_ZIP",
+        "sizeMb": 210.31,
+        "coverage": "counties_clackamas_multnomah_washington"
+      },
+      {
+        "name": "Deschutes County Taxlots & Assessor File Geodatabase (109,645 parcels, direct bulk FGDB ZIP)",
+        "url": "https://www.arcgis.com/sharing/rest/content/items/51de7b2dc69b4613bf0d4f91b49e146e/data",
+        "restUrl": "https://services1.arcgis.com/znO8Hz1SuVVohYhZ/arcgis/rest/services/Taxlots/FeatureServer/0",
+        "format": "FGDB_ZIP",
+        "sizeMb": 110.57,
+        "coverage": "county_deschutes"
+      },
+      {
+        "name": "Baker County Taxlot Shapefile (direct bulk SHP ZIP)",
+        "url": "https://www.arcgis.com/sharing/rest/content/items/f6e4cdf1f2cb4e9db571312bb7e58f76/data",
+        "format": "SHP_ZIP",
+        "sizeMb": 272.85,
+        "coverage": "county_baker"
+      },
+      {
+        "name": "Jackson County Taxlots (104,882 parcels, includes FEEOWNER)",
+        "url": "https://spatial.jacksoncountyor.gov/arcgis/rest/services/OpenData/ReferenceData/MapServer/3",
+        "format": "ARCGIS_REST",
+        "coverage": "county_jackson"
+      }
+    ],
+    "publicLandUrls": [
+      {
+        "url": "https://nrimp.dfw.state.or.us/arcgis/rest/services/ORHAM/ODFW_Wildlife_Areas/FeatureServer/0",
+        "agency": "ODFW"
+      },
+      {
+        "url": "https://services.arcgis.com/uUvqNMGPm7axC2dD/ArcGIS/rest/services/Ownership_Land_Management/FeatureServer/0",
+        "agency": "AUTO"
+      },
+      {
+        "url": "https://gis.blm.gov/orarcgis/rest/services/Land_Status/BLM_OR_Management_Ownership_Dissolve/MapServer/0",
+        "agency": "AUTO"
+      },
+      {
+        "url": "https://maps.dsl.state.or.us/arcgis/rest/services/SlisPublic/FeatureServer/0",
+        "agency": "ORDSL"
+      },
+      {
+        "url": "https://maps.prd.state.or.us/arcgis/rest/services/Land_ownership/Oregon_State_Parks/FeatureServer/0",
+        "agency": "OPRD"
+      }
+    ],
+    "gmuUrl": "https://nrimp.dfw.state.or.us/arcgis/rest/services/ODFW_Admin/WildlifeManagementUnits/FeatureServer/0",
+    "accessUrl": "https://nrimp.dfw.state.or.us/arcgis/rest/services/ORHAM/Access_and_Habitat_Areas/FeatureServer/0",
+    "bmaUrl": "https://nrimp.dfw.state.or.us/arcgis/rest/services/ORHAM/Travel_Management_Areas/FeatureServer/0",
+    "verifiedStatus": "verified_bulk_no_statewide_parcels",
+    "notes": "PARCELS GAP: Oregon lacks a free unified statewide queryable/downloadable parcel dataset because taxlots are maintained by 36 county assessors: DOR's ORMAP service (Secure/DOR_ORMAP/MapServer) returns HTTP 403 Forbidden, and ODF's TaxlotsDisplay/MapServer (36 county layers) exposes capabilities='Map' ONLY (Query disabled). Left bulkParcelUrl=null and parcelUrls=[] so the pipeline does not mislabel partial counties as statewide; 4 verified high-value regional/county bulk & REST fallbacks are listed in regionalParcelFallbacks (Portland Metro RLIS 3-county 210 MB SHP ZIP / 648k parcels, Deschutes 111 MB FGDB ZIP / 110k parcels, Baker 273 MB SHP ZIP, Jackson REST / 105k parcels with FEEOWNER). WILDLIFE & PUBLIC LANDS: ODFW WMUs (69 units) and Oregon GEOHub Land Management (3,218 polygons) have verified HTTP 200 Hub bulk SHP ZIPs plus live REST. ODFW's ORHAM FeatureServers on nrimp.dfw.state.or.us are tiny & single-request fast: ODFW Wildlife Areas (73 polygons), Access & Habitat Program (40 Welcome-to-Hunt private access properties), and Travel Management Areas (49 seasonal road-closure walk-in areas in bmaUrl). Supplemental state/federal ownership: BLM OR Management Ownership Dissolve (38,789 polygons), OR Dept of State Lands SLIS Public (14,470 polygons), and Oregon State Parks (422 polygons).",
+    "regions": [
+      {
+        "id": "r1",
+        "title": "Region 1 \u2014 Northwest & Willamette",
+        "subtitle": "Portland, Salem, Astoria, Tillamook, Mt. Hood NF, Siuslaw NF",
+        "bbox": [-124.65, 44.15, -121.40, 46.32]
+      },
+      {
+        "id": "r2",
+        "title": "Region 2 \u2014 Southwest & Cascade-Klamath",
+        "subtitle": "Eugene, Medford, Roseburg, Klamath Falls, Rogue River-Siskiyou & Umpqua NFs",
+        "bbox": [-124.65, 41.97, -121.40, 44.15]
+      },
+      {
+        "id": "r3",
+        "title": "Region 3 \u2014 Northeast & Blue Mountains",
+        "subtitle": "Bend, Pendleton, La Grande, Enterprise, Wallowa-Whitman, Umatilla & Ochoco NFs",
+        "bbox": [-121.40, 44.15, -116.44, 46.32]
+      },
+      {
+        "id": "r4",
+        "title": "Region 4 \u2014 Southeast & High Desert",
+        "subtitle": "Burns, Lakeview, Ontario, Steens Mountain, Malheur, Fremont-Winema NF, Owyhee",
+        "bbox": [-121.40, 41.97, -116.44, 44.15]
+      }
+    ],
+    "seedPlaces": [
+      ["Salem", "Marion County \u2022 OR Capital & Willamette Valley", "CITY", 44.9429, -123.0351],
+      ["Portland", "Multnomah County \u2022 Columbia Gorge & Mt. Hood NF", "CITY", 45.5152, -122.6784],
+      ["Bend", "Deschutes County \u2022 Central OR & Deschutes NF", "CITY", 44.0582, -121.3153],
+      ["La Grande", "Union County \u2022 Blue Mountains & Wallowa-Whitman NF", "CITY", 45.3246, -118.0877],
+      ["Burns", "Harney County \u2022 Steens Mountain & Malheur High Desert", "TOWN", 43.5863, -119.0541],
+      ["Medford", "Jackson County \u2022 Rogue Valley & Siskiyou Mountains", "CITY", 42.3265, -122.8756]
+    ]
+  },
+  "wa": {
+    "name": "Washington",
+    "agency": "WDFW",
+    "unitLabel": "GMU",
+    "bbox": [-124.80, 45.52, -116.88, 49.02],
+    "coreSubtitle": "All 39 WA counties parcels (WaTech FGDB), WDFW Wildlife Areas, Private Lands Hunting Access, WA DNR/RCO Public Lands, 2026 GMUs & search",
+    "bulkParcelUrl": "https://www.arcgis.com/sharing/rest/content/items/0f4c2ca4b589499c8df7779a01bef002/data",
+    "bulkParcelFormat": "FGDB_ZIP",
+    "bulkPublicLandUrls": [
+      {
+        "url": "https://geo.wa.gov/api/download/v1/items/54642c30a0f842f2b8603976b5625678/shapefile?layers=0",
+        "format": "SHP_ZIP",
+        "agency": "WDFW",
+        "name": "WDFW Wildlife Areas (33 wildlife areas)",
+        "sizeMb": null
+      },
+      {
+        "url": "https://data-wadnr.opendata.arcgis.com/api/download/v1/items/f0419317aee24072846efb73e75b0755/shapefile?layers=6",
+        "format": "SHP_ZIP",
+        "agency": "WADNR",
+        "name": "WA DNR Managed Land Parcels (18,844 state trust land parcels)",
+        "sizeMb": null
+      },
+      {
+        "url": "https://geo.wa.gov/api/download/v1/items/87a1642dbd1d4beab9758fc1d87eb17b/shapefile?layers=1",
+        "format": "SHP_ZIP",
+        "agency": "AUTO",
+        "name": "WA DNR Non-DNR Major Public Lands (6,413 federal/state/county/tribal polygons)",
+        "sizeMb": null
+      },
+      {
+        "url": "https://geo.wa.gov/api/download/v1/items/d296b58b0eae485fba2c55ab90e5908d/shapefile?layers=0",
+        "format": "SHP_ZIP",
+        "agency": "AUTO",
+        "name": "WA RCO Public Lands Inventory 2019 (31,789 comprehensive public land parcels)",
+        "sizeMb": null
+      }
+    ],
+    "bulkGmuUrl": "https://geo.wa.gov/api/download/v1/items/65685d864ee34d6b8ea758044fd4f512/shapefile?layers=0",
+    "bulkGmuFormat": "SHP_ZIP",
+    "bulkAccessUrl": "https://fortress.wa.gov/dfw/public/PublicDownload/wildlife/privateLandHunting/privateLandHunting.zip",
+    "bulkAccessFormat": "FGDB_ZIP",
+    "parcelUrls": [
+      "https://services.arcgis.com/jsIt88o09Q0r1j8h/arcgis/rest/services/Current_Parcels/FeatureServer/0"
+    ],
+    "parcelOutFields": "OBJECTID,FIPS_NR,COUNTY_NM,PARCEL_ID_NR,SITUS_ADDRESS,SITUS_CITY_NM,SITUS_ZIP_NR,LANDUSE_CD,VALUE_LAND,VALUE_BLDG,DATA_LINK",
+    "publicLandUrls": [
+      {
+        "url": "https://geodataservices.wdfw.wa.gov/arcgis/rest/services/WP_RealEstate/WildlifeAreas/FeatureServer/1",
+        "agency": "WDFW"
+      },
+      {
+        "url": "https://gis.dnr.wa.gov/site3/rest/services/Public_Boundaries/WADNR_PUBLIC_Cadastre_OpenData/MapServer/6",
+        "agency": "WADNR"
+      },
+      {
+        "url": "https://gis.dnr.wa.gov/site3/rest/services/Public_Boundaries/WADNR_PUBLIC_Major_Public_Lands_NonDNR/MapServer/1",
+        "agency": "AUTO"
+      },
+      {
+        "url": "https://services2.arcgis.com/TGEC20q86HQAeMS6/arcgis/rest/services/Public_Lands_Inventory_2/FeatureServer/0",
+        "agency": "AUTO"
+      }
+    ],
+    "gmuUrl": "https://geodataservices.wdfw.wa.gov/arcgis/rest/services/MapServices/SharedReferenceLayers/MapServer/0",
+    "accessUrl": "https://geodataservices.wdfw.wa.gov/arcgis/rest/services/MapServices/HOPubMapService1/MapServer/2",
+    "bmaUrl": "https://geodataservices.wdfw.wa.gov/arcgis/rest/services/MapServices/HOPubMapService1/MapServer/2",
+    "verifiedStatus": "verified_bulk",
+    "notes": "EXCELLENT BULK COVERAGE: WaTech Geospatial Services publishes all 39 WA counties (3,321,859 polygons, Parcels_2026) as a single direct File Geodatabase ZIP via AGOL item 0f4c2ca4b589499c8df7779a01bef002 (503.01 MB, HTTP 200, valid PK zip) — eliminates ~1,661 serial REST pages! Privacy caveat: WaTech omits personal owner names statewide (DATA_LINK points to each county assessor). WILDLIFE & ACCESS: WDFW 2026 Game Management Units (152 polygons) verified via geo.wa.gov bulk SHP ZIP and SharedReferenceLayers/MapServer/0 (layers 1-5 on the same service also hold Bighorn Sheep, Deer, Elk, Mountain Goat, and Moose Areas). WDFW Private Lands Hunting Access (Feel Free to Hunt, Register to Hunt, Hunt by Reservation) is verified both as bulk ZIP at fortress.wa.gov (713.26 MB — large because it bundles offline maps/assets alongside GIS data!) and as lightweight REST at HOPubMapService1/MapServer/2 (only 692 polygons, single-shot REST fetch takes <1s — prefer REST for fast vector-only builds!). Public lands: WDFW Wildlife Areas (33 areas, plus UnitBoundaries on layer 0), WA DNR Managed Land Parcels (18,844 trust land parcels), WA DNR Non-DNR Major Public Lands (6,413 polygons), and WA RCO Public Lands Inventory 2019 (31,789 polygons) — all verified HTTP 200 in both bulk SHP ZIP and REST.",
+    "regions": [
+      {
+        "id": "r1",
+        "title": "Region 1 \u2014 Olympic, Puget Sound & North Cascades",
+        "subtitle": "Seattle, Bellingham, Port Angeles, Olympic NF, Mt. Baker-Snoqualmie NF",
+        "bbox": [-124.80, 47.25, -120.85, 49.02]
+      },
+      {
+        "id": "r2",
+        "title": "Region 2 \u2014 Southwest & South Cascades",
+        "subtitle": "Tacoma, Olympia, Vancouver, Longview, Gifford Pinchot NF, Mt. St. Helens",
+        "bbox": [-124.80, 45.52, -120.85, 47.25]
+      },
+      {
+        "id": "r3",
+        "title": "Region 3 \u2014 Northeast & Okanogan-Colville",
+        "subtitle": "Spokane, Wenatchee, Omak, Colville, Okanogan-Wenatchee NF, Colville NF",
+        "bbox": [-120.85, 47.25, -116.88, 49.02]
+      },
+      {
+        "id": "r4",
+        "title": "Region 4 \u2014 Southeast, Columbia Basin & Blue Mtns",
+        "subtitle": "Yakima, Tri-Cities, Walla Walla, Ellensburg, Umatilla NF, Blue Mountains",
+        "bbox": [-120.85, 45.52, -116.88, 47.25]
+      }
+    ],
+    "seedPlaces": [
+      ["Olympia", "Thurston County \u2022 WA Capital & South Puget Sound", "CITY", 47.0379, -122.9007],
+      ["Seattle", "King County \u2022 Puget Sound & Mt. Baker-Snoqualmie NF", "CITY", 47.6062, -122.3321],
+      ["Spokane", "Spokane County \u2022 Eastern WA & Colville NF", "CITY", 47.6588, -117.4260],
+      ["Yakima", "Yakima County \u2022 Central WA & Oak Creek Wildlife Area", "CITY", 46.6021, -120.5059],
+      ["Wenatchee", "Chelan County \u2022 Okanogan-Wenatchee NF", "CITY", 47.4235, -120.3103],
+      ["Port Angeles", "Clallam County \u2022 Olympic Peninsula & Olympic NF", "CITY", 48.1181, -123.4307]
+    ]
+  }
+}

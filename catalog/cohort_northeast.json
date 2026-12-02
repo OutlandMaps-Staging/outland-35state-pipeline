@@ -1,0 +1,590 @@
+{
+  "ct": {
+    "name": "Connecticut",
+    "agency": "CT DEEP",
+    "unitLabel": "DMZ",
+    "bbox": [-73.75, 40.95, -71.75, 42.08],
+    "coreSubtitle": "All 169 CT municipalities CAMA/parcels, CT DEEP State Forests, WMAs, Hunting Areas, DMZs & search",
+    "bulkParcelUrl": "https://data.ct.gov/api/views/ibe8-9i3q/files/a6cf8a35-1407-4981-951c-05ca75c11e7c?download=true&filename=2026_Parcel_Layer.zip",
+    "bulkParcelFormat": "fgdb_zip",
+    "bulkParcelBytes": 233033591,
+    "bulkParcelAcceptRanges": true,
+    "bulkPublicLandUrls": [
+      {
+        "url": "https://hub.arcgis.com/api/v3/datasets/ce4e1d1825154603b9b48d861bb050ff_0/downloads/data?format=fgdb&spatialRefId=4326",
+        "format": "fgdb_zip",
+        "agency": "CTDEEP",
+        "name": "CT DEEP Property (State Parks, Forests, WMAs)",
+        "acceptRanges": false
+      }
+    ],
+    "bulkGmuUrl": null,
+    "bulkAccessUrl": "https://hub.arcgis.com/api/v3/datasets/3df3c20f4f2d415a8d728525c1d6d3f6_0/downloads/data?format=geojson&spatialRefId=4326",
+    "supplementaryBulkUrls": {
+      "parcelHubFgdbMirror": "https://hub.arcgis.com/api/v3/datasets/82a733423a244c43a9d4bf552954cea9_0/downloads/data?format=fgdb&spatialRefId=4326"
+    },
+    "parcelUrls": [
+      "https://services3.arcgis.com/3FL1kr7L4LvwA2Kb/arcgis/rest/services/Connecticut_CAMA_and_Parcel_Layer/FeatureServer/0"
+    ],
+    "parcelFieldHints": {
+      "owner": ["Owner", "Co_Owner"],
+      "address": ["Location", "Location_1"],
+      "acres": ["Land_Acres"],
+      "id": ["Parcel_ID"],
+      "muni": ["Town_Name"]
+    },
+    "publicLandUrls": [
+      {
+        "url": "https://services1.arcgis.com/FjPcSmEFuDYlIdKC/arcgis/rest/services/Connecticut_DEEP_Property/FeatureServer/0",
+        "agency": "CTDEEP"
+      },
+      {
+        "url": "https://services1.arcgis.com/FjPcSmEFuDYlIdKC/arcgis/rest/services/Connecticut_Open_for_Hunting_New_Schema/FeatureServer/0",
+        "agency": "CTDEEP"
+      }
+    ],
+    "gmuUrl": "https://services1.arcgis.com/FjPcSmEFuDYlIdKC/arcgis/rest/services/Deer_Turkey_Management_Zones/FeatureServer/0",
+    "accessUrl": "https://services1.arcgis.com/FjPcSmEFuDYlIdKC/arcgis/rest/services/DEEP_Property_Access_Locations/FeatureServer/0",
+    "bmaUrl": null,
+    "regions": [
+      {
+        "id": "r1",
+        "title": "Region 1 — Western & Litchfield Hills",
+        "subtitle": "Torrington, Danbury, New Haven, Housatonic SF, Mohawk SF, Northwest Highlands",
+        "bbox": [-73.75, 40.95, -72.65, 42.08]
+      },
+      {
+        "id": "r2",
+        "title": "Region 2 — Central & Eastern Highlands",
+        "subtitle": "Hartford, Willimantic, Norwich, Pachaug SF, Cockaponset SF, Quiet Corner",
+        "bbox": [-72.80, 41.15, -71.75, 42.08]
+      }
+    ],
+    "seedPlaces": [
+      ["Hartford", "Hartford County • CT Capital", "CITY", 41.7658, -72.6734],
+      ["Torrington", "Litchfield County • Northwest Highlands & Mohawk SF", "CITY", 41.8007, -73.1212],
+      ["Willimantic", "Windham County • Eastern Highlands & Natchaug SF", "TOWN", 41.7107, -72.2081],
+      ["New Haven", "New Haven County • South-Central Coast", "CITY", 41.3083, -72.9279],
+      ["Norwich", "New London County • Pachaug State Forest & SE CT", "CITY", 41.5243, -72.0759]
+    ],
+    "verifiedStatus": "verified",
+    "verifiedDate": "2026-12-02",
+    "notes": "Statewide 2026 CAMA & Parcels cover all 169 CT municipalities (1,320,686 polygons with Owner, Location, Land_Acres). Primary bulkParcelUrl is CT GIS Office 2026_Parcel_Layer.zip on data.ct.gov (233.03 MB FileGDB State_COG_Parcels.gdb, AWS S3-backed, Accept-Ranges: bytes); IMPORTANT: Socrata signed blob URL returns HTTP 403 to HEAD but HTTP 200/206 with valid ZIP magic PK\\x03\\x04 on GET/Range — ArcGIS Hub V3 FGDB mirror (supplementaryBulkUrls.parcelHubFgdbMirror) also verified HTTP 200 on both HEAD and GET. CT DEEP Deer & Turkey Management Zones (gmuUrl) has only 13 polygons (single REST request, maxRecordCount=2000). Additional verified CT DEEP layers: Areas_Closed_to_Hunting/FeatureServer/0 (385 polygons), Access_Test/FeatureServer/0 (380 hunting access points), Connecticut_DEEP_Boat_Launches/FeatureServer/0 (117 boat launches)."
+  },
+  "ma": {
+    "name": "Massachusetts",
+    "agency": "MassWildlife",
+    "unitLabel": "WMZ",
+    "bbox": [-73.55, 41.20, -69.88, 42.92],
+    "coreSubtitle": "All 351 MA cities/towns Level 3 parcels, MassGIS OpenSpace, MassWildlife Lands, 15 WMZs & search",
+    "bulkParcelUrl": "https://s3.us-east-1.amazonaws.com/download.massgis.digital.mass.gov/shapefiles/l3parcels/Statewide_parcels_SHP.zip",
+    "bulkParcelFormat": "shapefile_zip",
+    "bulkParcelBytes": 1062585952,
+    "bulkParcelAcceptRanges": true,
+    "bulkPublicLandUrls": [
+      {
+        "url": "https://s3.us-east-1.amazonaws.com/download.massgis.digital.mass.gov/gdbs/openspace_gdb.zip",
+        "format": "fgdb_zip",
+        "agency": "MASSGIS",
+        "name": "MassGIS Protected and Recreational OpenSpace (DCR, MassWildlife, Federal, Municipal)",
+        "sizeBytes": 184010411,
+        "acceptRanges": true
+      },
+      {
+        "url": "https://hub.arcgis.com/api/v3/datasets/88ec580de1f441f2a655559117d8d683_0/downloads/data?format=fgdb&spatialRefId=4326",
+        "format": "fgdb_zip",
+        "agency": "MASSWILDLIFE",
+        "name": "MassWildlife Lands (WMAs & Wildlife Sanctuaries)",
+        "acceptRanges": false
+      }
+    ],
+    "bulkGmuUrl": "https://hub.arcgis.com/api/v3/datasets/bb9470244f51477da94bca5d41898601_0/downloads/data?format=geojson&spatialRefId=4326",
+    "bulkAccessUrl": "https://s3.us-east-1.amazonaws.com/download.massgis.digital.mass.gov/shapefiles/state/ofba.zip",
+    "supplementaryBulkUrls": {
+      "parcelAggregateFgdbZip": "https://s3.us-east-1.amazonaws.com/download.massgis.digital.mass.gov/gdbs/l3parcels/L3_AGGREGATE_FGDB_20260702.zip",
+      "openspaceShapefileZip": "https://s3.us-east-1.amazonaws.com/download.massgis.digital.mass.gov/shapefiles/state/openspace.zip"
+    },
+    "parcelUrls": [
+      "https://services1.arcgis.com/hGdibHYSPO59RG1h/arcgis/rest/services/Massachusetts_Property_Tax_Parcels/FeatureServer/0"
+    ],
+    "parcelFieldHints": {
+      "owner": ["OWNER1", "OWN_CO"],
+      "address": ["SITE_ADDR", "LOCATION"],
+      "acres": ["LOT_SIZE"],
+      "id": ["LOC_ID", "MAP_PAR_ID"],
+      "muni": ["TOWN_ID"]
+    },
+    "publicLandUrls": [
+      {
+        "url": "https://arcgisserver.digital.mass.gov/arcgisserver/rest/services/AGOL/openspace/FeatureServer/0",
+        "agency": "MASSGIS"
+      },
+      {
+        "url": "https://services1.arcgis.com/7iJyYTjCtKsZS1LR/arcgis/rest/services/MassWildlifeLands/FeatureServer/0",
+        "agency": "MASSWILDLIFE"
+      }
+    ],
+    "gmuUrl": "https://services1.arcgis.com/7iJyYTjCtKsZS1LR/arcgis/rest/services/WildlifeManagementZones/FeatureServer/0",
+    "accessUrl": "https://services1.arcgis.com/hGdibHYSPO59RG1h/arcgis/rest/services/Office_of_Fishing_and_Boating_Access_Sites/FeatureServer/0",
+    "bmaUrl": null,
+    "regions": [
+      {
+        "id": "r1",
+        "title": "Region 1 — Berkshires & Pioneer Valley",
+        "subtitle": "Pittsfield, Greenfield, Northampton, October Mountain & Savoy Mountain SF",
+        "bbox": [-73.55, 41.95, -72.25, 42.92]
+      },
+      {
+        "id": "r2",
+        "title": "Region 2 — Central & Quabbin",
+        "subtitle": "Worcester, Athol, Springfield, Quabbin Reservoir & Ware River Watershed",
+        "bbox": [-72.45, 41.95, -71.30, 42.75]
+      },
+      {
+        "id": "r3",
+        "title": "Region 3 — Eastern, Cape & Islands",
+        "subtitle": "Boston, Plymouth, Cape Cod, Martha's Vineyard, Myles Standish SF",
+        "bbox": [-71.50, 41.20, -69.88, 42.92]
+      }
+    ],
+    "seedPlaces": [
+      ["Boston", "Suffolk County • MA Capital", "CITY", 42.3601, -71.0589],
+      ["Pittsfield", "Berkshire County • Berkshires & October Mountain SF", "CITY", 42.4501, -73.2454],
+      ["Worcester", "Worcester County • Central MA & Quabbin Region", "CITY", 42.2626, -71.8023],
+      ["Greenfield", "Franklin County • Pioneer Valley & Mohawk Trail", "CITY", 42.5879, -72.5995],
+      ["Plymouth", "Plymouth County • Myles Standish SF & South Shore", "TOWN", 41.9584, -70.6673]
+    ],
+    "verifiedStatus": "verified",
+    "verifiedDate": "2026-12-02",
+    "notes": "Direct AWS S3 bulk downloads from MassGIS (no requester-pays, Accept-Ranges: bytes). Statewide_parcels_SHP.zip (1.06 GB, Last-Modified 2026-11-27) contains L3_TAXPAR_POLY_ASSESS_EAST.shp + L3_TAXPAR_POLY_ASSESS_WEST.shp pre-joined with MassGIS Level 3 Assessors' fields across all 351 MA cities/towns (2,560,119 polygons; much leaner than the 8.53 GB per-town L3_AGGREGATE_FGDB_20260702.zip also listed in supplementaryBulkUrls). OpenSpace bulk FGDB (184.01 MB, Jul 2026, 61,486 polygons) covers DCR State Forests/Parks, MassWildlife WMAs, federal, municipal, and land trust lands; MassWildlifeLands (484 polygons) and WildlifeManagementZones (15 WMZs, field DMZ) verified in both Hub V3 bulk and REST. Additional verified access layer: MassWildlife DFW_Parking_for_Recreation_Maps_V3_view/FeatureServer/0 (447 parking sites)."
+  },
+  "me": {
+    "name": "Maine",
+    "agency": "MDIFW",
+    "unitLabel": "WMD",
+    "bbox": [-71.12, 42.95, -66.90, 47.50],
+    "coreSubtitle": "Maine GeoLibrary Organized + MRS Unorganized Territory parcels, MDIFW WMAs, Conserved Lands & 29 WMDs",
+    "bulkParcelUrl": "https://www.arcgis.com/sharing/rest/content/items/54cdfff41b214264997d291b76d69886/data",
+    "bulkParcelFormat": "fgdb_zip",
+    "bulkParcelBytes": 198039726,
+    "bulkParcelAcceptRanges": true,
+    "bulkPublicLandUrls": [
+      {
+        "url": "https://hub.arcgis.com/api/v3/datasets/ad59f27a21f24f19bb005868a04b65a3_0/downloads/data?format=fgdb&spatialRefId=4326",
+        "format": "fgdb_zip",
+        "agency": "MEBPL",
+        "name": "Maine Conserved Lands All (Public Reserved Lands, MDIFW WMAs, State Parks, Federal, Land Trusts)",
+        "acceptRanges": false
+      }
+    ],
+    "bulkGmuUrl": "https://hub.arcgis.com/api/v3/datasets/23d48d9e32294c8d9bf86d52a877b2f2_0/downloads/data?format=geojson&spatialRefId=4326",
+    "bulkAccessUrl": "https://hub.arcgis.com/api/v3/datasets/4885d9da3289434bb8d3244448be22c4_0/downloads/data?format=geojson&spatialRefId=4326",
+    "parcelUrls": [
+      "https://services1.arcgis.com/RbMX0mRVOFNTdLzd/arcgis/rest/services/Maine_Parcels_Organized_Towns/FeatureServer/10",
+      "https://gis.maine.gov/mapservices/rest/services/mrs/Maine_Parcels_Unorganized_Territory/FeatureServer/0"
+    ],
+    "parcelFieldHints": {
+      "owner": [],
+      "address": ["PROP_LOC", "AREANAME"],
+      "acres": ["CACREAGE", "TOTACRES"],
+      "id": ["STATE_ID", "MAP_BK_LOT", "PID"],
+      "muni": ["TOWN", "COUNTY"]
+    },
+    "publicLandUrls": [
+      {
+        "url": "https://services1.arcgis.com/RbMX0mRVOFNTdLzd/arcgis/rest/services/Maine_Conserved_Lands_All/FeatureServer/0",
+        "agency": "MEBPL"
+      },
+      {
+        "url": "https://services1.arcgis.com/RbMX0mRVOFNTdLzd/arcgis/rest/services/MaineDIFW_WildlifeManagementAreas/FeatureServer/0",
+        "agency": "MDIFW"
+      }
+    ],
+    "gmuUrl": "https://services1.arcgis.com/RbMX0mRVOFNTdLzd/arcgis/rest/services/WMD/FeatureServer/0",
+    "accessUrl": "https://services1.arcgis.com/RbMX0mRVOFNTdLzd/arcgis/rest/services/WMA_AccessPoints/FeatureServer/0",
+    "bmaUrl": null,
+    "regions": [
+      {
+        "id": "r1",
+        "title": "Region 1 — Northern Aroostook & Allagash",
+        "subtitle": "Presque Isle, Fort Kent, Baxter State Park, Allagash Wilderness Waterway",
+        "bbox": [-70.35, 45.75, -67.70, 47.50]
+      },
+      {
+        "id": "r2",
+        "title": "Region 2 — Western Mountains & Moosehead",
+        "subtitle": "Rangeley, Greenville, Jackman, Moosehead Lake, White Mountain NF",
+        "bbox": [-71.12, 44.30, -68.90, 46.20]
+      },
+      {
+        "id": "r3",
+        "title": "Region 3 — Central & Downeast",
+        "subtitle": "Bangor, Machias, Calais, Ellsworth, Acadia & Downeast Lakes",
+        "bbox": [-69.20, 44.20, -66.90, 46.05]
+      },
+      {
+        "id": "r4",
+        "title": "Region 4 — Southern & Midcoast",
+        "subtitle": "Portland, Augusta, Lewiston, Camden, Kennebec Valley",
+        "bbox": [-71.12, 42.95, -68.60, 44.65]
+      }
+    ],
+    "seedPlaces": [
+      ["Augusta", "Kennebec County • ME Capital", "CITY", 44.3106, -69.7795],
+      ["Bangor", "Penobscot County • Central & Downeast Gateway", "CITY", 44.8016, -68.7712],
+      ["Portland", "Cumberland County • Southern Maine Coast", "CITY", 43.6591, -70.2568],
+      ["Presque Isle", "Aroostook County • North Woods & Crown of Maine", "CITY", 46.6812, -68.0159],
+      ["Greenville", "Piscataquis County • Moosehead Lake & North Woods", "TOWN", 45.4648, -69.5978],
+      ["Rangeley", "Franklin County • Western Mountains & Lakes", "TOWN", 44.9648, -70.6426]
+    ],
+    "verifiedStatus": "verified",
+    "verifiedDate": "2026-12-02",
+    "notes": "Maine parcels split cleanly into two official state datasets: (1) Organized Towns bulk FGDB ZIP (198.04 MB parcelsAGOL.gdb.zip, HTTP 200, Accept-Ranges: bytes, containing Maine_Parcels_Organized_Towns 708,382 polygons + Parcels_ADB assessor table; REST layer is FeatureServer/10 — caveat: voluntary municipal submissions mean minor town-level gaps and infrequent assessor refreshes); (2) Unorganized Territory / LUPC North Woods parcels via MRS FeatureServer/0 (36,875 polygons, maxRecordCount=2000 = only 19 REST pages, also supports Query,Extract). Combine BOTH for statewide Maine coverage! MDIFW WMDs (29 districts across 40 polygons, field IDENTIFIER), Maine Conserved Lands (12,851 polygons), MDIFW WMAs (1,343 polygons), and WMA Access Points (168 points) all verified HTTP 200. Additional verified boat launch layer: Maine_GeoLibrary_Structure/FeatureServer/1 (578 boat launches)."
+  },
+  "nh": {
+    "name": "New Hampshire",
+    "agency": "NHFG",
+    "unitLabel": "WMU",
+    "bbox": [-72.60, 42.68, -70.60, 45.32],
+    "coreSubtitle": "NH GRANIT Parcel Mosaic, Conservation & Public Lands, White Mountain NF, NHFG WMAs, WMUs & access",
+    "bulkParcelUrl": "https://ftp.granit.unh.edu/GRANIT_Data/Vector_Data/Administrative_and_Political_Boundaries/ParcelMosaic/20260601_NHParcelMosaic_Distributed_Geodatabase.zip",
+    "bulkParcelFormat": "fgdb_zip",
+    "bulkParcelBytes": 290404408,
+    "bulkParcelAcceptRanges": true,
+    "bulkPublicLandUrls": [
+      {
+        "url": "https://ftp.granit.unh.edu/GRANIT_Data/Vector_Data/Environment_and_Conservation/d-conservation/consnh.zip",
+        "format": "shapefile_zip",
+        "agency": "NHGRANIT",
+        "name": "NH Conservation & Public Lands (White Mountain NF, State Forests/Parks, NHFG WMAs, Local/NGO)",
+        "sizeBytes": 10295684,
+        "acceptRanges": true
+      }
+    ],
+    "bulkGmuUrl": null,
+    "bulkAccessUrl": "https://ftp.granit.unh.edu/GRANIT_Data/Vector_Data/Cultural_Society_and_Demographic/d-access_sites/nh_access_sites.zip",
+    "parcelUrls": [
+      "https://nhgeodata.unh.edu/hosting/rest/services/Hosted/CAD_ParcelMosaic/FeatureServer/1"
+    ],
+    "parcelFieldHints": {
+      "owner": [],
+      "address": ["streetaddress"],
+      "acres": ["SHAPE__Area"],
+      "id": ["nh_gis_id", "pid", "displayid"],
+      "muni": ["town", "countyid"]
+    },
+    "publicLandUrls": [
+      {
+        "url": "https://nhgeodata.unh.edu/hosting/rest/services/Hosted/EC_Conservation/FeatureServer/6",
+        "agency": "NHGRANIT"
+      },
+      {
+        "url": "https://services8.arcgis.com/hg1B9Egwk1I5p300/arcgis/rest/services/State_Lands_View/FeatureServer/0",
+        "agency": "NHFG"
+      },
+      {
+        "url": "https://services8.arcgis.com/hg1B9Egwk1I5p300/arcgis/rest/services/NHFG_WMA_online/FeatureServer/2",
+        "agency": "NHFG"
+      }
+    ],
+    "gmuUrl": "https://services8.arcgis.com/hg1B9Egwk1I5p300/arcgis/rest/services/WMU/FeatureServer/0",
+    "accessUrl": "https://services8.arcgis.com/hg1B9Egwk1I5p300/arcgis/rest/services/nh_access_sites/FeatureServer/0",
+    "bmaUrl": null,
+    "regions": [
+      {
+        "id": "r1",
+        "title": "Region 1 — Great North Woods & White Mountains",
+        "subtitle": "Pittsburg, Berlin, Littleton, Conway, White Mountain NF, Connecticut Lakes",
+        "bbox": [-72.10, 43.80, -70.95, 45.32]
+      },
+      {
+        "id": "r2",
+        "title": "Region 2 — Lakes & Dartmouth-Sunapee",
+        "subtitle": "Laconia, Lebanon, Plymouth, Lake Winnipesaukee, Cardigan SF",
+        "bbox": [-72.55, 43.25, -70.90, 44.00]
+      },
+      {
+        "id": "r3",
+        "title": "Region 3 — Southern, Monadnock & Seacoast",
+        "subtitle": "Concord, Manchester, Keene, Portsmouth, Pawtuckaway & Pisgah SP",
+        "bbox": [-72.60, 42.68, -70.60, 43.40]
+      }
+    ],
+    "seedPlaces": [
+      ["Concord", "Merrimack County • NH Capital", "CITY", 43.2081, -71.5376],
+      ["Littleton", "Grafton County • White Mountain NF", "TOWN", 44.3062, -71.7701],
+      ["Berlin", "Coos County • North Country & Androscoggin Valley", "CITY", 44.4687, -71.1851],
+      ["Laconia", "Belknap County • Lakes Region", "CITY", 43.5279, -71.4704],
+      ["Keene", "Cheshire County • Monadnock Region", "CITY", 42.9337, -72.2781]
+    ],
+    "verifiedStatus": "verified",
+    "verifiedDate": "2026-12-02",
+    "notes": "Direct UNH GRANIT HTTPS FTP bulk downloads verified HTTP 200 with Accept-Ranges: bytes: (1) 20260601_NHParcelMosaic_Distributed_Geodatabase.zip (290.40 MB, Jun 2026, 617,124 polygons + NH DRA CAMA attribute tables — REST FeatureServer/1 exposes geometry/streetaddress/IDs without private owner names, so bulk FGDB is strongly preferred); (2) consnh.zip (10.30 MB, Jul 2026, 13,502 Conservation/Public Lands polygons); (3) nh_access_sites.zip (135 KB, Aug 2026, 967 public water access points). NHFG WMUs (gmuUrl) has only 24 polygons (WMU A-M with WMUDEER/WMUBEAR/WMUMOOSE, single REST call); NHFG_WMA_online/FeatureServer/2 has 127 WMA polygons (and layer /0 has 360 WMA Parking/Gates/Kiosks points); State_Lands_View/FeatureServer/0 has 825 NHFG+DNCR state land polygons."
+  },
+  "ny": {
+    "name": "New York",
+    "agency": "NYSDEC",
+    "unitLabel": "WMU",
+    "bbox": [-79.80, 40.48, -71.80, 45.05],
+    "coreSubtitle": "NYS Statewide Tax Parcels (38 public polygon counties + 62-county centroids), NYSDEC Lands, WMAs, 92 WMUs & access",
+    "bulkParcelUrl": "https://gisdata.ny.gov/GISData/State/Parcels/NYS-Tax-Parcels.zip",
+    "bulkParcelFormat": "fgdb_zip",
+    "bulkParcelBytes": 801888280,
+    "bulkParcelAcceptRanges": true,
+    "bulkPublicLandUrls": [
+      {
+        "url": "https://hub.arcgis.com/api/v3/datasets/84b4cce8a8974c31a1c5584540f3aaae_0/downloads/data?format=geojson&spatialRefId=4326",
+        "format": "geojson",
+        "agency": "NYSDEC",
+        "name": "NYS DEC Lands (Adirondack/Catskill Forest Preserve, State Forests, WMAs, Unique Areas)",
+        "acceptRanges": false
+      },
+      {
+        "url": "https://hub.arcgis.com/api/v3/datasets/86b2d95b3dd54aafad1c1fcf95f09cdc_0/downloads/data?format=geojson&spatialRefId=4326",
+        "format": "geojson",
+        "agency": "NYSDEC",
+        "name": "NYSDEC Conservation Easements (Public Recreation Access)",
+        "acceptRanges": false
+      },
+      {
+        "url": "https://hub.arcgis.com/api/v3/datasets/17994e0b601e40ab8d52504971304d36_0/downloads/data?format=geojson&spatialRefId=4326",
+        "format": "geojson",
+        "agency": "NYOPRHP",
+        "name": "NY State Park Properties",
+        "acceptRanges": false
+      }
+    ],
+    "bulkGmuUrl": "https://hub.arcgis.com/api/v3/datasets/fb5f181f7ee440409487f86a06371972_0/downloads/data?format=geojson&spatialRefId=4326",
+    "bulkAccessUrl": "https://hub.arcgis.com/api/v3/datasets/56199962d12a4187b882b5b87af9d52b_0/downloads/data?format=geojson&spatialRefId=4326",
+    "supplementaryBulkUrls": {
+      "parcelCentroidPointsAll62Counties": "https://gisdata.ny.gov/GISData/State/Parcels/NYS-Tax-Parcel-Centroid-Points.gdb.zip",
+      "parcelStateOwnedPolygons": "https://gisdata.ny.gov/GISData/State/Parcels/NYS-Tax-Parcels-State-Owned.gdb.zip"
+    },
+    "parcelUrls": [
+      "https://nysgeohub.ny.gov/arcgis/rest/services/Parcels/NYS_Tax_Parcels_Public/FeatureServer/1",
+      "https://nysgeohub.ny.gov/arcgis/rest/services/Parcels/NYS_Tax_Parcels_State_Owned/FeatureServer/0"
+    ],
+    "parcelFieldHints": {
+      "owner": ["PRIMARY_OWNER", "ADD_OWNER"],
+      "address": ["PARCEL_ADDR", "MAIL_ADDR"],
+      "acres": ["ACRES", "CALC_ACRES"],
+      "id": ["SBL", "PRINT_KEY"],
+      "muni": ["COUNTY_NAME", "MUNI_NAME"]
+    },
+    "publicLandUrls": [
+      {
+        "url": "https://services6.arcgis.com/DZHaqZm9cxOD4CWM/arcgis/rest/services/NYS_DEC_Lands/FeatureServer/0",
+        "agency": "NYSDEC"
+      },
+      {
+        "url": "https://services6.arcgis.com/DZHaqZm9cxOD4CWM/arcgis/rest/services/Wildlife_Management_Areas/FeatureServer/17",
+        "agency": "NYSDEC"
+      },
+      {
+        "url": "https://services6.arcgis.com/DZHaqZm9cxOD4CWM/arcgis/rest/services/Conservation_Easements/FeatureServer/1",
+        "agency": "NYSDEC"
+      },
+      {
+        "url": "https://services.arcgis.com/1xFZPtKn1wKC6POA/arcgis/rest/services/NY_State_Park_Properties/FeatureServer/0",
+        "agency": "NYOPRHP"
+      },
+      {
+        "url": "https://services.arcgis.com/1xFZPtKn1wKC6POA/arcgis/rest/services/NY_State_Parks_Hunting_Areas_2_view/FeatureServer/1",
+        "agency": "NYOPRHP"
+      }
+    ],
+    "gmuUrl": "https://services6.arcgis.com/DZHaqZm9cxOD4CWM/arcgis/rest/services/Wildlife_Management_Units/FeatureServer/0",
+    "accessUrl": "https://services6.arcgis.com/DZHaqZm9cxOD4CWM/arcgis/rest/services/Boat_Launch_Sites/FeatureServer/4",
+    "bmaUrl": null,
+    "regions": [
+      {
+        "id": "r1",
+        "title": "Region 1 — Adirondacks & North Country",
+        "subtitle": "Lake Placid, Saranac Lake, Watertown, Tug Hill, Adirondack Forest Preserve",
+        "bbox": [-76.50, 43.10, -73.25, 45.05]
+      },
+      {
+        "id": "r2",
+        "title": "Region 2 — Western NY & Niagara",
+        "subtitle": "Buffalo, Jamestown, Olean, Allegany SP, Zoar Valley, Chautauqua",
+        "bbox": [-79.80, 41.98, -77.60, 43.45]
+      },
+      {
+        "id": "r3",
+        "title": "Region 3 — Finger Lakes & Central NY",
+        "subtitle": "Rochester, Syracuse, Ithaca, Montezuma, Finger Lakes NF, Pharsalia",
+        "bbox": [-77.80, 42.20, -75.30, 43.60]
+      },
+      {
+        "id": "r4",
+        "title": "Region 4 — Southern Tier",
+        "subtitle": "Binghamton, Elmira, Corning, Hornell, Connecticut Hill WMA",
+        "bbox": [-78.00, 41.98, -75.00, 42.60]
+      },
+      {
+        "id": "r5",
+        "title": "Region 5 — Catskills, Capital & Hudson Valley",
+        "subtitle": "Albany, Kingston, Monticello, Catskill Forest Preserve, Taconic",
+        "bbox": [-75.50, 41.20, -73.25, 43.30]
+      },
+      {
+        "id": "r6",
+        "title": "Region 6 — Lower Hudson, NYC & Long Island",
+        "subtitle": "White Plains, Riverhead, Montauk, Pine Barrens, Long Island",
+        "bbox": [-74.30, 40.48, -71.80, 41.45]
+      }
+    ],
+    "seedPlaces": [
+      ["Albany", "Albany County • NY Capital & Hudson Valley", "CITY", 42.6526, -73.7562],
+      ["Saranac Lake", "Franklin County • Adirondack Park High Peaks", "TOWN", 44.3295, -74.1313],
+      ["Syracuse", "Onondaga County • Central NY & Finger Lakes", "CITY", 43.0481, -76.1474],
+      ["Buffalo", "Erie County • Western NY & Lake Erie", "CITY", 42.8864, -78.8784],
+      ["Binghamton", "Broome County • Southern Tier", "CITY", 42.0987, -75.9180],
+      ["Kingston", "Ulster County • Catskill Mountains & Hudson Valley", "CITY", 41.9270, -73.9974],
+      ["Riverhead", "Suffolk County • Long Island & Pine Barrens", "TOWN", 40.9170, -72.6620]
+    ],
+    "verifiedStatus": "verified",
+    "verifiedDate": "2026-12-02",
+    "notes": "COUNTY OPT-OUT DISCLOSURE: NYS-Tax-Parcels.zip (801.89 MB FileGDB NYS_2025_Tax_Parcels_Public_2605.gdb, Oct 2026, Accept-Ranges: bytes, 3,827,530 polygons) covers 38 of 62 NY counties that authorize public polygon redistribution. The 24 polygon opt-out counties (verified live against FeatureServer/0 Footprint) are: Allegany, Cattaraugus, Chemung, Chenango, Clinton, Columbia, Delaware, Dutchess, Essex, Franklin, Fulton, Herkimer, Jefferson, Madison, Monroe, Nassau, Niagara, Orleans, Saratoga, Schenectady, Schoharie, Seneca, Washington, Yates. MITIGATION: supplementaryBulkUrls.parcelCentroidPointsAll62Counties (562.76 MB FileGDB ZIP, 5,510,061 points) covers ALL 62 NY counties with full ORPTS assessment/owner attributes, and parcelStateOwnedPolygons (19.23 MB FileGDB ZIP, 35,892 polygons) covers state-owned parcel polygons statewide. NYSDEC Lands (3,240 polygons), WMAs (layer 17, 132 polygons), Conservation Easements (layer 1, 93 polygons), 92 WMUs (layer 0), Boat Launches (layer 4, 904 points), Public Fishing Parking Areas (Public_Fishing_Parking_Areas/FeatureServer/2, 651 points), PFR Stream Access (dil_water_activities/MapServer/2, 3,811 polygons), and NY State Parks Properties (291) & Hunting Areas (layer 1, 135) all verified HTTP 200."
+  },
+  "ri": {
+    "name": "Rhode Island",
+    "agency": "RIDEM",
+    "unitLabel": "DMZ",
+    "bbox": [-71.92, 41.12, -71.10, 42.03],
+    "coreSubtitle": "RIDEM Statewide Tax Parcels, State & Local Conservation Lands, State Hunting Lands, 4 DMZs & access",
+    "bulkParcelUrl": null,
+    "bulkParcelFormat": null,
+    "bulkPublicLandUrls": [],
+    "bulkGmuUrl": null,
+    "bulkAccessUrl": null,
+    "parcelUrls": [
+      "https://risegis.ri.gov/hosting/rest/services/RIDEM/Tax_Parcels/MapServer/0"
+    ],
+    "parcelFieldHints": {
+      "owner": [],
+      "address": ["E911Desc"],
+      "acres": ["Acres"],
+      "id": ["PlatLot"],
+      "muni": ["TownCode"]
+    },
+    "publicLandUrls": [
+      {
+        "url": "https://services2.arcgis.com/S8zZg9pg23JUEexQ/arcgis/rest/services/ENV_Conservation_Lands_State_spf/FeatureServer/0",
+        "agency": "RIDEM"
+      },
+      {
+        "url": "https://services2.arcgis.com/S8zZg9pg23JUEexQ/arcgis/rest/services/ENV_Conservation_Lands_Local_spf/FeatureServer/0",
+        "agency": "LOCAL"
+      },
+      {
+        "url": "https://risegis.ri.gov/hosting/rest/services/RIDEM/Outdoor_Recreation_Map_v4/FeatureServer/19",
+        "agency": "RIDEM"
+      },
+      {
+        "url": "https://risegis.ri.gov/hosting/rest/services/RIDEM/Outdoor_Recreation_Map_v4/FeatureServer/20",
+        "agency": "RIDEM"
+      }
+    ],
+    "gmuUrl": "https://risegis.ri.gov/hosting/rest/services/RIDEM/Outdoor_Recreation_Map_v4/FeatureServer/11",
+    "accessUrl": "https://services2.arcgis.com/S8zZg9pg23JUEexQ/arcgis/rest/services/HYDRO_Fishing_Boating_Access_2024_spf/FeatureServer/0",
+    "bmaUrl": null,
+    "regions": [
+      {
+        "id": "r1",
+        "title": "Region 1 — Statewide Rhode Island",
+        "subtitle": "Providence, Arcadia MA, Big River MA, George Washington MA, Narragansett Bay, Block Island",
+        "bbox": [-71.92, 41.12, -71.10, 42.03]
+      }
+    ],
+    "seedPlaces": [
+      ["Providence", "Providence County • RI Capital", "CITY", 41.8240, -71.4128],
+      ["Exeter", "Washington County • Arcadia Management Area", "TOWN", 41.5768, -71.5376],
+      ["Burrillville", "Providence County • George Washington & Buck Hill MA", "TOWN", 41.9587, -71.7170],
+      ["Newport", "Newport County • Aquidneck Island & Narragansett Bay", "CITY", 41.4901, -71.3128]
+    ],
+    "verifiedStatus": "verified",
+    "verifiedDate": "2026-12-02",
+    "notes": "REST-ONLY BULK GAP DISCLOSURE: RIGIS does not distribute a free unified statewide bulk parcel ZIP (parcels are maintained by RI's 39 municipalities). However, RIDEM/Tax_Parcels/MapServer/0 is live, public, and verified queryable (394,167 statewide polygons, maxRecordCount=2000 -> ~198 parallel OID-range requests, completes in <15s); CAVEAT: RIDEM Tax_Parcels exposes PlatLot, TownCode, Acres, E911Desc, PctOS, PctForest, NOT private owner names. All RIGIS/RIDEM wildlife & public land layers are compact enough for 1-2 REST requests each (maxRecordCount=2000): State Conservation Lands (1,057 polygons), Local Conservation Areas (3,158 polygons), State Hunting Land (layer 19, 122 polygons), Special Hunting Areas (layer 20, 61 polygons), Deer Management Zones (layer 11, 47 town polygons spanning DMZ 1-4 via field DeerMU), Fishing & Boating Access (206 points). Single statewide region r1 (1,214 sq mi)."
+  },
+  "vt": {
+    "name": "Vermont",
+    "agency": "VT Fish & Wildlife",
+    "unitLabel": "WMU",
+    "bbox": [-73.46, 42.71, -71.45, 45.03],
+    "coreSubtitle": "VCGI Statewide Standardized Parcels (GeoParquet), Protected Lands, ANR WMAs, Green Mountain NF, 21 WMUs & access",
+    "bulkParcelUrl": "https://s3.us-east-2.amazonaws.com/vtopendata-prd/PropertyParcels/vt-parcels-wgs84.parquet",
+    "bulkParcelFormat": "geoparquet",
+    "bulkParcelBytes": 290228734,
+    "bulkParcelAcceptRanges": true,
+    "bulkPublicLandUrls": [
+      {
+        "url": "https://maps.vcgi.vermont.gov/gisdata/egc/data_services/GDB_ANR_20251229.zip",
+        "format": "fgdb_zip",
+        "agency": "VTANR",
+        "name": "VT ANR Enterprise Bulk FileGDB (ANR Lands, WMAs, WMUs, Fishing Access Areas)",
+        "sizeBytes": 470145851,
+        "acceptRanges": true
+      }
+    ],
+    "bulkGmuUrl": null,
+    "bulkAccessUrl": null,
+    "parcelUrls": [
+      "https://services1.arcgis.com/BkFxaEFNwHqX3tAw/arcgis/rest/services/FS_VCGI_OPENDATA_Cadastral_VTPARCELS_poly_standardized_parcels_SP_v1/FeatureServer/0"
+    ],
+    "parcelFieldHints": {
+      "owner": ["OWNER1", "OWNER2"],
+      "address": ["E911ADDR", "ADDRGL1"],
+      "acres": ["ACRESGL"],
+      "id": ["SPAN", "PARCID"],
+      "muni": ["TOWN", "TNAME"]
+    },
+    "publicLandUrls": [
+      {
+        "url": "https://services1.arcgis.com/BkFxaEFNwHqX3tAw/arcgis/rest/services/FS_VCGI_OPENDATA_Cadastral_PROTECTEDLND_poly_SP_v2/FeatureServer/0",
+        "agency": "VCGI"
+      },
+      {
+        "url": "https://anrmaps.vermont.gov/arcgis/rest/services/Open_Data/OPENDATA_ANR_CADASTRAL_SP_NOCACHE_v2/MapServer/39",
+        "agency": "VTANR"
+      },
+      {
+        "url": "https://anrmaps.vermont.gov/arcgis/rest/services/map_services/MAP_ANR_ANRATLASFISHWILDLIFE_WM_NOCACHE/MapServer/20",
+        "agency": "VTFW"
+      }
+    ],
+    "gmuUrl": "https://anrmaps.vermont.gov/arcgis/rest/services/Open_Data/OPENDATA_ANR_BOUNDARIES_SP_NOCACHE_v2/MapServer/164",
+    "accessUrl": "https://anrmaps.vermont.gov/arcgis/rest/services/map_services/MAP_ANR_ANRATLASFISHWILDLIFE_WM_NOCACHE/MapServer/2",
+    "bmaUrl": null,
+    "regions": [
+      {
+        "id": "r1",
+        "title": "Region 1 — Northeast Kingdom & Northern Greens",
+        "subtitle": "St. Johnsbury, Newport, Island Pond, Victory Basin WMA, Silvio O. Conte NWR",
+        "bbox": [-72.65, 44.15, -71.45, 45.03]
+      },
+      {
+        "id": "r2",
+        "title": "Region 2 — Champlain Valley & Central VT",
+        "subtitle": "Burlington, Montpelier, Middlebury, Mt. Mansfield SF, Green Mountain NF North",
+        "bbox": [-73.46, 43.65, -72.10, 45.03]
+      },
+      {
+        "id": "r3",
+        "title": "Region 3 — Southern Green Mountains",
+        "subtitle": "Rutland, Bennington, Brattleboro, Green Mountain NF South, Coolidge SF",
+        "bbox": [-73.35, 42.71, -72.25, 43.80]
+      }
+    ],
+    "seedPlaces": [
+      ["Montpelier", "Washington County • VT Capital & Central Green Mtns", "CITY", 44.2601, -72.5754],
+      ["Burlington", "Chittenden County • Lake Champlain Valley", "CITY", 44.4759, -73.2121],
+      ["St. Johnsbury", "Caledonia County • Northeast Kingdom", "TOWN", 44.4192, -72.0151],
+      ["Rutland", "Rutland County • Green Mountain NF & Taconic Range", "CITY", 43.6106, -72.9726],
+      ["Bennington", "Bennington County • Southern Green Mountains", "TOWN", 42.8781, -73.1968]
+    ],
+    "verifiedStatus": "verified",
+    "verifiedDate": "2026-12-02",
+    "notes": "Gold-standard cloud-native bulk parcels: VCGI publishes weekly-refreshed WGS84 GeoParquet directly on AWS S3 (vt-parcels-wgs84.parquet, 290.23 MB, Last-Modified 2026-11-29, Accept-Ranges: bytes, PAR1 magic verified) covering all 344,221 standardized VT parcels joined with Grand List attributes (OWNER1, OWNER2, ACRESGL, SPAN, E911ADDR). VT ANR Enterprise bulk FileGDB ZIP (GDB_ANR_20251229.zip, 470.15 MB, Accept-Ranges: bytes, ZIP magic verified) bundles ANR Lands, WMAs, WMUs, and Fishing Access Areas; for fast standalone pulls without downloading 470 MB, gmuUrl (21 WMUs, field ABNAME) and accessUrl (206 Fishing Access Areas) both return complete GeoJSON in a single request (?where=1=1&outFields=*&f=geojson). VT Protected Lands Database (14,017 polygons) covers federal (Green Mountain NF), state, municipal, and land trust conserved parcels."
+  }
+}

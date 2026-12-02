@@ -1,0 +1,824 @@
+{
+  "al": {
+    "name": "Alabama",
+    "agency": "ADCNR",
+    "unitLabel": "District",
+    "bbox": [-88.52, 30.10, -84.85, 35.05],
+    "coreSubtitle": "ADCNR Wildlife Management Areas, Forever Wild Tracts, Special Opportunity Areas, State Lands, 5 WFF Districts & search",
+    "bulkParcelUrl": null,
+    "bulkParcelFormat": null,
+    "bulkParcelBytes": null,
+    "bulkParcelAcceptRanges": false,
+    "bulkPublicLandUrls": [],
+    "bulkGmuUrl": null,
+    "bulkAccessUrl": null,
+    "parcelUrls": [],
+    "regionalParcelFallbacks": [
+      {
+        "county": "Jefferson",
+        "url": "https://jccgis.jccal.org/server/rest/services/Basemap/Parcels/MapServer/0",
+        "format": "arcgis_rest",
+        "featureCount": 410186,
+        "maxRecordCount": 2000,
+        "hasOwnerNames": true,
+        "fieldHints": {
+          "owner": ["OWNERNAME", "Name2"],
+          "address": ["ADDR_APR"],
+          "acres": ["GIS_ACRES", "ACRES_APR"],
+          "id": ["PARCELID", "PARCEL"]
+        }
+      }
+    ],
+    "publicLandUrls": [
+      {
+        "url": "https://conservationgis.alabama.gov/adcnrweb/rest/services/WildlifeManagementAreas/MapServer/0",
+        "agency": "ADCNR"
+      },
+      {
+        "url": "https://conservationgis.alabama.gov/adcnrweb/rest/services/ForeverWildTracts/MapServer/0",
+        "agency": "ADCNR"
+      },
+      {
+        "url": "https://conservationgis.alabama.gov/adcnrweb/rest/services/SpecialOpportunityAreas/MapServer/0",
+        "agency": "ADCNR"
+      },
+      {
+        "url": "https://conservationgis.alabama.gov/adcnrweb/rest/services/StateLands/MapServer/0",
+        "agency": "ADCNR"
+      },
+      {
+        "url": "https://conservationgis.alabama.gov/adcnrweb/rest/services/StateParks/MapServer/0",
+        "agency": "ADCNR"
+      },
+      {
+        "url": "https://conservationgis.alabama.gov/adcnrweb/rest/services/PhysicallyDisabledHuntingAreas/MapServer/0",
+        "agency": "ADCNR"
+      }
+    ],
+    "gmuUrl": "https://conservationgis.alabama.gov/adcnrweb/rest/services/WFFDistricts/MapServer/0",
+    "accessUrl": "https://conservationgis.alabama.gov/adcnrweb/rest/services/Access/MapServer/0",
+    "supplementaryAccessUrls": [
+      {
+        "name": "ADCNR Public Boat Ramps",
+        "url": "https://conservationgis.alabama.gov/adcnrweb/rest/services/DCNRBoatRamps/MapServer/0",
+        "featureCount": 134
+      },
+      {
+        "name": "ADCNR WMA Checking Stations",
+        "url": "https://conservationgis.alabama.gov/adcnrweb/rest/services/CheckingStations/MapServer/0",
+        "featureCount": 24
+      }
+    ],
+    "bmaUrl": null,
+    "regions": [
+      {
+        "id": "r1",
+        "title": "Region 1 — North & Tennessee Valley",
+        "subtitle": "Huntsville, Decatur, Florence, Bankhead NF, Wheeler NWR, Skyline & Freedom Hills WMAs",
+        "bbox": [-88.52, 33.85, -85.30, 35.05]
+      },
+      {
+        "id": "r2",
+        "title": "Region 2 — Central & Talladega Highlands",
+        "subtitle": "Birmingham, Tuscaloosa, Anniston, Talladega NF, Choccolocco & Oakmulgee WMAs",
+        "bbox": [-88.52, 32.55, -84.85, 34.05]
+      },
+      {
+        "id": "r3",
+        "title": "Region 3 — Black Belt & Wiregrass",
+        "subtitle": "Montgomery, Selma, Auburn, Dothan, Barbour WMA, Tuskegee & Conecuh NFs",
+        "bbox": [-88.52, 30.95, -84.85, 32.75]
+      },
+      {
+        "id": "r4",
+        "title": "Region 4 — Mobile-Tensaw Delta & Gulf Coast",
+        "subtitle": "Mobile, Bay Minette, Foley, Upper & Mobile-Tensaw Delta WMAs, Perdido River, Bon Secour NWR",
+        "bbox": [-88.52, 30.10, -86.00, 31.85]
+      }
+    ],
+    "seedPlaces": [
+      ["Montgomery", "Montgomery County • AL Capital & Black Belt", "CITY", 32.3792, -86.3077],
+      ["Birmingham", "Jefferson County • Central AL & Cahaba Valley", "CITY", 33.5186, -86.8104],
+      ["Huntsville", "Madison County • Tennessee Valley & Wheeler NWR", "CITY", 34.7304, -86.5861],
+      ["Mobile", "Mobile County • Mobile-Tensaw Delta & Gulf Coast", "CITY", 30.6954, -88.0399],
+      ["Tuscaloosa", "Tuscaloosa County • West-Central AL & Oakmulgee WMA", "CITY", 33.2098, -87.5692],
+      ["Dothan", "Houston County • Wiregrass & Southeast AL", "CITY", 31.2232, -85.3905]
+    ],
+    "verifiedStatus": "verified_rest_wildlife_no_statewide_parcels",
+    "verifiedDate": "2026-12-02",
+    "notes": "PARCEL GAP: Alabama has NO free unified statewide parcel dataset (all 67 counties maintain tax parcels independently under ALDOR). Excluded PowerSouth AGOL Alabama_Parcel_Data (38 counties) because it carries commercial Regrid schema attributes without open redistribution rights. Verified single largest-county REST fallback in regionalParcelFallbacks: Jefferson County (410,186 polygons with OWNERNAME, PARCELID, ADDR_APR, GIS_ACRES). WILDLIFE & PUBLIC LANDS: All 6 official ADCNR layers on conservationgis.alabama.gov/adcnrweb/rest/services are live HTTP 200 and small enough (<230 polygons each, maxRecordCount=1000) to fetch in 1 single REST request per layer: WMAs (42, 2026-27 map year), Forever Wild Tracts (227 with CanHunt/InWMA), Special Opportunity Areas (15), State Lands (60), State Parks (21), and Physically Disabled Hunting Areas (19). Federal lands (Bankhead, Talladega, Tuskegee, Conecuh NFs; Wheeler/Eufaula/Bon Secour NWRs; USACE) come from national PAD-US/USFS bulk. GMU NOTE: ADCNR Deer Season Zones A-E follow county/highway lines and are not published as a standalone polygon REST service, so gmuUrl uses the 5 official ADCNR WFF Division Districts (WFFDistricts/MapServer/0)."
+  },
+  "de": {
+    "name": "Delaware",
+    "agency": "DNREC",
+    "unitLabel": "WMZ",
+    "bbox": [-75.82, 38.42, -75.00, 39.88],
+    "coreSubtitle": "FirstMap DE Statewide Parcels (all 3 counties), DNREC Wildlife Areas, State & Protected Lands, 18 WMZs & WA parking",
+    "bulkParcelUrl": null,
+    "bulkParcelFormat": null,
+    "bulkParcelBytes": null,
+    "bulkParcelAcceptRanges": false,
+    "bulkPublicLandUrls": [],
+    "bulkGmuUrl": null,
+    "bulkAccessUrl": null,
+    "parcelUrls": [
+      "https://enterprise.firstmap.delaware.gov/arcgis/rest/services/PlanningCadastre/DE_StateParcels/FeatureServer/0"
+    ],
+    "parcelOutFields": "OBJECTID,PIN,ACRES,COUNTY",
+    "parcelFieldHints": {
+      "owner": [],
+      "address": [],
+      "acres": ["ACRES"],
+      "id": ["PIN"],
+      "muni": ["COUNTY"]
+    },
+    "regionalParcelFallbacks": [
+      {
+        "county": "New Castle",
+        "url": "https://gis.nccde.org/agsserver/rest/services/BaseMaps/Base_Layers/MapServer/0",
+        "format": "arcgis_rest",
+        "featureCount": 203894,
+        "maxRecordCount": 1000,
+        "hasOwnerNames": false,
+        "fieldHints": {
+          "owner": [],
+          "address": ["ADDRESS"],
+          "mailing": ["OWNADDR", "OWNCITY", "OWNSTATE", "OWNZIP"],
+          "id": ["PARCELNO"]
+        }
+      },
+      {
+        "county": "Kent",
+        "url": "https://gis.kentcountyde.gov/server/rest/services/Parcels/Parcels/FeatureServer/0",
+        "format": "arcgis_rest",
+        "featureCount": 84023,
+        "maxRecordCount": 2000,
+        "hasOwnerNames": true,
+        "fieldHints": {
+          "owner": ["OWNERNAME", "SECONDARYOWNER"],
+          "address": ["LOCATION"],
+          "mailing": ["MAILINGADDRESS", "OWNERCITY", "OWNERSTATE", "OWNERZIP"],
+          "acres": ["DEEDACREAGE"],
+          "id": ["Name"]
+        }
+      },
+      {
+        "county": "Sussex",
+        "url": "https://map.sussexcountyde.gov/trdserver/rest/services/Geographic_Information_Office/Parcels_PIN_With_Assessment_Unit/FeatureServer/0",
+        "format": "arcgis_rest",
+        "featureCount": 167884,
+        "maxRecordCount": 1000,
+        "hasOwnerNames": false,
+        "fieldHints": {
+          "owner": [],
+          "acres": ["Acreage"],
+          "id": ["Name"]
+        }
+      }
+    ],
+    "publicLandUrls": [
+      {
+        "url": "https://enterprise.firstmap.delaware.gov/arcgis/rest/services/Environmental/DE_Protected_Natural_Resources/FeatureServer/17",
+        "agency": "DNREC"
+      },
+      {
+        "url": "https://enterprise.firstmap.delaware.gov/arcgis/rest/services/Society/DE_State_Lands/FeatureServer/0",
+        "agency": "DNREC"
+      },
+      {
+        "url": "https://enterprise.firstmap.delaware.gov/arcgis/rest/services/Environmental/DE_Protected_Natural_Resources/FeatureServer/11",
+        "agency": "AUTO"
+      }
+    ],
+    "gmuUrl": "https://enterprise.firstmap.delaware.gov/arcgis/rest/services/Society/DE_Wildlife/FeatureServer/6",
+    "accessUrl": "https://enterprise.firstmap.delaware.gov/arcgis/rest/services/Society/DE_Wildlife/FeatureServer/3",
+    "supplementaryAccessUrls": [
+      {
+        "name": "DNREC Wildlife Area Boat Ramps",
+        "url": "https://enterprise.firstmap.delaware.gov/arcgis/rest/services/Society/DE_Wildlife/FeatureServer/1",
+        "featureCount": 27
+      },
+      {
+        "name": "DNREC Public Fishing Access Sites",
+        "url": "https://enterprise.firstmap.delaware.gov/arcgis/rest/services/Society/DE_Fishing_Access/FeatureServer/0",
+        "featureCount": 193
+      }
+    ],
+    "bmaUrl": null,
+    "regions": [
+      {
+        "id": "r1",
+        "title": "Region 1 — Northern & Upper Bay",
+        "subtitle": "Wilmington, Newark, Middletown, Dover, Augustine, Cedar Swamp & Woodland Beach WAs, Bombay Hook NWR",
+        "bbox": [-75.82, 39.05, -75.00, 39.88]
+      },
+      {
+        "id": "r2",
+        "title": "Region 2 — Central & Southern Delmarva",
+        "subtitle": "Milford, Georgetown, Lewes, Redden & Ellendale State Forests, Prime Hook NWR, Assawoman & Nanticoke WAs",
+        "bbox": [-75.82, 38.42, -75.00, 39.20]
+      }
+    ],
+    "seedPlaces": [
+      ["Dover", "Kent County • DE Capital & Bombay Hook NWR", "CITY", 39.1582, -75.5244],
+      ["Wilmington", "New Castle County • Northern DE & Brandywine Valley", "CITY", 39.7391, -75.5398],
+      ["Georgetown", "Sussex County • Redden State Forest & Southern DE", "TOWN", 38.6901, -75.3855],
+      ["Milford", "Kent/Sussex County • Milford Neck WA & Slaughter Beach", "CITY", 38.9126, -75.4280],
+      ["Lewes", "Sussex County • Cape Henlopen & Prime Hook NWR", "CITY", 38.7746, -75.1393]
+    ],
+    "verifiedStatus": "verified_rest_statewide",
+    "verifiedDate": "2026-12-02",
+    "notes": "REST-ONLY STATEWIDE PARCELS: FirstMap DE_StateParcels/FeatureServer/0 covers 100% of Delaware (all 3 counties, 455,785 polygons, maxRecordCount=2000 -> ~228 fast async OID-range requests). FirstMap does not expose a static statewide parcel ZIP, and the unified statewide layer omits private owner names (exposing PIN, ACRES, COUNTY only). All 3 individual county REST services (totaling 455,801 polygons) are also verified in regionalParcelFallbacks: Kent County includes full OWNERNAME/SECONDARYOWNER/LOCATION/DEEDACREAGE, New Castle includes situs ADDRESS and OWNADDR mailing address, and Sussex public parcel layer provides PIN/Acreage (Sussex CAMA is token-gated). WILDLIFE & PUBLIC LANDS: All FirstMap/DNREC layers are single-request REST pulls (maxRecordCount=2000): Wildlife Areas (/17, 84 polygons with AREA_NAME, TRACT_NAME, SUN_HUNT), DE State Lands (/0, 1,329 polygons), Public Protected Lands (/11, 869 polygons), 18 Wildlife Management Zones (DE_Wildlife/6, field ZONE), and 191 WA Parking lots (DE_Wildlife/3). Federal refuges (Bombay Hook & Prime Hook NWRs) are also in national PAD-US."
+  },
+  "ga": {
+    "name": "Georgia",
+    "agency": "GA DNR WRD",
+    "unitLabel": "DMU",
+    "bbox": [-85.65, 30.32, -80.75, 35.05],
+    "coreSubtitle": "GA DNR WRD Wildlife Management Areas, Conservation Lands (6,194 tracts), Chattahoochee-Oconee NF, 9 DMUs & WMA parking",
+    "bulkParcelUrl": null,
+    "bulkParcelFormat": null,
+    "bulkParcelBytes": null,
+    "bulkParcelAcceptRanges": false,
+    "bulkPublicLandUrls": [
+      {
+        "url": "https://hub.arcgis.com/api/download/v1/items/f5fa9e43dabf4e11977daa78b6698bb7/shapefile?layers=14",
+        "format": "shp_zip",
+        "agency": "GADNR",
+        "name": "GA DNR WRD Wildlife Management Areas (222 WMAs)",
+        "sizeBytes": 1751700,
+        "acceptRanges": true
+      },
+      {
+        "url": "https://hub.arcgis.com/api/download/v1/items/a23f681a2c774b6a97b6c468d9696cf0/shapefile?layers=134",
+        "format": "shp_zip",
+        "agency": "AUTO",
+        "name": "Georgia Conservation Lands (Federal, State, Local, NGO — 6,194 polygons)",
+        "sizeBytes": 14762278,
+        "acceptRanges": true
+      }
+    ],
+    "bulkGmuUrl": "https://hub.arcgis.com/api/download/v1/items/9cd151fa3b7d4b94981a7350ba86df98/shapefile?layers=0",
+    "bulkGmuFormat": "shp_zip",
+    "bulkGmuBytes": 5059916,
+    "bulkAccessUrl": "https://hub.arcgis.com/api/download/v1/items/f5fa9e43dabf4e11977daa78b6698bb7/shapefile?layers=8",
+    "bulkAccessFormat": "shp_zip",
+    "bulkAccessBytes": 21151,
+    "supplementaryBulkUrls": {
+      "waterAccessShpZip": "https://hub.arcgis.com/api/download/v1/items/322c16bb0fbe4314aa8493f5b15afc5c/shapefile?layers=0"
+    },
+    "parcelUrls": [],
+    "regionalParcelFallbacks": [
+      {
+        "county": "Chatham",
+        "url": "https://pub.sagis.org/arcgis/rest/services/OpenData/Parcels/MapServer/27",
+        "format": "arcgis_rest",
+        "featureCount": 125326,
+        "maxRecordCount": 2000,
+        "hasOwnerNames": true,
+        "fieldHints": {
+          "owner": ["Owner", "Owner2"],
+          "address": ["PropAddress_Full"],
+          "mailing": ["Mailing_Address"],
+          "acres": ["Acres"],
+          "id": ["PIN"]
+        }
+      },
+      {
+        "county": "Gwinnett",
+        "url": "https://services3.arcgis.com/RfpmnkSAQleRbndX/arcgis/rest/services/Property_and_Tax/FeatureServer/0",
+        "format": "arcgis_rest",
+        "featureCount": 309555,
+        "maxRecordCount": 2000,
+        "hasOwnerNames": false,
+        "fieldHints": {
+          "owner": [],
+          "address": ["ADDRESS"],
+          "acres": ["DEEDEDACREAGE", "CALCULATEDACREAGE"],
+          "id": ["PIN", "TAXPIN"]
+        }
+      },
+      {
+        "county": "DeKalb",
+        "url": "https://services2.arcgis.com/IxVN2oUE9EYLSnPE/arcgis/rest/services/Tax_Parcels_2025/FeatureServer/0",
+        "format": "arcgis_rest",
+        "featureCount": 246602,
+        "maxRecordCount": 2000,
+        "hasOwnerNames": false,
+        "fieldHints": {
+          "owner": [],
+          "id": ["ParcelID"]
+        }
+      }
+    ],
+    "publicLandUrls": [
+      {
+        "url": "https://services6.arcgis.com/9QlSLDqa0P1cHLhu/arcgis/rest/services/WRD_WMA_Public/FeatureServer/14",
+        "agency": "GADNR"
+      },
+      {
+        "url": "https://services6.arcgis.com/9QlSLDqa0P1cHLhu/arcgis/rest/services/Georgia_Conservation_Lands_23_proof_v2/FeatureServer/134",
+        "agency": "AUTO"
+      }
+    ],
+    "gmuUrl": "https://services6.arcgis.com/9QlSLDqa0P1cHLhu/arcgis/rest/services/GA_County_zones/FeatureServer/0",
+    "accessUrl": "https://services6.arcgis.com/9QlSLDqa0P1cHLhu/arcgis/rest/services/WRD_WMA_Public/FeatureServer/8",
+    "supplementaryAccessUrls": [
+      {
+        "name": "GA DNR WRD Public Hunting Areas (Points)",
+        "url": "https://services6.arcgis.com/9QlSLDqa0P1cHLhu/arcgis/rest/services/WRD_Hunting_Points/FeatureServer/0",
+        "featureCount": 183
+      },
+      {
+        "name": "GA DNR WRD Water Access / Boat Ramps",
+        "url": "https://services6.arcgis.com/9QlSLDqa0P1cHLhu/arcgis/rest/services/WRD_Water_Access_Points/FeatureServer/0",
+        "featureCount": 899
+      }
+    ],
+    "bmaUrl": null,
+    "regions": [
+      {
+        "id": "r1",
+        "title": "Region 1 — North GA Mountains & Chattahoochee NF",
+        "subtitle": "Dahlonega, Blue Ridge, Rome, Gainesville, Chattahoochee NF, Cohutta & Dawson Forest WMAs",
+        "bbox": [-85.65, 33.75, -82.40, 35.05]
+      },
+      {
+        "id": "r2",
+        "title": "Region 2 — Piedmont & Oconee",
+        "subtitle": "Atlanta, Athens, Macon, Augusta, Oconee NF, Piedmont NWR, Cedar Creek & Oaky Woods WMAs",
+        "bbox": [-85.65, 32.45, -81.30, 34.05]
+      },
+      {
+        "id": "r3",
+        "title": "Region 3 — Southwest & Flint River",
+        "subtitle": "Columbus, Albany, Americus, Valdosta, Chickasawhatchee, River Creek & Elmodel WMAs",
+        "bbox": [-85.20, 30.60, -82.70, 32.75]
+      },
+      {
+        "id": "r4",
+        "title": "Region 4 — Coastal Plain, Altamaha & Okefenokee",
+        "subtitle": "Savannah, Waycross, Brunswick, Okefenokee NWR, Altamaha, Paulks Pasture & Sansavilla WMAs",
+        "bbox": [-83.00, 30.32, -80.75, 32.95]
+      }
+    ],
+    "seedPlaces": [
+      ["Atlanta", "Fulton County • GA Capital & Piedmont", "CITY", 33.7490, -84.3880],
+      ["Dahlonega", "Lumpkin County • Blue Ridge & Chattahoochee NF", "CITY", 34.5326, -83.9849],
+      ["Macon", "Bibb County • Central Piedmont & Ocmulgee WMA", "CITY", 32.8407, -83.6324],
+      ["Savannah", "Chatham County • Coastal Plain & Savannah NWR", "CITY", 32.0809, -81.0912],
+      ["Albany", "Dougherty County • Flint River & Chickasawhatchee WMA", "CITY", 31.5785, -84.1557],
+      ["Waycross", "Ware County • Okefenokee Swamp & Dixon Memorial SF", "CITY", 31.2136, -82.3540]
+    ],
+    "verifiedStatus": "verified_bulk_public_lands_no_statewide_parcels",
+    "verifiedDate": "2026-12-02",
+    "notes": "PARCEL GAP: Georgia has NO free unified statewide parcel dataset (159 counties maintain tax parcels independently; GA GIO does not publish statewide tax parcels). Verified 3 full countywide REST endpoints totaling 681,483 parcels in regionalParcelFallbacks (Chatham/SAGIS 125,326 with Owner names; Gwinnett 309,555; DeKalb 246,602; excluded Smyrna municipal subset Cobb_Parcels). BULK WILDLIFE & PUBLIC LANDS: All GA DNR WRD datasets verified live as BOTH ArcGIS Hub SHP ZIPs (HTTP 206, Range-enabled, valid PK ZIP magic) and fast REST endpoints: WRD WMAs (222 WMAs, 1.67 MB), Georgia Conservation Lands (6,194 federal/state/local/NGO tracts, 14.08 MB), GA County Hunt Zones (159 counties with DMU 1-9, Deer_Zone, WRD_Region, Bear_Zone, GatorZone, 4.83 MB), WMA Parking (331 pts, 21 KB), and Water Access/Boat Ramps (899 pts, 181 KB in supplementaryBulkUrls). Note: ArcGIS Hub download URLs may briefly return HTTP 202 when rebuilding a stale cache; retry after 3-5s or fall back to single-call REST."
+  },
+  "md": {
+    "name": "Maryland",
+    "agency": "MD DNR",
+    "unitLabel": "County",
+    "bbox": [-79.52, 37.88, -75.00, 39.76],
+    "coreSubtitle": "MD iMAP Statewide Parcels (bulk FGDB, all 23 counties + Baltimore City), MD DNR WMAs/State Forests/Wildlands & access",
+    "bulkParcelUrl": "https://www.arcgis.com/sharing/rest/content/items/c5bc24ea648f449aa4ee62890405d179/data",
+    "bulkParcelFormat": "fgdb_zip",
+    "bulkParcelBytes": 1064682110,
+    "bulkParcelAcceptRanges": true,
+    "bulkPublicLandUrls": [],
+    "bulkGmuUrl": null,
+    "bulkAccessUrl": null,
+    "parcelUrls": [
+      "https://mdgeodata.md.gov/imap/rest/services/PlanningCadastre/MD_ParcelBoundaries/MapServer/0"
+    ],
+    "parcelOutFields": "OBJECTID,ACCTID,JURSCODE,ADDRESS,OWNADD1,OWNCITY,OWNSTATE,OWNERZIP,ACRES,POLYACRES",
+    "parcelFieldHints": {
+      "owner": [],
+      "address": ["ADDRESS"],
+      "mailing": ["OWNADD1", "OWNCITY", "OWNSTATE", "OWNERZIP"],
+      "acres": ["POLYACRES", "ACRES"],
+      "id": ["ACCTID", "POLYID"],
+      "muni": ["JURSCODE", "DESCTOWN"]
+    },
+    "publicLandUrls": [
+      {
+        "url": "https://mdgeodata.md.gov/imap/rest/services/Environment/MD_ProtectedLands/FeatureServer/0",
+        "agency": "MDDNR"
+      },
+      {
+        "url": "https://mdgeodata.md.gov/imap/rest/services/Environment/MD_ProtectedLands/FeatureServer/8",
+        "agency": "AUTO"
+      },
+      {
+        "url": "https://mdgeodata.md.gov/imap/rest/services/Environment/MD_ProtectedLands/FeatureServer/5",
+        "agency": "LOCAL"
+      },
+      {
+        "url": "https://dnr.geodata.md.gov/dnrdata/rest/services/AIMS/Wildlands_Preservation_System/MapServer/0",
+        "agency": "MDDNR"
+      }
+    ],
+    "gmuUrl": "https://mdgeodata.md.gov/imap/rest/services/Boundaries/MD_PoliticalBoundaries/FeatureServer/1",
+    "accessUrl": "https://dnr.geodata.md.gov/dnrdata/rest/services/AIMS/AccessLocations/FeatureServer/0",
+    "supplementaryAccessUrls": [
+      {
+        "name": "MD DNR Public Fishing Access Sites",
+        "url": "https://dnr.geodata.md.gov/dnrdata/rest/services/Fisheries/PublicFishingAccessSites/FeatureServer/0",
+        "featureCount": 307
+      },
+      {
+        "name": "MD DNR Trail & Public Parking Lots",
+        "url": "https://dnr.geodata.md.gov/dnrdata/rest/services/AIMS/AIMStrailDataRO/MapServer/5",
+        "featureCount": 769
+      }
+    ],
+    "bmaUrl": null,
+    "regions": [
+      {
+        "id": "r1",
+        "title": "Region 1 — Western MD & Appalachians",
+        "subtitle": "Cumberland, Oakland, Hagerstown, Savage River & Green Ridge State Forests, Potomac-Garrett SF, Dan's Mountain WMA",
+        "bbox": [-79.52, 39.15, -77.45, 39.76]
+      },
+      {
+        "id": "r2",
+        "title": "Region 2 — Central Piedmont & Southern MD",
+        "subtitle": "Frederick, Annapolis, Baltimore, La Plata, Patuxent, Myrtle Grove, Cedarville & McKee-Beshers WMAs",
+        "bbox": [-77.70, 38.00, -76.00, 39.76]
+      },
+      {
+        "id": "r3",
+        "title": "Region 3 — Eastern Shore & Chesapeake Bay",
+        "subtitle": "Salisbury, Cambridge, Easton, Blackwater NWR, Chesapeake Forest, Pocomoke SF, Deal Island & Fishing Bay WMAs",
+        "bbox": [-76.45, 37.88, -75.00, 39.76]
+      }
+    ],
+    "seedPlaces": [
+      ["Annapolis", "Anne Arundel County • MD Capital & Chesapeake Bay", "CITY", 38.9784, -76.4922],
+      ["Cumberland", "Allegany County • Green Ridge SF & Western MD", "CITY", 39.6529, -78.7625],
+      ["Frederick", "Frederick County • Catoctin & Central Piedmont", "CITY", 39.4143, -77.4105],
+      ["Salisbury", "Wicomico County • Lower Eastern Shore & Pocomoke SF", "CITY", 38.3607, -75.5994],
+      ["Cambridge", "Dorchester County • Blackwater NWR & Fishing Bay WMA", "CITY", 38.5632, -76.0788],
+      ["La Plata", "Charles County • Southern MD & Myrtle Grove WMA", "TOWN", 38.5293, -76.9753]
+    ],
+    "verifiedStatus": "verified_bulk",
+    "verifiedDate": "2026-12-02",
+    "notes": "STATEWIDE BULK PARCELS: Official MD Dept. of Planning (mdplanning) August_2026_Parcels.zip FileGDB (1,015.36 MB, Last-Modified Oct 8 2026, HTTP 206, Accept-Ranges: bytes, PK ZIP magic verified) covers 100% of Maryland (all 23 counties + Baltimore City, 2,293,824 polygons linked to SDAT assessment data). PRIVACY CAVEAT: Per MD SDAT policy, individual owner names (OWNNAME1) are redacted in public statewide parcel polygons; situs ADDRESS, OWNADD1 mailing address, ACCTID, and POLYACRES remain populated. PUBLIC LANDS & WILDLIFE: MD iMAP MD_ProtectedLands FeatureServer sets maxRecordCount=36000, so DNR Owned Lands & Easements (layer 0: 580 polygons incl. all WMAs DESIG='WMA', State Forests, State Parks, NRMAs, Chesapeake Forest), Protected Federal Lands (layer 8: 614 polygons), and Local Protected Lands (layer 5: 19,763 polygons) each fetch in ONE single REST call! MD DNR live server is dnr.geodata.md.gov/dnrdata/rest/services (legacy gisapps.dnr.state.md.us timed out) providing State Wildlands (105 polygons), DNR Land Unit Access Locations (150 pts), Fishing Access (307 pts), and DNR Public Parking (769 pts). GMU NOTE: MD Deer Management Regions A (Garrett/Allegany/western Washington) & B (remainder) follow county lines and MD DNR exposes no separate Deer Region polygon service, so gmuUrl uses MD_PoliticalBoundaries/FeatureServer/1 (24 counties)."
+  },
+  "nc": {
+    "name": "North Carolina",
+    "agency": "NCWRC",
+    "unitLabel": "District",
+    "bbox": [-84.36, 33.80, -75.40, 36.62],
+    "coreSubtitle": "NC OneMap Statewide Parcels (all 100 counties + EBCI bulk GPKG w/ owner names), NCWRC Game Lands, Managed Areas, 9 Districts & access",
+    "bulkParcelUrl": "https://dit-cgia-gis-data.s3.amazonaws.com/NCOM-data/parcels/nc-parcels-gpkg-most-recent.zip",
+    "bulkParcelFormat": "gpkg_zip",
+    "bulkParcelBytes": 3519210110,
+    "bulkParcelAcceptRanges": true,
+    "bulkPublicLandUrls": [
+      {
+        "url": "https://hub.arcgis.com/api/download/v1/items/a70ac04c94f248b2beb261fd411019cc/shapefile?layers=22",
+        "format": "shp_zip",
+        "agency": "NCWRC",
+        "name": "NCWRC Game Lands Detail (1,665 tracts)",
+        "sizeBytes": 7368469,
+        "acceptRanges": true
+      },
+      {
+        "url": "https://hub.arcgis.com/api/download/v1/items/e5ddff9b96204c6181be7c022e61d946/shapefile?layers=21",
+        "format": "shp_zip",
+        "agency": "NCWRC",
+        "name": "NCWRC Game Lands General (95 dissolved areas)",
+        "sizeBytes": 6239706,
+        "acceptRanges": true
+      },
+      {
+        "url": "https://ncnhde.natureserve.org/system/files/marea_ManagedArea_2026-10.zip",
+        "format": "shp_zip",
+        "agency": "AUTO",
+        "name": "NC Natural Heritage Program Managed Areas Statewide (Oct 2026 — 21,523 federal/state/local/NGO polygons)",
+        "sizeBytes": 57100675,
+        "acceptRanges": false
+      }
+    ],
+    "bulkGmuUrl": null,
+    "bulkAccessUrl": "https://hub.arcgis.com/api/download/v1/items/825b21606e2040aabed210d878b2f3e5/shapefile?layers=0",
+    "bulkAccessFormat": "shp_zip",
+    "bulkAccessBytes": 41308,
+    "supplementaryBulkUrls": {
+      "parcelFgdbZip": "https://dit-cgia-gis-data.s3.amazonaws.com/NCOM-data/parcels/nc-parcels-gdb-most-recent.zip"
+    },
+    "parcelUrls": [
+      "https://services.nconemap.gov/secure/rest/services/NC1Map_Parcels/FeatureServer/1"
+    ],
+    "parcelOutFields": "objectid,parno,ownname,ownname2,siteadd,mailadd,gisacres,cntyname,owntype",
+    "parcelFieldHints": {
+      "owner": ["ownname", "ownname2"],
+      "address": ["siteadd"],
+      "mailing": ["mailadd"],
+      "acres": ["gisacres"],
+      "id": ["parno", "altparno"],
+      "muni": ["cntyname"]
+    },
+    "publicLandUrls": [
+      {
+        "url": "https://services1.arcgis.com/YfqBAUM5nWR3yhGP/arcgis/rest/services/gamelands_detail/FeatureServer/22",
+        "agency": "NCWRC"
+      },
+      {
+        "url": "https://ncnhde.natureserve.org/arcgis/rest/services/NC_Public/Managed_Areas/MapServer/0",
+        "agency": "AUTO"
+      },
+      {
+        "url": "https://services3.arcgis.com/zMTrRjxZirPAKsKd/arcgis/rest/services/State_Owned_Land_NC_Latest_02/FeatureServer/0",
+        "agency": "STATE"
+      }
+    ],
+    "gmuUrl": "https://services1.arcgis.com/YfqBAUM5nWR3yhGP/arcgis/rest/services/Districts/FeatureServer/0",
+    "supplementaryGmuUrls": [
+      {
+        "name": "NCWRC Current-Season CWD Surveillance Areas",
+        "url": "https://services1.arcgis.com/YfqBAUM5nWR3yhGP/arcgis/rest/services/NCWRC_CWD_Surveillance_Areas_Current_Season_View/FeatureServer/10",
+        "featureCount": 3
+      }
+    ],
+    "accessUrl": "https://services1.arcgis.com/YfqBAUM5nWR3yhGP/arcgis/rest/services/NCWRC_Boating_Access_Areas_view/FeatureServer/0",
+    "supplementaryAccessUrls": [
+      {
+        "name": "NCWRC Game Land Parking Areas (no site name field; TYPE='parking')",
+        "url": "https://services1.arcgis.com/YfqBAUM5nWR3yhGP/arcgis/rest/services/Game_Land_Access/FeatureServer/1",
+        "featureCount": 307
+      },
+      {
+        "name": "NCWRC Game Land Named Centroids (GML_HAB)",
+        "url": "https://services1.arcgis.com/YfqBAUM5nWR3yhGP/arcgis/rest/services/GL_points/FeatureServer/0",
+        "featureCount": 95
+      }
+    ],
+    "bmaUrl": null,
+    "regions": [
+      {
+        "id": "r1",
+        "title": "Region 1 — Blue Ridge & Western Mountains",
+        "subtitle": "Asheville, Boone, Murphy, Pisgah & Nantahala NFs, Cold Mountain, Needmore & Thurmond Chatham Game Lands",
+        "bbox": [-84.36, 34.95, -80.90, 36.62]
+      },
+      {
+        "id": "r2",
+        "title": "Region 2 — Piedmont & Uwharrie",
+        "subtitle": "Raleigh, Durham, Greensboro, Charlotte, Uwharrie NF, Jordan, Falls, Butner-Falls & Alcoa Game Lands",
+        "bbox": [-81.20, 34.70, -78.10, 36.62]
+      },
+      {
+        "id": "r3",
+        "title": "Region 3 — Sandhills & SE Coastal Plain",
+        "subtitle": "Fayetteville, Wilmington, Jacksonville, Sandhills, Holly Shelter, Bladen Lakes & Croatan NF Game Lands",
+        "bbox": [-79.95, 33.80, -76.30, 35.45]
+      },
+      {
+        "id": "r4",
+        "title": "Region 4 — Inner Banks, Albemarle & Outer Banks",
+        "subtitle": "New Bern, Greenville, Manteo, Roanoke River, Alligator River NWR, Pocosin Lakes & Dare Game Lands",
+        "bbox": [-78.40, 35.05, -75.40, 36.62]
+      }
+    ],
+    "seedPlaces": [
+      ["Raleigh", "Wake County • NC Capital & Piedmont", "CITY", 35.7796, -78.6382],
+      ["Asheville", "Buncombe County • Blue Ridge & Pisgah NF", "CITY", 35.5951, -82.5515],
+      ["Boone", "Watauga County • High Country & Pisgah North", "TOWN", 36.2168, -81.6746],
+      ["Charlotte", "Mecklenburg County • Southern Piedmont & Uwharrie", "CITY", 35.2271, -80.8431],
+      ["Fayetteville", "Cumberland County • Sandhills Game Land", "CITY", 35.0527, -78.8784],
+      ["New Bern", "Craven County • Croatan NF & Neuse River", "CITY", 35.1085, -77.0441],
+      ["Manteo", "Dare County • Alligator River NWR & Outer Banks", "TOWN", 35.9082, -75.6757]
+    ],
+    "verifiedStatus": "verified_bulk",
+    "verifiedDate": "2026-12-02",
+    "notes": "GOLD-STANDARD 100% BULK: Direct AWS S3 NC OneMap statewide GeoPackage ZIP (nc-parcels-gpkg-most-recent.zip, 3,356.18 MB, Last-Modified Nov 24 2026, HTTP 206, Accept-Ranges: bytes, PK ZIP magic) + FileGDB ZIP mirror (nc-parcels-gdb-most-recent.zip, 2,820.42 MB, in supplementaryBulkUrls) cover all 100 NC counties + Eastern Band of Cherokee Indians (5,942,236 polygons) WITH standardized owner names (ownname, ownname2, siteadd, mailadd, parno, gisacres, cntyname). SCHEMA NOTE FOR PIPELINE: NC OneMap uses lowercase aliases ownname, siteadd, mailadd, parno — make sure schema normalization maps these aliases! BULK PUBLIC LANDS & ACCESS: Verified bulk SHP ZIPs + REST for NCWRC Game Lands Detail (1,665 tracts, 7.03 MB), Game Lands General (95 areas, 5.95 MB), NCNHP Managed Areas statewide (21,523 polygons, Oct 2026, 54.46 MB), and Boating Access Areas (267 named sites, 41 KB). ACCESS SCHEMA NOTE: NCWRC Game_Land_Access/FeatureServer/1 (307 parking points) carries only TYPE='parking' without a site-name column, so accessUrl uses named Boating Access Areas (BAA_Name) while parking points & 95 named Game Land centroids (GML_HAB) are provided in supplementaryAccessUrls. GMU NOTE: 9 NCWRC Districts in gmuUrl (single REST call); current-season CWD Surveillance Areas (3 polygons) in supplementaryGmuUrls."
+  },
+  "nj": {
+    "name": "New Jersey",
+    "agency": "NJDEP Fish & Wildlife",
+    "unitLabel": "DMZ",
+    "bbox": [-75.60, 38.90, -73.85, 41.38],
+    "coreSubtitle": "NJGIN Statewide MOD-IV Parcels (all 21 counties bulk FGDB), NJDEP State Open Space & WMAs, 88 Deer Management Zones & facilities",
+    "bulkParcelUrl": "https://geoapps.nj.gov/njgin/parcel/parcels_MOD4_Statewide.gdb.zip",
+    "bulkParcelFormat": "fgdb_zip",
+    "bulkParcelBytes": 990229757,
+    "bulkParcelAcceptRanges": true,
+    "bulkPublicLandUrls": [
+      {
+        "url": "https://hub.arcgis.com/api/download/v1/items/3f5613e8928547a48bd8261230a63760/shapefile?layers=67",
+        "format": "shp_zip",
+        "agency": "NJDEP",
+        "name": "NJDEP State Owned Open Space & Wildlife Management Areas (373 polygons w/ HUNTING_PERMITTED)",
+        "sizeBytes": 5875709,
+        "acceptRanges": true
+      },
+      {
+        "url": "https://hub.arcgis.com/api/download/v1/items/d4df5d8bb5e042debd4b5194bfa408a7/shapefile?layers=66",
+        "format": "shp_zip",
+        "agency": "AUTO",
+        "name": "NJ State, Local & Nonprofit Open Space (95,093 polygons)",
+        "sizeBytes": 37433913,
+        "acceptRanges": true
+      }
+    ],
+    "bulkGmuUrl": null,
+    "bulkAccessUrl": "https://hub.arcgis.com/api/download/v1/items/b56c9935c551403eb18cf973bd1f77f5/shapefile?layers=68",
+    "bulkAccessFormat": "shp_zip",
+    "bulkAccessBytes": 114888,
+    "parcelUrls": [
+      "https://services2.arcgis.com/XVOqAjTOJ5P6ngMu/arcgis/rest/services/Parcels_Composite_NJ_WM/FeatureServer/0"
+    ],
+    "parcelOutFields": "OBJECTID,PAMS_PIN,COUNTY,MUN_NAME,ST_ADDRESS,CALC_ACRE,FAC_NAME",
+    "parcelFieldHints": {
+      "owner": [],
+      "address": ["ST_ADDRESS"],
+      "acres": ["CALC_ACRE"],
+      "id": ["PAMS_PIN", "GIS_PIN"],
+      "muni": ["MUN_NAME", "COUNTY"]
+    },
+    "publicLandUrls": [
+      {
+        "url": "https://services1.arcgis.com/QWdNfRs7lkPq4g4Q/arcgis/rest/services/Open_Space__State_Owned__Generalized_h/FeatureServer/67",
+        "agency": "NJDEP"
+      },
+      {
+        "url": "https://services1.arcgis.com/QWdNfRs7lkPq4g4Q/arcgis/rest/services/Open_Space/FeatureServer/66",
+        "agency": "AUTO"
+      },
+      {
+        "url": "https://services1.arcgis.com/QWdNfRs7lkPq4g4Q/arcgis/rest/services/Wildlife_Management_Area_WMA_Restrictions_in_New_Jersey/FeatureServer/41",
+        "agency": "NJDEP"
+      }
+    ],
+    "gmuUrl": "https://services1.arcgis.com/QWdNfRs7lkPq4g4Q/arcgis/rest/services/Deer_Management_Zones_in_New_Jersey/FeatureServer/159",
+    "accessUrl": "https://services1.arcgis.com/QWdNfRs7lkPq4g4Q/arcgis/rest/services/Open_Space__State_Owned__Facility_h/FeatureServer/68",
+    "supplementaryAccessUrls": [
+      {
+        "name": "NJDEP Open Space Places of Interest (Ranges, Ramps, Parking)",
+        "url": "https://mapsdep.nj.gov/arcgis/rest/services/Features/Land/MapServer/62",
+        "featureCount": 3260
+      },
+      {
+        "name": "NJDEP Tidal Public Access Points",
+        "url": "https://mapsdep.nj.gov/arcgis/rest/services/Features/Environmental_admin/MapServer/7",
+        "featureCount": 3927
+      }
+    ],
+    "bmaUrl": null,
+    "regions": [
+      {
+        "id": "r1",
+        "title": "Region 1 — North Jersey, Skylands & Highlands",
+        "subtitle": "Newton, Morristown, Sussex, Delaware Water Gap NRA, Stokes SF, Whittingham, Flatbrook & Wildcat Ridge WMAs",
+        "bbox": [-75.30, 40.15, -73.85, 41.38]
+      },
+      {
+        "id": "r2",
+        "title": "Region 2 — Central, Pinelands & South Jersey",
+        "subtitle": "Trenton, Hammonton, Millville, Cape May, Wharton & Brendan Byrne SFs, Forsythe NWR, Colliers Mills & Tuckahoe WMAs",
+        "bbox": [-75.60, 38.90, -73.85, 40.35]
+      }
+    ],
+    "seedPlaces": [
+      ["Trenton", "Mercer County • NJ Capital & Delaware River", "CITY", 40.2206, -74.7597],
+      ["Newton", "Sussex County • Kittatinny Ridge & Stokes SF", "TOWN", 41.0582, -74.7527],
+      ["Morristown", "Morris County • NJ Highlands & Great Swamp NWR", "TOWN", 40.7968, -74.4815],
+      ["Hammonton", "Atlantic County • Pine Barrens & Wharton SF", "TOWN", 39.6365, -74.8024],
+      ["Millville", "Cumberland County • Peaslee & Edward Bevan WMAs", "CITY", 39.4021, -75.0393],
+      ["Cape May Court House", "Cape May County • Tuckahoe & Cape May NWR", "TOWN", 39.0826, -74.8238]
+    ],
+    "verifiedStatus": "verified_bulk",
+    "verifiedDate": "2026-12-02",
+    "notes": "STATEWIDE BULK PARCELS: Official NJGIN MOD-IV FileGDB ZIP (parcels_MOD4_Statewide.gdb.zip, 944.36 MB, Last-Modified Jun 30 2026, HTTP 206, Accept-Ranges: bytes, PK ZIP magic verified) covers all 21 NJ counties (3,481,240 polygons). PRIVACY CAVEAT: Per NJ Daniel's Law (P.L. 2020, c. 125), OWNER_NAME is redacted in public NJ MOD-IV distribution; PAMS_PIN, COUNTY, MUN_NAME, ST_ADDRESS, CALC_ACRE, and FAC_NAME remain populated. BULK PUBLIC LANDS & ACCESS: Verified Hub bulk SHP ZIPs (HTTP 206, Range-enabled) + REST for State Open Space/WMAs (layer 67: 373 polygons with FEATURE_NAME, USE_DESIGNATION, HUNTING_PERMITTED, 5.60 MB), All State/Local/Nonprofit Open Space (layer 66: 95,093 polygons replacing deprecated MapServer/65, 35.70 MB), and State Facilities (layer 68: 408 points, 115 KB). WMA Restrictions/Closures (layer 41: 206 polygons) and 88 NJ Deer Management Zones (gmuUrl FeatureServer/159 + verified DEP mirror https://mapsdep.nj.gov/arcgis/rest/services/Features/Environmental_admin/MapServer/17, field DMZ) each fetch in 1 single REST call."
+  },
+  "sc": {
+    "name": "South Carolina",
+    "agency": "SCDNR",
+    "unitLabel": "Game Zone",
+    "bbox": [-83.38, 32.00, -78.50, 35.25],
+    "coreSubtitle": "SCDNR Wildlife Management Areas & Public Lands, Heritage Preserves, SC Conserved Lands, Francis Marion & Sumter NF, 4 Game Zones & entrances",
+    "bulkParcelUrl": null,
+    "bulkParcelFormat": null,
+    "bulkParcelBytes": null,
+    "bulkParcelAcceptRanges": false,
+    "bulkPublicLandUrls": [
+      {
+        "url": "https://hub.arcgis.com/api/download/v1/items/71032ca80ffa4e3195504d51accbcabe/shapefile?layers=4",
+        "format": "shp_zip",
+        "agency": "SCDNR",
+        "name": "SCDNR Public Lands & WMAs Dissolved (211 areas)",
+        "sizeBytes": 756010,
+        "acceptRanges": true
+      }
+    ],
+    "bulkGmuUrl": null,
+    "bulkAccessUrl": "https://hub.arcgis.com/api/download/v1/items/71032ca80ffa4e3195504d51accbcabe/shapefile?layers=5",
+    "bulkAccessFormat": "shp_zip",
+    "bulkAccessBytes": 31390,
+    "parcelUrls": [],
+    "regionalParcelFallbacks": [
+      {
+        "county": "Horry",
+        "url": "https://www.horrycounty.org/parcelapp/rest/services/HorryCountyGISApp/MapServer/24",
+        "format": "arcgis_rest",
+        "featureCount": 302748,
+        "maxRecordCount": 2000,
+        "hasOwnerNames": true,
+        "fieldHints": {
+          "owner": ["OwnerName"],
+          "mailing": ["OwnerStreet", "OwnerCity", "OwnerState", "OwnerZip"],
+          "acres": ["Acreage"],
+          "id": ["PIN", "PINtext"]
+        }
+      },
+      {
+        "county": "Charleston",
+        "url": "https://gisccapps.charlestoncounty.org/arcgis/rest/services/ProVal/Parcels/MapServer/0",
+        "format": "arcgis_rest",
+        "featureCount": 197738,
+        "maxRecordCount": 2000,
+        "hasOwnerNames": false,
+        "fieldHints": {
+          "owner": [],
+          "acres": ["ACRES_CAL"],
+          "id": ["PID"]
+        }
+      },
+      {
+        "county": "York",
+        "url": "https://services1.arcgis.com/2AGLxyiJoNiVHKwq/arcgis/rest/services/Parcels/FeatureServer/0",
+        "format": "arcgis_rest",
+        "featureCount": 134535,
+        "maxRecordCount": 2000,
+        "hasOwnerNames": true,
+        "fieldHints": {
+          "owner": ["Owner1", "Owner2", "Owner3"],
+          "address": ["PropertyAddress"],
+          "mailing": ["MailAddr1", "MailAddr2"],
+          "acres": ["deededacres"],
+          "id": ["ParcelID"]
+        }
+      }
+    ],
+    "publicLandUrls": [
+      {
+        "url": "https://services.arcgis.com/acgZYxoN5Oj8pDLa/arcgis/rest/services/DEV_-_SCDNR_Public_Lands_Viewer/FeatureServer/4",
+        "agency": "SCDNR"
+      },
+      {
+        "url": "https://services.arcgis.com/acgZYxoN5Oj8pDLa/arcgis/rest/services/DEV_-_SCDNR_Public_Lands_Viewer/FeatureServer/3",
+        "agency": "SCDNR"
+      },
+      {
+        "url": "https://services.arcgis.com/F7DSX1DSNSiWmOqh/arcgis/rest/services/SC_Conserved_Lands_3_view/FeatureServer/1",
+        "agency": "AUTO"
+      },
+      {
+        "url": "https://services.arcgis.com/acgZYxoN5Oj8pDLa/arcgis/rest/services/HeritagePreserves/FeatureServer/0",
+        "agency": "SCDNR"
+      }
+    ],
+    "gmuUrl": "https://services.arcgis.com/acgZYxoN5Oj8pDLa/arcgis/rest/services/South_Carolina_Game_Zones/FeatureServer/0",
+    "accessUrl": "https://services.arcgis.com/acgZYxoN5Oj8pDLa/arcgis/rest/services/DEV_-_SCDNR_Public_Lands_Viewer/FeatureServer/5",
+    "supplementaryAccessUrls": [
+      {
+        "name": "SCDNR Public Water Access / Boat Ramps",
+        "url": "https://services.arcgis.com/acgZYxoN5Oj8pDLa/arcgis/rest/services/South_Carolina_Public_Water_Access_PUBLIC_VIEW/FeatureServer/0",
+        "featureCount": 1030
+      }
+    ],
+    "bmaUrl": null,
+    "regions": [
+      {
+        "id": "r1",
+        "title": "Region 1 — Upstate & Blue Ridge",
+        "subtitle": "Greenville, Spartanburg, Anderson, Clemson, Sumter NF (Andrew Pickens), Jocassee Gorges & Fant's Grove WMAs",
+        "bbox": [-83.38, 33.65, -80.90, 35.25]
+      },
+      {
+        "id": "r2",
+        "title": "Region 2 — Midlands & Pee Dee",
+        "subtitle": "Columbia, Florence, Rock Hill, Sumter NF (Enoree & Long Cane), Congaree NP, Manchester SF & Carolina Sandhills NWR",
+        "bbox": [-82.50, 33.15, -78.50, 35.20]
+      },
+      {
+        "id": "r3",
+        "title": "Region 3 — Lowcountry & Coastal Plain",
+        "subtitle": "Charleston, Beaufort, Georgetown, Francis Marion NF, ACE Basin, Santee Coastal Reserve, Webb & Bonneau Ferry WMAs",
+        "bbox": [-81.60, 32.00, -78.50, 34.05]
+      }
+    ],
+    "seedPlaces": [
+      ["Columbia", "Richland County • SC Capital & Midlands", "CITY", 34.0007, -81.0348],
+      ["Greenville", "Greenville County • Upstate & Jocassee Gorges", "CITY", 34.8526, -82.3940],
+      ["Charleston", "Charleston County • Lowcountry & Francis Marion NF", "CITY", 32.7765, -79.9311],
+      ["Florence", "Florence County • Pee Dee & Woodbury WMA", "CITY", 34.1954, -79.7626],
+      ["Beaufort", "Beaufort County • ACE Basin & Donnelly WMA", "CITY", 32.4316, -80.6698],
+      ["Rock Hill", "York County • Piedmont & Catawba Valley", "CITY", 34.9249, -81.0251]
+    ],
+    "verifiedStatus": "verified_bulk_public_lands_no_statewide_parcels",
+    "verifiedDate": "2026-12-02",
+    "notes": "PARCEL GAP: South Carolina has NO free unified statewide parcel dataset (all 46 counties maintain tax parcels independently; SCDNR directs users to per-county GIS viewers). Verified 3 major countywide REST endpoints totaling 635,021 parcels in regionalParcelFallbacks (Horry 302,748 w/ OwnerName; Charleston 197,738; York 134,535 w/ Owner1-3). WILDLIFE & PUBLIC LANDS: Official SCDNR public AGOL org (acgZYxoN5Oj8pDLa; note legacy gis.dnr.sc.gov times out and arcweb.dnr.sc.gov/server/rest/services/SCDNR_Properties returns Error 499 Token Required) provides verified Hub bulk SHP ZIPs (HTTP 206, Range-enabled) + 1-shot REST for SCDNR Public Lands & WMAs (layer 4: 211 dissolved areas, 756 KB; layer 3: 576 detailed tracts), Property Entrances (layer 5: 251 pts, 31 KB), Heritage Preserves (150 polygons), 4 Game Zones (GameZone 1-4), and 1,030 Public Water Access ramps. IMPORTANT FILTER NOTE: SC_Conserved_Lands_3_view/FeatureServer/1 (8,007 polygons) contains private conservation easements marked Pub_Access='Closed' / Category='Private' — pipeline MUST filter Pub_Access <> 'Closed' when building public hunting land layers!"
+  }
+}

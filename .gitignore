@@ -1,0 +1,22 @@
+# Ephemeral scratch, internal audits & local run outputs (never push to public repo)
+runs/
+scratch/
+tmp/
+docs/audit_*.md
+docs/verify_arch_report.md
+docs/ARCHITECTURE.md
+tests/data_audit/
+*.pmtiles
+*.db
+*.db-wal
+*.db-shm
+*.parquet
+*.gpkg
+*.tif
+*.tiff
+*.zip
+.env
+*.key
+__pycache__/
+*.pyc
+.pytest_cache/
