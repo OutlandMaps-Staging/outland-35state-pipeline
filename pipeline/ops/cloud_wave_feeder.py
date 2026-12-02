@@ -1,18 +1,23 @@
 #!/usr/bin/env python3
-"""Slot-Aware Continuous Cloud Wave Feeder (Dedicated Org 20-Runner Pool & Shared-Pool Safe).
+"""Slot-Aware, Ultra-Low-Quota Continuous Cloud Wave Feeder (Dedicated Org & Shared-Pool Safe).
 
-Supports two cleanly isolated operating modes based on `--repo <OWNER>/outland-35state-pipeline`:
-1. **Dedicated Org Mode (`OWNER != Owlshour`, e.g. `OutlandMaps-Staging/outland-35state-pipeline`):**
-   - Uses the dedicated GitHub Organization's completely separate 20-runner pool (`--target-runners 16` default,
-     preserving 4 free org slots -> lights up 8-16 active cloud runners simultaneously across Core + LiDAR + Sat!).
-   - Does NOT subtract `Owlshour/outland-z17-builder` jobs from the dedicated org pool, while STILL polling
-     `Owlshour/outland-z17-builder` read-only for external isolation telemetry (`queued=0`) AND monitoring any
-     in-flight legacy drain runs on `Owlshour/outland-35state-pipeline` so zero duplicate shards are dispatched!
-2. **Legacy Shared Mode (`OWNER == Owlshour`):**
-   - Subtracts all active/queued jobs across `Owlshour/*` repos from the shared 20-slot pool with strict headroom.
+Rate-Limit Engineering (< 80 GitHub REST calls/hr = < 1.6% of 5,000/hr budget):
+- Checks GitHub's FREE `/rate_limit` endpoint (0 quota cost) before every poll cycle; if
+  `core.remaining < 100`, makes ZERO GitHub API calls until `core.reset + 5s` while still
+  refreshing R2 telemetry cleanly and preserving last-known-good runner snapshots.
+- Uses direct HTTPS (`requests.Session`) with `ETag` / `If-None-Match` caching (`HTTP 304 Not
+  Modified` costs 0 rate-limit points!) and `updated_at`-keyed per-run `/jobs` caching so unchanged
+  runs and completed runs consume ZERO extra `/jobs` calls.
+- Polls idle Owlshour prod repos (`MontanaFree`, `OutlandMaps-CrossPlatform`) only every 5th cycle
+  (~7.5 min) with `ETag`, and stops polling legacy `Owlshour/outland-35state-pipeline` once its
+  final drain job finishes.
+- Default steady-state poll interval: `90s`.
 
-Slot accounting ALWAYS reads the actual static `strategy.max-parallel` integers directly from
-`.github/workflows/stage-{core,lidar,sat}.yml` so the feeder can NEVER overshoot target runners!
+Slot Isolation:
+- Dedicated Org Mode (`OWNER != Owlshour`, e.g. `OutlandMaps-Staging/outland-35state-pipeline`):
+  uses the org's separate 20-runner pool (`--target-runners 16` default, reserving 4 free org slots),
+  reads static `strategy.max-parallel` directly from `.github/workflows/stage-*.yml`, and still
+  monitors `Owlshour/outland-z17-builder` read-only (`queued=0` isolation proof).
 """
 from __future__ import annotations
 
@@ -27,6 +32,8 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
+import requests
+
 ROOT = Path(__file__).resolve().parents[2]
 RUNS_DIR = ROOT / "runs"
 FEEDER_LOG = RUNS_DIR / "cloud_wave_feeder.log"
@@ -36,14 +43,15 @@ STATUS_JSON = RUNS_DIR / "cloud_wave_feeder_status.json"
 LEGACY_PERSONAL_OWNER = "owlshour"
 LEGACY_DRAIN_REPO = "Owlshour/outland-35state-pipeline"
 DEFAULT_PIPELINE_REPO = "OutlandMaps-Staging/outland-35state-pipeline"
-OWLSHOUR_PROD_REPOS = [
-    "Owlshour/outland-z17-builder",
+OWLSHOUR_Z17_REPO = "Owlshour/outland-z17-builder"
+OWLSHOUR_IDLE_REPOS = [
     "Owlshour/MontanaFree",
     "Owlshour/OutlandMaps-CrossPlatform",
 ]
+OWLSHOUR_PROD_REPOS = [OWLSHOUR_Z17_REPO, *OWLSHOUR_IDLE_REPOS]
 ACCOUNT_SLOT_CAP = 20
+RATE_LIMIT_FLOOR = 100
 
-# Priority wave ordering: fast Northeast & Mid-Atlantic -> high-value hunting states -> remaining 35
 WAVE_ORDER_35 = [
     "ri", "de", "vt", "nh", "ct", "hi", "me", "nd", "ne", "wv",
     "nj", "md", "ar", "ma", "ms", "wa", "mn", "pa", "nc", "ny",
@@ -56,6 +64,16 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import sync_ledger_from_r2 as r2_ledger
 from pipeline.orchestrator import r2_sync
 
+# --- Cached GitHub REST Client (ETag + updated_at diffing, zero secret logging) ---
+_GH_TOKEN_CACHE: str | None = None
+_GH_SESSION: requests.Session | None = None
+_ETAG_CACHE: dict[str, tuple[str, Any]] = {}          # url -> (etag, parsed_json)
+_JOBS_BY_RUN_CACHE: dict[tuple[str, int], tuple[str, dict[str, Any]]] = {}  # (repo, run_id) -> (updated_at, parsed_job_summary)
+_EXTERNAL_REPO_CACHE: dict[str, tuple[int, int, list[dict[str, Any]]]] = {}
+_LEGACY_DRAIN_FINISHED: bool = False
+_API_CALLS_CHARGED: int = 0
+_API_CALLS_304_SAVED: int = 0
+
 
 def log(msg: str) -> None:
     ts = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
@@ -66,11 +84,84 @@ def log(msg: str) -> None:
         f.write(line + "\n")
 
 
-def _gh_json(args: list[str]) -> Any:
-    proc = subprocess.run(["gh", *args], capture_output=True, text=True)
-    if proc.returncode != 0:
-        raise RuntimeError(f"gh {' '.join(args)} failed: {proc.stderr.strip()}")
-    return json.loads(proc.stdout or "[]")
+def _get_gh_token() -> str:
+    global _GH_TOKEN_CACHE
+    if _GH_TOKEN_CACHE is not None:
+        return _GH_TOKEN_CACHE
+    env_tok = os.environ.get("GH_TOKEN") or os.environ.get("GITHUB_TOKEN") or ""
+    if env_tok.strip():
+        _GH_TOKEN_CACHE = env_tok.strip()
+        return _GH_TOKEN_CACHE
+    proc = subprocess.run(["gh", "auth", "token"], capture_output=True, text=True)
+    if proc.returncode != 0 or not proc.stdout.strip():
+        raise RuntimeError("Could not obtain GitHub token via `gh auth token`")
+    _GH_TOKEN_CACHE = proc.stdout.strip()
+    return _GH_TOKEN_CACHE
+
+
+def _get_session() -> requests.Session:
+    global _GH_SESSION
+    if _GH_SESSION is None:
+        s = requests.Session()
+        s.headers.update({
+            "Accept": "application/vnd.github+json",
+            "X-GitHub-Api-Version": "2022-11-28",
+            "User-Agent": "outland-35state-cloud-feeder/1.2",
+        })
+        _GH_SESSION = s
+    return _GH_SESSION
+
+
+def check_gh_rate_limit() -> dict[str, Any]:
+    """Call GitHub's FREE `/rate_limit` endpoint (0 quota cost)."""
+    tok = _get_gh_token()
+    s = _get_session()
+    resp = s.get(
+        "https://api.github.com/rate_limit",
+        headers={"Authorization": f"Bearer {tok}"},
+        timeout=15,
+    )
+    if resp.status_code != 200:
+        raise RuntimeError(f"GET /rate_limit HTTP {resp.status_code}")
+    core = resp.json().get("resources", {}).get("core", {})
+    reset_epoch = int(core.get("reset", 0))
+    return {
+        "limit": int(core.get("limit", 5000)),
+        "remaining": int(core.get("remaining", 0)),
+        "used": int(core.get("used", 0)),
+        "reset_epoch": reset_epoch,
+        "reset_utc": datetime.fromtimestamp(reset_epoch, tz=timezone.utc).isoformat() if reset_epoch else None,
+        "seconds_to_reset": max(0, reset_epoch - int(time.time())) if reset_epoch else 0,
+    }
+
+
+def _gh_get_cached(url: str) -> Any:
+    """GET GitHub REST URL with `If-None-Match` ETag caching (HTTP 304 costs 0 rate-limit points)."""
+    global _API_CALLS_CHARGED, _API_CALLS_304_SAVED
+    tok = _get_gh_token()
+    s = _get_session()
+    headers = {"Authorization": f"Bearer {tok}"}
+    cached = _ETAG_CACHE.get(url)
+    if cached is not None:
+        headers["If-None-Match"] = cached[0]
+
+    resp = s.get(url, headers=headers, timeout=20)
+    if resp.status_code == 304 and cached is not None:
+        _API_CALLS_304_SAVED += 1
+        return cached[1]
+    if resp.status_code == 404:
+        raise RuntimeError(f"HTTP 404: Not Found ({url})")
+    if resp.status_code == 403 and "rate limit" in (resp.text or "").lower():
+        raise RuntimeError(f"HTTP 403: GitHub API rate limit exceeded ({url})")
+    if resp.status_code >= 400:
+        raise RuntimeError(f"HTTP {resp.status_code} ({url})")
+
+    _API_CALLS_CHARGED += 1
+    data = resp.json()
+    etag = resp.headers.get("ETag")
+    if etag:
+        _ETAG_CACHE[url] = (etag, data)
+    return data
 
 
 def read_workflow_static_max_parallel(root: Path = ROOT) -> dict[str, int]:
@@ -96,70 +187,77 @@ def read_workflow_static_max_parallel(root: Path = ROOT) -> dict[str, int]:
 def count_repo_active_jobs(repo: str) -> tuple[int, int, list[dict[str, Any]]]:
     """Return (in_progress_plus_queued_jobs, queued_only_jobs, active_run_summaries) for a repo.
 
-    Queries BOTH unfiltered recent runs (filtering non-completed in Python to avoid GitHub's
-    eventual-consistency lag on `--status queued`) AND `--status in_progress` (to catch long-running
-    5h jobs beyond the most recent 30 runs).
+    Uses a single ETag-cached `GET /repos/{repo}/actions/runs?per_page=30` call (0 points on 304!)
+    plus `updated_at`-keyed `/jobs?per_page=50` caching so unchanged/completed runs cost 0 extra calls.
     """
-    seen_ids: set[int] = set()
-    active_runs: list[dict[str, Any]] = []
-    queries = [
-        ["run", "list", "-R", repo, "--limit", "30",
-         "--json", "databaseId,workflowName,status,conclusion,createdAt,url"],
-        ["run", "list", "-R", repo, "--status", "in_progress", "--limit", "30",
-         "--json", "databaseId,workflowName,status,conclusion,createdAt,url"],
-    ]
-    for q in queries:
-        runs = _gh_json(q)
-        for r in runs:
-            if r.get("status") == "completed":
-                continue
-            rid = int(r["databaseId"])
-            if rid not in seen_ids:
-                seen_ids.add(rid)
-                active_runs.append(r)
+    runs_url = f"https://api.github.com/repos/{repo}/actions/runs?per_page=30&exclude_pull_requests=true"
+    payload = _gh_get_cached(runs_url)
+    all_runs = payload.get("workflow_runs") or []
+    active_runs = [r for r in all_runs if r.get("status") != "completed"]
+
+    # Prune completed run IDs from active cache keys only when cache gets large
+    if len(_JOBS_BY_RUN_CACHE) > 300:
+        active_id_set = {(repo, int(r["id"])) for r in active_runs}
+        for k in list(_JOBS_BY_RUN_CACHE.keys()):
+            if k[0] == repo and k not in active_id_set:
+                _JOBS_BY_RUN_CACHE.pop(k, None)
 
     total_jobs = 0
     queued_jobs = 0
-    summaries = []
+    summaries: list[dict[str, Any]] = []
+
     for r in active_runs:
-        rid = str(r["databaseId"])
-        job_names: list[str] = []
-        try:
-            detail = _gh_json(["run", "view", rid, "-R", repo, "--json", "jobs"])
-            jobs = detail.get("jobs", [])
+        rid = int(r["id"])
+        updated_at = str(r.get("updated_at") or "")
+        cache_key = (repo, rid)
+        cached_entry = _JOBS_BY_RUN_CACHE.get(cache_key)
+
+        if cached_entry is not None and cached_entry[0] == updated_at and updated_at:
+            info = cached_entry[1]
+        else:
+            jobs_url = f"https://api.github.com/repos/{repo}/actions/runs/{rid}/jobs?per_page=50"
+            job_names: list[str] = []
             live_j = 0
             q_j = 0
-            for j in jobs:
-                jst = j.get("status")
-                if jst in ("in_progress", "queued", "waiting", "pending"):
-                    live_j += 1
-                    job_names.append(str(j.get("name", "")))
-                if jst in ("queued", "waiting", "pending"):
-                    q_j += 1
-            if live_j == 0:
+            try:
+                j_payload = _gh_get_cached(jobs_url)
+                jobs = j_payload.get("jobs") or []
+                for j in jobs:
+                    jst = j.get("status")
+                    if jst in ("in_progress", "queued", "waiting", "pending"):
+                        live_j += 1
+                        job_names.append(str(j.get("name", "")))
+                    if jst in ("queued", "waiting", "pending"):
+                        q_j += 1
+                if live_j == 0:
+                    live_j = 1
+                    if r.get("status") == "queued":
+                        q_j = 1
+            except Exception:
                 live_j = 1
-                if r.get("status") == "queued":
-                    q_j = 1
-        except Exception:
-            live_j = 1
-            q_j = 1 if r.get("status") == "queued" else 0
-        total_jobs += live_j
-        queued_jobs += q_j
+                q_j = 1 if r.get("status") == "queued" else 0
+            info = {"live_jobs": live_j, "queued_jobs": q_j, "job_names": job_names}
+            if updated_at:
+                _JOBS_BY_RUN_CACHE[cache_key] = (updated_at, info)
+
+        total_jobs += int(info["live_jobs"])
+        queued_jobs += int(info["queued_jobs"])
         summaries.append({
             "repo": repo,
-            "run_id": r["databaseId"],
-            "workflow": r.get("workflowName"),
+            "run_id": rid,
+            "workflow": r.get("name"),
             "status": r.get("status"),
-            "live_jobs": live_j,
-            "queued_jobs": q_j,
-            "job_names": job_names,
-            "url": r.get("url"),
+            "live_jobs": int(info["live_jobs"]),
+            "queued_jobs": int(info["queued_jobs"]),
+            "job_names": list(info["job_names"]),
+            "url": r.get("html_url"),
         })
+
     return total_jobs, queued_jobs, summaries
 
 
 def extract_in_flight_states(run_summaries: list[dict[str, Any]]) -> dict[str, set[str]]:
-    """Parse active job names (e.g. 'stage-core (nd)', 'stage-sat-part (r1, ...)') to avoid duplicate dispatch."""
+    """Parse active job names to avoid dispatching duplicate shards."""
     inflight: dict[str, set[str]] = {"core": set(), "lidar": set(), "sat": set()}
     for r in run_summaries:
         wf = str(r.get("workflow") or "")
@@ -170,7 +268,6 @@ def extract_in_flight_states(run_summaries: list[dict[str, Any]]) -> dict[str, s
             m_lidar = re.search(r"stage-lidar(?:-base)?\s*\(([a-z]{2})\b", jn)
             if m_lidar:
                 inflight["lidar"].add(m_lidar.group(1))
-            # For stage-sat, inspect state from job name or fallback via display/workflow
             m_sat = re.search(r"stage-sat(?:-part)?\s*\(([a-z]{2})\b", jn)
             if m_sat:
                 inflight["sat"].add(m_sat.group(1))
@@ -179,32 +276,46 @@ def extract_in_flight_states(run_summaries: list[dict[str, Any]]) -> dict[str, s
     return inflight
 
 
-def probe_slot_budget(pipeline_repo: str, target_runners: int) -> dict[str, Any]:
-    """Compute exact pool capacity scoped strictly to `pipeline_repo`'s owner + external Owlshour audit."""
+def probe_slot_budget(pipeline_repo: str, target_runners: int, *, cycle_index: int = 0) -> dict[str, Any]:
+    """Compute exact pool capacity scoped strictly to `pipeline_repo`'s owner + low-quota Owlshour audit."""
+    global _LEGACY_DRAIN_FINISHED
     target_owner = pipeline_repo.split("/", 1)[0]
     dedicated_org = target_owner.strip().lower() != LEGACY_PERSONAL_OWNER
 
-    # Always inspect Owlshour/* prod repos read-only for isolation telemetry
+    # Monitor Owlshour prod repos read-only with low-quota cadence:
+    # - In Dedicated Org Mode: Owlshour/outland-z17-builder every 3rd cycle (~4.5 min), idle repos every 10th (~15 min)
+    # - In Shared Mode: Owlshour/outland-z17-builder every cycle, idle repos every 5th cycle
     owlshour_prod_jobs = 0
     owlshour_prod_queued = 0
     owlshour_prod_runs: list[dict[str, Any]] = []
     for repo in OWLSHOUR_PROD_REPOS:
         try:
-            cnt, qcnt, sums = count_repo_active_jobs(repo)
+            if repo in OWLSHOUR_IDLE_REPOS:
+                cadence = 10 if dedicated_org else 5
+            else:
+                cadence = 3 if dedicated_org else 1
+            if cycle_index % cadence != 0 and repo in _EXTERNAL_REPO_CACHE:
+                cnt, qcnt, sums = _EXTERNAL_REPO_CACHE[repo]
+            else:
+                cnt, qcnt, sums = count_repo_active_jobs(repo)
+                _EXTERNAL_REPO_CACHE[repo] = (cnt, qcnt, sums)
             owlshour_prod_jobs += cnt
             owlshour_prod_queued += qcnt
             owlshour_prod_runs.extend(sums)
         except Exception as exc:
             log(f"WARN: external isolation probe error on {repo}: {exc}")
             if not dedicated_org:
-                owlshour_prod_jobs += 4  # fail-safe only in shared mode
+                owlshour_prod_jobs += 4
 
-    # Monitor any in-flight drain runs on legacy Owlshour/outland-35state-pipeline when running on a dedicated org
+    # Monitor legacy drain repo ONLY until all drain runs finish (0 calls afterward!)
     legacy_drain_jobs = 0
     legacy_drain_runs: list[dict[str, Any]] = []
-    if dedicated_org:
+    if dedicated_org and not _LEGACY_DRAIN_FINISHED:
         try:
             legacy_drain_jobs, _, legacy_drain_runs = count_repo_active_jobs(LEGACY_DRAIN_REPO)
+            if legacy_drain_jobs == 0 and cycle_index > 0:
+                _LEGACY_DRAIN_FINISHED = True
+                log(f"Legacy drain complete on {LEGACY_DRAIN_REPO}; suspending further legacy polls.")
         except Exception as exc:
             log(f"WARN: legacy drain probe error on {LEGACY_DRAIN_REPO}: {exc}")
 
@@ -222,12 +333,10 @@ def probe_slot_budget(pipeline_repo: str, target_runners: int) -> dict[str, Any]
     clamped_target = max(1, min(int(target_runners), ACCOUNT_SLOT_CAP - 2))
 
     if dedicated_org:
-        # Dedicated 20-runner org pool: ONLY same-owner (org) jobs consume slots!
         same_owner_other_jobs = 0
         reserved_headroom = max(2, ACCOUNT_SLOT_CAP - clamped_target)
         max_total_pipeline = min(clamped_target, ACCOUNT_SLOT_CAP - reserved_headroom)
     else:
-        # Shared Owlshour 20-runner pool: subtract Owlshour prod repos + preserve strict headroom
         same_owner_other_jobs = owlshour_prod_jobs
         reserved_headroom = 2 if same_owner_other_jobs >= 12 else 4
         max_total_pipeline = max(0, ACCOUNT_SLOT_CAP - same_owner_other_jobs - reserved_headroom)
@@ -265,24 +374,29 @@ def probe_slot_budget(pipeline_repo: str, target_runners: int) -> dict[str, Any]
 
 
 def dispatch_workflow(pipeline_repo: str, workflow: str, inputs: dict[str, str]) -> str:
-    cmd = ["gh", "workflow", "run", workflow, "-R", pipeline_repo]
-    for k, v in inputs.items():
-        cmd.extend(["-f", f"{k}={v}"])
-    proc = subprocess.run(cmd, capture_output=True, text=True)
-    if proc.returncode != 0:
-        raise RuntimeError(f"dispatch {workflow} on {pipeline_repo} failed: {proc.stderr.strip()}")
-    return (proc.stdout or "").strip()
+    global _API_CALLS_CHARGED
+    tok = _get_gh_token()
+    s = _get_session()
+    url = f"https://api.github.com/repos/{pipeline_repo}/actions/workflows/{workflow}/dispatches"
+    resp = s.post(
+        url,
+        headers={"Authorization": f"Bearer {tok}"},
+        json={"ref": "main", "inputs": inputs},
+        timeout=20,
+    )
+    if resp.status_code not in (200, 201, 204):
+        raise RuntimeError(f"dispatch {workflow} on {pipeline_repo} failed HTTP {resp.status_code}: {resp.text[:200]}")
+    _API_CALLS_CHARGED += 1
+    return f"https://github.com/{pipeline_repo}/actions/workflows/{workflow}"
 
 
 def national_ready_in_r2() -> bool:
-    """Confirm Wave 0 national bundle + precompiled tools archive are in R2."""
     has_padus = bool(r2_sync.object_exists("national/padus/padus_4_1_fee.parquet", min_bytes=100_000_000))
     has_manifest = bool(r2_sync.object_exists("national/national_manifest.json", min_bytes=100))
     return has_padus and has_manifest
 
 
 def estimate_lidar_slots(state_code: str, wf_lidar_mp: int) -> tuple[bool, int]:
-    """Return (need_base, worst_case_concurrent_slots) for dispatching 1 state to stage-lidar.yml."""
     has_base = bool(
         r2_sync.object_exists(f"states/{state_code}/ready/{state_code}_terrain_z0_12.pmtiles", min_bytes=100_000)
     )
@@ -304,7 +418,6 @@ def estimate_lidar_slots(state_code: str, wf_lidar_mp: int) -> tuple[bool, int]:
 
 
 def estimate_sat_slots(state_code: str, layers: str, wf_sat_mp: int) -> int:
-    """Return exact worst-case concurrent slots for dispatching 1 state to stage-sat.yml."""
     try:
         from pipeline.sat import plan_state_sat
 
@@ -354,11 +467,21 @@ def get_pending_states_from_r2(ledger_data: dict[str, Any]) -> dict[str, list[st
     }
 
 
+def _load_existing_status() -> dict[str, Any]:
+    if STATUS_JSON.exists():
+        try:
+            return json.loads(STATUS_JSON.read_text(encoding="utf-8"))
+        except Exception:
+            pass
+    return {}
+
+
 def main() -> int:
-    parser = argparse.ArgumentParser(description="Slot-aware continuous cloud wave feeder for 35-state pipeline")
+    parser = argparse.ArgumentParser(description="Slot-aware, low-quota continuous cloud wave feeder for 35-state pipeline")
     parser.add_argument("--repo", default=DEFAULT_PIPELINE_REPO, help=f"Target GitHub repo (default: {DEFAULT_PIPELINE_REPO})")
     parser.add_argument("--target-runners", type=int, default=16, help="Max concurrent 35-state runners (default 16 on dedicated org; clamped <= 18)")
-    parser.add_argument("--poll-seconds", type=int, default=60, help="Seconds between slot & progress checks")
+    parser.add_argument("--poll-seconds", type=int, default=90, help="Steady-state seconds between GitHub API checks (default 90s -> <80 calls/hr)")
+    parser.add_argument("--rate-limit-floor", type=int, default=RATE_LIMIT_FLOOR, help="Back off cleanly when GitHub core.remaining < this floor (default 100)")
     parser.add_argument("--once", action="store_true", help="Run a single evaluation/dispatch pass and exit")
     parser.add_argument("--drain-only", action="store_true", help="Refresh telemetry & monitor drain runs without dispatching new workflows")
     parser.add_argument("--max-dispatches-per-pass", type=int, default=3, help="Max workflow dispatches per polling pass (default 3)")
@@ -366,22 +489,81 @@ def main() -> int:
 
     pipeline_repo = args.repo.strip()
     wf_mp = read_workflow_static_max_parallel(ROOT)
-
     PID_FILE.parent.mkdir(parents=True, exist_ok=True)
     PID_FILE.write_text(str(os.getpid()), encoding="utf-8")
+
     log(
         f"CLOUD WAVE FEEDER START pid={os.getpid()} | repo={pipeline_repo} | "
         f"target_runners={args.target_runners} | wf_max_parallel={wf_mp} | "
-        f"drain_only={args.drain_only} | poll={args.poll_seconds}s"
+        f"drain_only={args.drain_only} | poll={args.poll_seconds}s | rate_limit_floor={args.rate_limit_floor}"
     )
 
     recently_dispatched: dict[str, float] = {}
     COOLDOWN_SEC = 1800
+    cycle_index = 0
+    started_ts = time.time()
 
     while True:
         try:
+            charged_before = _API_CALLS_CHARGED
+            saved_before = _API_CALLS_304_SAVED
+            # Step 0: Check FREE GitHub /rate_limit endpoint BEFORE any charged API call!
+            rl: dict[str, Any] = {}
+            try:
+                rl = check_gh_rate_limit()
+            except Exception as exc:
+                log(f"WARN: /rate_limit check failed: {exc}")
+
+            remaining = int(rl.get("remaining", 5000)) if rl else 5000
+            if rl and remaining < args.rate_limit_floor:
+                wait_s = max(5, int(rl.get("seconds_to_reset", 0)) + 5)
+                log(
+                    f"RATE_LIMIT BACKOFF: core.remaining={remaining}/{rl.get('limit')} "
+                    f"(< {args.rate_limit_floor}); zero GitHub REST calls until {rl.get('reset_utc')} "
+                    f"({wait_s}s). Refreshing R2 telemetry only."
+                )
+                # Refresh R2 ledger cleanly while preserving last-known-good GitHub runner snapshot!
+                prev = _load_existing_status()
+                ledger_data = r2_ledger.sync_from_r2()
+                pending = get_pending_states_from_r2(ledger_data)
+                totals = ledger_data["totals"]
+                backoff_status = dict(prev)
+                backoff_status.update({
+                    "schema_version": "1.2",
+                    "status": "rate_limit_backoff",
+                    "pid": os.getpid(),
+                    "repo": pipeline_repo,
+                    "owner": pipeline_repo.split("/", 1)[0],
+                    "dedicated_org_pool": pipeline_repo.split("/", 1)[0].lower() != LEGACY_PERSONAL_OWNER,
+                    "workflow_max_parallel": wf_mp,
+                    "poll_seconds": args.poll_seconds,
+                    "updated_at": datetime.now(timezone.utc).isoformat(),
+                    "rate_limit": rl,
+                    "api_efficiency": {
+                        "charged_calls_last_pass": 0,
+                        "etag_304_last_pass": 0,
+                        "charged_calls_session": _API_CALLS_CHARGED,
+                        "etag_304_saved_session": _API_CALLS_304_SAVED,
+                        "cycles_completed": cycle_index,
+                        "calls_per_hour_est": round(_API_CALLS_CHARGED / max(0.25, (time.time() - started_ts) / 3600.0), 1),
+                    },
+                    "pending_counts": {k: len(v) for k, v in pending.items()},
+                    "next_queue": {k: v[:8] for k, v in pending.items()},
+                    "dispatched_this_pass": 0,
+                    "r2_totals": totals,
+                    "disk_c_free_gb": ledger_data["disk_guard"]["current_free_gb"],
+                })
+                r2_ledger.ledger._atomic_write_json(STATUS_JSON, backoff_status)
+                if args.once:
+                    break
+                # Sleep cleanly until reset (checking R2 periodically every poll_seconds if reset > poll_seconds)
+                sleep_chunk = min(wait_s, max(60, args.poll_seconds))
+                time.sleep(sleep_chunk)
+                continue
+
             wf_mp = read_workflow_static_max_parallel(ROOT)
-            budget = probe_slot_budget(pipeline_repo, args.target_runners)
+            budget = probe_slot_budget(pipeline_repo, args.target_runners, cycle_index=cycle_index)
+            cycle_index += 1
             all_35_runs = list(budget["pipeline_active_runs"]) + list(budget["legacy_drain"]["active_runs"])
             inflight = extract_in_flight_states(all_35_runs)
 
@@ -414,6 +596,7 @@ def main() -> int:
                 "reserved_headroom": budget["reserved_headroom"],
                 "max_pipeline_slots": budget["max_pipeline_slots"],
                 "spare_slots_for_dispatch": budget["spare_slots_for_dispatch"],
+                "rate_limit_remaining": rl.get("remaining") if rl else None,
                 "feeder_pid": os.getpid(),
             }
             r2_ledger.ledger._atomic_write_json(r2_ledger.ledger.LEDGER_PATH, ledger_data)
@@ -427,6 +610,7 @@ def main() -> int:
                 f"pipe={budget['pipeline_active_jobs']}/{budget['max_pipeline_slots']} spare={budget['spare_slots_for_dispatch']} | "
                 f"owlshour_15st={budget['external_owlshour_isolation']['active_jobs']}(q={budget['external_owlshour_isolation']['queued_jobs']}) | "
                 f"legacy_drain={budget['legacy_drain']['active_jobs']} | "
+                f"gh_rl={rl.get('remaining', '?')}/{rl.get('limit', 5000)} (charged={_API_CALLS_CHARGED}, 304={_API_CALLS_304_SAVED}) | "
                 f"pending: core={len(pending['core'])} lidar={len(pending['lidar'])} sat={len(pending['sat'])}"
             )
 
@@ -437,7 +621,7 @@ def main() -> int:
             nat_ok = national_ready_in_r2()
 
             if not args.drain_only:
-                # 1. Ensure Wave 0 National is complete before feeding Wave 1 Core
+                # 1. Wave 0 National
                 if not nat_ok:
                     if "Stage Wave 0" not in " ".join(active_wf_names) and spare >= 1:
                         if now_ts - recently_dispatched.get("national", 0) > COOLDOWN_SEC:
@@ -451,8 +635,7 @@ def main() -> int:
                             spare -= 1
                             log(f"DISPATCHED stage-national.yml -> {url}")
 
-                # 2. Feed Wave 1 Core batches (static max-parallel = wf_mp['core'], 1 job per state)
-                # Strictly caps batch_sz <= min(wf_mp['core'], spare) so actual runners NEVER exceed spare!
+                # 2. Wave 1 Core
                 if nat_ok and pending["core"] and spare >= 1 and dispatched_this_pass < args.max_dispatches_per_pass:
                     if "Stage Wave 1 —" not in " ".join(active_wf_names):
                         avail_core = [
@@ -460,8 +643,6 @@ def main() -> int:
                             if s not in inflight["core"] and (now_ts - recently_dispatched.get(f"core:{s}", 0) > COOLDOWN_SEC)
                         ]
                         if avail_core:
-                            # When dedicated org has >=12 spare slots and LiDAR+Sat also want slots,
-                            # cap Core batch at 6 so Core + LiDAR + Sat all run concurrently!
                             core_cap = wf_mp["core"]
                             if budget["dedicated_org_pool"] and spare >= 12 and pending["lidar"] and pending["sat"]:
                                 core_cap = min(core_cap, 6)
@@ -482,7 +663,7 @@ def main() -> int:
                             spare -= batch_sz
                             log(f"DISPATCHED stage-core.yml states={','.join(batch)} real_slots={batch_sz} -> {url}")
 
-                # 3. Feed Wave 1C LiDAR (exact worst-case slot cost <= wf_mp['lidar'] + base <= spare)
+                # 3. Wave 1C LiDAR
                 if pending["lidar"] and spare >= 1 and dispatched_this_pass < args.max_dispatches_per_pass:
                     active_lidar_wf = sum(1 for r in budget["pipeline_active_runs"] if "Stage Wave 1C" in (r.get("workflow") or ""))
                     max_lidar_wf = 2 if budget["dedicated_org_pool"] else 1
@@ -509,7 +690,7 @@ def main() -> int:
                                 spare -= slot_cost
                                 log(f"DISPATCHED stage-lidar.yml state={st_lidar} include_base={need_base} real_slots={slot_cost} -> {url}")
 
-                # 4. Feed Waves 2-3 HD + z17 Sat (exact part-bounded slot cost <= wf_mp['sat'] <= spare)
+                # 4. Waves 2-3 HD + z17 Sat
                 if pending["sat"] and spare >= 1 and dispatched_this_pass < args.max_dispatches_per_pass:
                     active_sat_count = sum(1 for r in budget["pipeline_active_runs"] if "Stage Waves 2-3" in (r.get("workflow") or ""))
                     max_sat_wf = 2 if budget["dedicated_org_pool"] else (1 if budget["other_repos_active_jobs"] > 0 else 2)
@@ -552,7 +733,7 @@ def main() -> int:
                 state_str = "monitoring"
 
             feeder_status = {
-                "schema_version": "1.1",
+                "schema_version": "1.2",
                 "status": state_str,
                 "pid": os.getpid(),
                 "repo": pipeline_repo,
@@ -562,6 +743,15 @@ def main() -> int:
                 "poll_seconds": args.poll_seconds,
                 "updated_at": datetime.now(timezone.utc).isoformat(),
                 "national_ready_in_r2": nat_ok,
+                "rate_limit": rl,
+                "api_efficiency": {
+                    "charged_calls_last_pass": _API_CALLS_CHARGED - charged_before,
+                    "etag_304_last_pass": _API_CALLS_304_SAVED - saved_before,
+                    "charged_calls_session": _API_CALLS_CHARGED,
+                    "etag_304_saved_session": _API_CALLS_304_SAVED,
+                    "cycles_completed": cycle_index,
+                    "calls_per_hour_est": round(_API_CALLS_CHARGED / max(0.25, (time.time() - started_ts) / 3600.0), 1),
+                },
                 "slot_budget": {
                     "account_cap": budget["account_cap"],
                     "target_runners": budget["target_runners"],
