@@ -24,7 +24,7 @@ on:
         type: boolean
         default: true
       max_parallel:
-        description: "Max concurrent matrix runners (default 4 while 15-state z17 drains; up to 16 after)"
+        description: "Legacy compatibility input (strategy.max-parallel is statically locked to 4 per GHA literal requirement)"
         required: false
         type: number
         default: 4
@@ -94,7 +94,7 @@ jobs:
     timeout-minutes: 210
     strategy:
       fail-fast: false
-      max-parallel: ${{ inputs.max_parallel }}
+      max-parallel: 4
       matrix:
         state: ${{ fromJson(needs.plan.outputs.states_json) }}
     steps:
@@ -116,7 +116,7 @@ jobs:
           sudo apt-get update -qq
           sudo apt-get install -y -qq gdal-bin sqlite3 aria2 zstd curl unzip python3-pip
           python3 -m pip install --break-system-packages -q \
-            boto3 aiohttp requests pyarrow pyogrio shapely duckdb pmtiles mercantile pillow rasterio numpy
+            boto3 aiohttp requests pyarrow pyogrio pyproj shapely duckdb jsonschema pmtiles mercantile pillow rasterio numpy zstandard
 
           # Fast path: pull precompiled tippecanoe + go-pmtiles from R2 national/tools/ (~2s at 175 MB/s)
           if python3 -m pipeline.orchestrator.r2_sync download \

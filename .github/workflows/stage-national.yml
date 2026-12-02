@@ -49,7 +49,7 @@ jobs:
           sudo apt-get update -qq
           sudo apt-get install -y -qq gdal-bin libgdal-dev sqlite3 aria2 zstd build-essential libsqlite3-dev zlib1g-dev curl unzip python3-pip
           python3 -m pip install --break-system-packages -q \
-            boto3 aiohttp requests pyarrow pyogrio shapely duckdb pmtiles mercantile pillow
+            boto3 aiohttp requests pyarrow pyogrio pyproj shapely duckdb jsonschema pmtiles mercantile pillow zstandard
 
       - name: Build & Cache Precompiled go-pmtiles + Tippecanoe to R2 national/tools/
         if: ${{ inputs.rebuild_tool_cache }}

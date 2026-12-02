@@ -65,7 +65,7 @@ on:
         type: number
         default: 8
       max_parallel:
-        description: "Max concurrent matrix runners (default 4 while 15-state z17 drains; up to 16 after)"
+        description: "Legacy compatibility input (strategy.max-parallel is statically locked to 4 per GHA literal requirement)"
         required: false
         type: number
         default: 4
@@ -107,7 +107,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - name: Install Planner Dependencies
-        run: python3 -m pip install --break-system-packages -q shapely mercantile requests boto3 pmtiles
+        run: python3 -m pip install --break-system-packages -q shapely mercantile requests boto3 pmtiles pillow numpy aiohttp
       - id: meta
         env:
           INPUT_STATE: ${{ inputs.state }}
@@ -176,7 +176,7 @@ jobs:
     timeout-minutes: 180
     strategy:
       fail-fast: false
-      max-parallel: ${{ inputs.max_parallel }}
+      max-parallel: 4
       matrix:
         part: ${{ fromJson(needs.plan.outputs.parts_json) }}
     steps:
