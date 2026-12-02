@@ -629,9 +629,11 @@ def main() -> int:
                             spare -= 1
                             log(f"DISPATCHED stage-national.yml -> {url}")
 
-                # 2. Wave 1 Core
+                # 2. Wave 1 Core (allow up to 2 concurrent Core batches on dedicated org when slots are free)
                 if nat_ok and pending["core"] and spare >= 1 and dispatched_this_pass < args.max_dispatches_per_pass:
-                    if "Stage Wave 1 —" not in " ".join(active_wf_names):
+                    active_core_wf = sum(1 for r in budget["pipeline_active_runs"] if "Stage Wave 1 —" in (r.get("workflow") or ""))
+                    max_core_wf = 2 if budget["dedicated_org_pool"] else 1
+                    if active_core_wf < max_core_wf:
                         avail_core = [
                             s for s in pending["core"]
                             if s not in inflight["core"] and (now_ts - recently_dispatched.get(f"core:{s}", 0) > COOLDOWN_SEC)
@@ -657,17 +659,16 @@ def main() -> int:
                             spare -= batch_sz
                             log(f"DISPATCHED stage-core.yml states={','.join(batch)} real_slots={batch_sz} -> {url}")
 
-                # 3. Wave 1C LiDAR
+                # 3. Wave 1C LiDAR (pick first pending state that fits remaining spare slots)
                 if pending["lidar"] and spare >= 1 and dispatched_this_pass < args.max_dispatches_per_pass:
                     active_lidar_wf = sum(1 for r in budget["pipeline_active_runs"] if "Stage Wave 1C" in (r.get("workflow") or ""))
-                    max_lidar_wf = 2 if budget["dedicated_org_pool"] else 1
+                    max_lidar_wf = 3 if budget["dedicated_org_pool"] else 1
                     if active_lidar_wf < max_lidar_wf:
                         avail_lidar = [
                             s for s in pending["lidar"]
                             if s not in inflight["lidar"] and (now_ts - recently_dispatched.get(f"lidar:{s}", 0) > COOLDOWN_SEC)
                         ]
-                        if avail_lidar:
-                            st_lidar = avail_lidar[0]
+                        for st_lidar in avail_lidar[:6]:
                             need_base, slot_cost = estimate_lidar_slots(st_lidar, wf_mp["lidar"])
                             if spare >= slot_cost:
                                 url = dispatch_workflow(pipeline_repo, "stage-lidar.yml", {
@@ -683,18 +684,18 @@ def main() -> int:
                                 dispatched_this_pass += 1
                                 spare -= slot_cost
                                 log(f"DISPATCHED stage-lidar.yml state={st_lidar} include_base={need_base} real_slots={slot_cost} -> {url}")
+                                break
 
-                # 4. Waves 2-3 HD + z17 Sat
+                # 4. Waves 2-3 HD + z17 Sat (allow up to 3 concurrent Sat states on dedicated org so runners stay >=75% busy)
                 if pending["sat"] and spare >= 1 and dispatched_this_pass < args.max_dispatches_per_pass:
                     active_sat_count = sum(1 for r in budget["pipeline_active_runs"] if "Stage Waves 2-3" in (r.get("workflow") or ""))
-                    max_sat_wf = 2 if budget["dedicated_org_pool"] else (1 if budget["other_repos_active_jobs"] > 0 else 2)
+                    max_sat_wf = 3 if budget["dedicated_org_pool"] else (1 if budget["other_repos_active_jobs"] > 0 else 2)
                     if active_sat_count < max_sat_wf:
                         avail_sat = [
                             s for s in pending["sat"]
                             if s not in inflight["sat"] and (now_ts - recently_dispatched.get(f"sat:{s}", 0) > COOLDOWN_SEC)
                         ]
-                        if avail_sat:
-                            st_sat = avail_sat[0]
+                        for st_sat in avail_sat[:6]:
                             layers = "hd" if st_sat == "ak" else "hd,z17"
                             sat_slots = estimate_sat_slots(st_sat, layers, wf_mp["sat"])
                             if spare >= sat_slots:
@@ -713,6 +714,7 @@ def main() -> int:
                                 dispatched_this_pass += 1
                                 spare -= sat_slots
                                 log(f"DISPATCHED stage-sat.yml state={st_sat} layers={layers} real_slots={sat_slots} -> {url}")
+                                break
 
             if not pending["core"] and not pending["lidar"] and not pending["sat"]:
                 log("ALL 35 STATES COMPLETE ACROSS CORE, LIDAR, AND SAT!")
