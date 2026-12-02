@@ -24,10 +24,10 @@ on:
         type: boolean
         default: true
       max_parallel:
-        description: "Legacy compatibility input (strategy.max-parallel is statically locked to 4 per GHA literal requirement)"
+        description: "Legacy compatibility input (strategy.max-parallel is statically locked to 8 for dedicated 20-slot org pool)"
         required: false
         type: number
-        default: 4
+        default: 8
       resume:
         description: "Skip artifacts already verified in staging"
         required: false
@@ -94,7 +94,7 @@ jobs:
     timeout-minutes: 210
     strategy:
       fail-fast: false
-      max-parallel: 4
+      max-parallel: 8
       matrix:
         state: ${{ fromJson(needs.plan.outputs.states_json) }}
     steps:

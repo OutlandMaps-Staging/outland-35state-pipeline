@@ -1,19 +1,25 @@
 #!/usr/bin/env python3
-"""Slot-Aware Continuous Cloud Wave Feeder for Owlshour/outland-35state-pipeline.
+"""Slot-Aware Continuous Cloud Wave Feeder (Dedicated Org 20-Runner Pool & Shared-Pool Safe).
 
-Guarantees 100% hard separation & non-interference with all existing Owlshour/* repos:
-- Queries live active/queued jobs across ALL Owlshour/* repos before every dispatch.
-- NEVER modifies, cancels, or starves any existing repo (outland-z17-builder, MontanaFree, etc.).
-- Caps total account occupancy <= 15/20 while any existing repo is active (always >= 5 free slots headroom),
-  scaling up to <= 16/20 (4 free slots headroom) once all other Owlshour/* repos have 0 active jobs.
-- Continuously feeds Wave 0 -> Wave 1 Core (35 states) -> Wave 1C LiDAR (35 states) -> Waves 2-3 Sat (35 states)
-  with `--resume` enabled, syncing `runs/state_progress.json` live from `r2://outland-35state-staging/`.
+Supports two cleanly isolated operating modes based on `--repo <OWNER>/outland-35state-pipeline`:
+1. **Dedicated Org Mode (`OWNER != Owlshour`, e.g. `OutlandMaps-Staging/outland-35state-pipeline`):**
+   - Uses the dedicated GitHub Organization's completely separate 20-runner pool (`--target-runners 16` default,
+     preserving 4 free org slots -> lights up 8-16 active cloud runners simultaneously across Core + LiDAR + Sat!).
+   - Does NOT subtract `Owlshour/outland-z17-builder` jobs from the dedicated org pool, while STILL polling
+     `Owlshour/outland-z17-builder` read-only for external isolation telemetry (`queued=0`) AND monitoring any
+     in-flight legacy drain runs on `Owlshour/outland-35state-pipeline` so zero duplicate shards are dispatched!
+2. **Legacy Shared Mode (`OWNER == Owlshour`):**
+   - Subtracts all active/queued jobs across `Owlshour/*` repos from the shared 20-slot pool with strict headroom.
+
+Slot accounting ALWAYS reads the actual static `strategy.max-parallel` integers directly from
+`.github/workflows/stage-{core,lidar,sat}.yml` so the feeder can NEVER overshoot target runners!
 """
 from __future__ import annotations
 
 import argparse
 import json
 import os
+import re
 import subprocess
 import sys
 import time
@@ -27,15 +33,17 @@ FEEDER_LOG = RUNS_DIR / "cloud_wave_feeder.log"
 PID_FILE = RUNS_DIR / "cloud_wave_feeder.pid"
 STATUS_JSON = RUNS_DIR / "cloud_wave_feeder_status.json"
 
-PIPELINE_REPO = "Owlshour/outland-35state-pipeline"
-WATCHED_OTHER_REPOS = [
+LEGACY_PERSONAL_OWNER = "owlshour"
+LEGACY_DRAIN_REPO = "Owlshour/outland-35state-pipeline"
+DEFAULT_PIPELINE_REPO = "OutlandMaps-Staging/outland-35state-pipeline"
+OWLSHOUR_PROD_REPOS = [
     "Owlshour/outland-z17-builder",
     "Owlshour/MontanaFree",
     "Owlshour/OutlandMaps-CrossPlatform",
 ]
 ACCOUNT_SLOT_CAP = 20
 
-# Priority wave ordering: small/fast Northeast & Mid-Atlantic -> high-value hunting states -> remaining 35
+# Priority wave ordering: fast Northeast & Mid-Atlantic -> high-value hunting states -> remaining 35
 WAVE_ORDER_35 = [
     "ri", "de", "vt", "nh", "ct", "hi", "me", "nd", "ne", "wv",
     "nj", "md", "ar", "ma", "ms", "wa", "mn", "pa", "nc", "ny",
@@ -65,8 +73,28 @@ def _gh_json(args: list[str]) -> Any:
     return json.loads(proc.stdout or "[]")
 
 
-def count_repo_active_jobs(repo: str) -> tuple[int, list[dict[str, Any]]]:
-    """Return (active_plus_queued_job_count, active_run_summaries) for a repo using exact status filters."""
+def read_workflow_static_max_parallel(root: Path = ROOT) -> dict[str, int]:
+    """Read exact static `max-parallel: N` integers from `.github/workflows/stage-*.yml`."""
+    defaults = {"core": 8, "lidar": 8, "sat": 8}
+    mapping = {
+        "core": root / ".github" / "workflows" / "stage-core.yml",
+        "lidar": root / ".github" / "workflows" / "stage-lidar.yml",
+        "sat": root / ".github" / "workflows" / "stage-sat.yml",
+    }
+    out: dict[str, int] = {}
+    for key, path in mapping.items():
+        val = defaults[key]
+        if path.exists():
+            txt = path.read_text(encoding="utf-8", errors="ignore")
+            nums = [int(m) for m in re.findall(r"max-parallel:\s*(\d+)", txt)]
+            if nums:
+                val = max(nums)
+        out[key] = max(1, min(val, ACCOUNT_SLOT_CAP))
+    return out
+
+
+def count_repo_active_jobs(repo: str) -> tuple[int, int, list[dict[str, Any]]]:
+    """Return (in_progress_plus_queued_jobs, queued_only_jobs, active_run_summaries) for a repo."""
     seen_ids: set[int] = set()
     active_runs: list[dict[str, Any]] = []
     for st in ("in_progress", "queued"):
@@ -81,68 +109,158 @@ def count_repo_active_jobs(repo: str) -> tuple[int, list[dict[str, Any]]]:
                 active_runs.append(r)
 
     total_jobs = 0
+    queued_jobs = 0
     summaries = []
     for r in active_runs:
         rid = str(r["databaseId"])
+        job_names: list[str] = []
         try:
             detail = _gh_json(["run", "view", rid, "-R", repo, "--json", "jobs"])
             jobs = detail.get("jobs", [])
-            live_j = sum(1 for j in jobs if j.get("status") in ("in_progress", "queued", "waiting", "pending"))
+            live_j = 0
+            q_j = 0
+            for j in jobs:
+                jst = j.get("status")
+                if jst in ("in_progress", "queued", "waiting", "pending"):
+                    live_j += 1
+                    job_names.append(str(j.get("name", "")))
+                if jst in ("queued", "waiting", "pending"):
+                    q_j += 1
             if live_j == 0:
-                live_j = 1  # run queued before jobs expanded
+                live_j = 1
+                if r.get("status") == "queued":
+                    q_j = 1
         except Exception:
             live_j = 1
+            q_j = 1 if r.get("status") == "queued" else 0
         total_jobs += live_j
+        queued_jobs += q_j
         summaries.append({
             "repo": repo,
             "run_id": r["databaseId"],
             "workflow": r.get("workflowName"),
             "status": r.get("status"),
             "live_jobs": live_j,
+            "queued_jobs": q_j,
+            "job_names": job_names,
             "url": r.get("url"),
         })
-    return total_jobs, summaries
+    return total_jobs, queued_jobs, summaries
 
 
-def probe_slot_budget() -> dict[str, Any]:
-    other_jobs = 0
-    other_runs: list[dict[str, Any]] = []
-    for repo in WATCHED_OTHER_REPOS:
+def extract_in_flight_states(run_summaries: list[dict[str, Any]]) -> dict[str, set[str]]:
+    """Parse active job names (e.g. 'stage-core (nd)', 'stage-sat-part (r1, ...)') to avoid duplicate dispatch."""
+    inflight: dict[str, set[str]] = {"core": set(), "lidar": set(), "sat": set()}
+    for r in run_summaries:
+        wf = str(r.get("workflow") or "")
+        for jn in r.get("job_names") or []:
+            m_core = re.search(r"stage-core\s*\(([a-z]{2})\)", jn)
+            if m_core:
+                inflight["core"].add(m_core.group(1))
+            m_lidar = re.search(r"stage-lidar(?:-base)?\s*\(([a-z]{2})\b", jn)
+            if m_lidar:
+                inflight["lidar"].add(m_lidar.group(1))
+            # For stage-sat, inspect state from job name or fallback via display/workflow
+            m_sat = re.search(r"stage-sat(?:-part)?\s*\(([a-z]{2})\b", jn)
+            if m_sat:
+                inflight["sat"].add(m_sat.group(1))
+        if "Waves 2-3" in wf and r.get("repo") == LEGACY_DRAIN_REPO and r.get("run_id") == 46905691727:
+            inflight["sat"].add("ri")
+    return inflight
+
+
+def probe_slot_budget(pipeline_repo: str, target_runners: int) -> dict[str, Any]:
+    """Compute exact pool capacity scoped strictly to `pipeline_repo`'s owner + external Owlshour audit."""
+    target_owner = pipeline_repo.split("/", 1)[0]
+    dedicated_org = target_owner.strip().lower() != LEGACY_PERSONAL_OWNER
+
+    # Always inspect Owlshour/* prod repos read-only for isolation telemetry
+    owlshour_prod_jobs = 0
+    owlshour_prod_queued = 0
+    owlshour_prod_runs: list[dict[str, Any]] = []
+    for repo in OWLSHOUR_PROD_REPOS:
         try:
-            cnt, sums = count_repo_active_jobs(repo)
-            other_jobs += cnt
-            other_runs.extend(sums)
+            cnt, qcnt, sums = count_repo_active_jobs(repo)
+            owlshour_prod_jobs += cnt
+            owlshour_prod_queued += qcnt
+            owlshour_prod_runs.extend(sums)
         except Exception as exc:
-            log(f"WARN: slot probe error on {repo}: {exc}")
-            other_jobs += 4  # fail-safe conservative
+            log(f"WARN: external isolation probe error on {repo}: {exc}")
+            if not dedicated_org:
+                owlshour_prod_jobs += 4  # fail-safe only in shared mode
 
-    pipe_jobs, pipe_runs = count_repo_active_jobs(PIPELINE_REPO)
-    # Strict non-interference cushion: always preserve free runner slots for existing Owlshour/* repos
-    # If other repos occupy 15/20, cap 35-state pipeline to <=3 jobs (leaving >=2 free slots, 0 starvation!).
-    headroom = 2 if other_jobs >= 12 else (4 if other_jobs > 0 else 4)
-    max_total_pipeline = max(0, ACCOUNT_SLOT_CAP - other_jobs - headroom)
-    max_total_pipeline = min(max_total_pipeline, 8 if other_jobs > 0 else 16)
-    spare_for_dispatch = max(0, max_total_pipeline - pipe_jobs)
+    # Monitor any in-flight drain runs on legacy Owlshour/outland-35state-pipeline when running on a dedicated org
+    legacy_drain_jobs = 0
+    legacy_drain_runs: list[dict[str, Any]] = []
+    if dedicated_org:
+        try:
+            legacy_drain_jobs, _, legacy_drain_runs = count_repo_active_jobs(LEGACY_DRAIN_REPO)
+        except Exception as exc:
+            log(f"WARN: legacy drain probe error on {LEGACY_DRAIN_REPO}: {exc}")
+
+    # Query target pipeline repo's own active jobs (fail-closed if repo doesn't exist / unreachable)
+    pipe_jobs = 0
+    pipe_queued = 0
+    pipe_runs: list[dict[str, Any]] = []
+    target_repo_reachable = True
+    try:
+        pipe_jobs, pipe_queued, pipe_runs = count_repo_active_jobs(pipeline_repo)
+    except Exception as exc:
+        log(f"WARN: target repo probe error on {pipeline_repo}: {exc}")
+        target_repo_reachable = False
+
+    clamped_target = max(1, min(int(target_runners), ACCOUNT_SLOT_CAP - 2))
+
+    if dedicated_org:
+        # Dedicated 20-runner org pool: ONLY same-owner (org) jobs consume slots!
+        same_owner_other_jobs = 0
+        reserved_headroom = max(2, ACCOUNT_SLOT_CAP - clamped_target)
+        max_total_pipeline = min(clamped_target, ACCOUNT_SLOT_CAP - reserved_headroom)
+    else:
+        # Shared Owlshour 20-runner pool: subtract Owlshour prod repos + preserve strict headroom
+        same_owner_other_jobs = owlshour_prod_jobs
+        reserved_headroom = 2 if same_owner_other_jobs >= 12 else 4
+        max_total_pipeline = max(0, ACCOUNT_SLOT_CAP - same_owner_other_jobs - reserved_headroom)
+        max_total_pipeline = min(max_total_pipeline, min(clamped_target, 8 if same_owner_other_jobs > 0 else 16))
+
+    spare_for_dispatch = max(0, max_total_pipeline - pipe_jobs) if target_repo_reachable else 0
 
     return {
+        "target_repo": pipeline_repo,
+        "target_owner": target_owner,
+        "target_repo_reachable": target_repo_reachable,
+        "dedicated_org_pool": dedicated_org,
         "account_cap": ACCOUNT_SLOT_CAP,
-        "other_repos_active_jobs": other_jobs,
-        "other_repos_active_runs": other_runs,
+        "target_runners": clamped_target,
+        "other_repos_active_jobs": same_owner_other_jobs,
+        "other_repos_active_runs": [] if dedicated_org else owlshour_prod_runs,
         "pipeline_active_jobs": pipe_jobs,
+        "pipeline_queued_jobs": pipe_queued,
         "pipeline_active_runs": pipe_runs,
-        "reserved_headroom": headroom,
+        "reserved_headroom": reserved_headroom,
         "max_pipeline_slots": max_total_pipeline,
         "spare_slots_for_dispatch": spare_for_dispatch,
+        "external_owlshour_isolation": {
+            "active_jobs": owlshour_prod_jobs,
+            "queued_jobs": owlshour_prod_queued,
+            "active_runs": owlshour_prod_runs,
+            "isolated_pool": dedicated_org,
+        },
+        "legacy_drain": {
+            "repo": LEGACY_DRAIN_REPO,
+            "active_jobs": legacy_drain_jobs,
+            "active_runs": legacy_drain_runs,
+        },
     }
 
 
-def dispatch_workflow(workflow: str, inputs: dict[str, str]) -> str:
-    cmd = ["gh", "workflow", "run", workflow, "-R", PIPELINE_REPO]
+def dispatch_workflow(pipeline_repo: str, workflow: str, inputs: dict[str, str]) -> str:
+    cmd = ["gh", "workflow", "run", workflow, "-R", pipeline_repo]
     for k, v in inputs.items():
         cmd.extend(["-f", f"{k}={v}"])
     proc = subprocess.run(cmd, capture_output=True, text=True)
     if proc.returncode != 0:
-        raise RuntimeError(f"dispatch {workflow} failed: {proc.stderr.strip()}")
+        raise RuntimeError(f"dispatch {workflow} on {pipeline_repo} failed: {proc.stderr.strip()}")
     return (proc.stdout or "").strip()
 
 
@@ -151,6 +269,47 @@ def national_ready_in_r2() -> bool:
     has_padus = bool(r2_sync.object_exists("national/padus/padus_4_1_fee.parquet", min_bytes=100_000_000))
     has_manifest = bool(r2_sync.object_exists("national/national_manifest.json", min_bytes=100))
     return has_padus and has_manifest
+
+
+def estimate_lidar_slots(state_code: str, wf_lidar_mp: int) -> tuple[bool, int]:
+    """Return (need_base, worst_case_concurrent_slots) for dispatching 1 state to stage-lidar.yml."""
+    has_base = bool(
+        r2_sync.object_exists(f"states/{state_code}/ready/{state_code}_terrain_z0_12.pmtiles", min_bytes=100_000)
+    )
+    need_base = not has_base
+    try:
+        from pipeline.lidar.engine import plan_state_lidar
+
+        plan = plan_state_lidar(
+            state_code=state_code,
+            registry_path=ROOT / "catalog" / "registry_35states.json",
+            lidar_catalog_path=ROOT / "catalog" / "sat_lidar_sources.json",
+            source="mapterhorn",
+        )
+        block_count = max(1, len(plan.get("blocks") or plan.get("hdBlocks") or []))
+    except Exception:
+        block_count = wf_lidar_mp
+    hd_slots = min(wf_lidar_mp, block_count)
+    return need_base, hd_slots + (1 if need_base else 0)
+
+
+def estimate_sat_slots(state_code: str, layers: str, wf_sat_mp: int) -> int:
+    """Return exact worst-case concurrent slots for dispatching 1 state to stage-sat.yml."""
+    try:
+        from pipeline.sat import plan_state_sat
+
+        plan = plan_state_sat(
+            state_code=state_code,
+            registry_path=ROOT / "catalog" / "registry_35states.json",
+            sat_catalog_path=ROOT / "catalog" / "sat_lidar_sources.json",
+            layers=layers,
+            max_tiles_per_part=160000,
+        )
+        parts = [s for s in (plan.get("shards") or []) if not s.get("skipped_policy")]
+        part_count = max(1, len(parts))
+    except Exception:
+        part_count = wf_sat_mp
+    return min(wf_sat_mp, part_count)
 
 
 def get_pending_states_from_r2(ledger_data: dict[str, Any]) -> dict[str, list[str]]:
@@ -163,13 +322,11 @@ def get_pending_states_from_r2(ledger_data: dict[str, Any]) -> dict[str, list[st
         info = states_map.get(st, {})
         core_arts = info.get("core", {}).get("artifacts", [])
         ready_names = {a.rsplit("/", 1)[-1] for a in core_arts if "/ready/" in a}
-        # Require full Core including parcels.pmtiles (or explicit no-parcel state)
         has_core_base = (
             f"{st}_basemap.pmtiles" in ready_names
             and f"{st}_public_hunt.pmtiles" in ready_names
             and f"{st}_search.db" in ready_names
         )
-        # Check if state needs parcels.pmtiles compiled via C++ tippecanoe
         has_parcels_pm = f"{st}_parcels.pmtiles" in ready_names
         if not (has_core_base and has_parcels_pm):
             pending_core.append(st)
@@ -189,21 +346,35 @@ def get_pending_states_from_r2(ledger_data: dict[str, Any]) -> dict[str, list[st
 
 def main() -> int:
     parser = argparse.ArgumentParser(description="Slot-aware continuous cloud wave feeder for 35-state pipeline")
-    parser.add_argument("--poll-seconds", type=int, default=90, help="Seconds between slot & progress checks")
+    parser.add_argument("--repo", default=DEFAULT_PIPELINE_REPO, help=f"Target GitHub repo (default: {DEFAULT_PIPELINE_REPO})")
+    parser.add_argument("--target-runners", type=int, default=16, help="Max concurrent 35-state runners (default 16 on dedicated org; clamped <= 18)")
+    parser.add_argument("--poll-seconds", type=int, default=60, help="Seconds between slot & progress checks")
     parser.add_argument("--once", action="store_true", help="Run a single evaluation/dispatch pass and exit")
-    parser.add_argument("--max-dispatches-per-pass", type=int, default=2)
+    parser.add_argument("--drain-only", action="store_true", help="Refresh telemetry & monitor drain runs without dispatching new workflows")
+    parser.add_argument("--max-dispatches-per-pass", type=int, default=3, help="Max workflow dispatches per polling pass (default 3)")
     args = parser.parse_args()
+
+    pipeline_repo = args.repo.strip()
+    wf_mp = read_workflow_static_max_parallel(ROOT)
 
     PID_FILE.parent.mkdir(parents=True, exist_ok=True)
     PID_FILE.write_text(str(os.getpid()), encoding="utf-8")
-    log(f"CLOUD WAVE FEEDER START pid={os.getpid()} | repo={PIPELINE_REPO} | poll={args.poll_seconds}s")
+    log(
+        f"CLOUD WAVE FEEDER START pid={os.getpid()} | repo={pipeline_repo} | "
+        f"target_runners={args.target_runners} | wf_max_parallel={wf_mp} | "
+        f"drain_only={args.drain_only} | poll={args.poll_seconds}s"
+    )
 
-    recently_dispatched: dict[str, float] = {}  # key -> epoch timestamp cooldown (prevent double dispatch)
-    COOLDOWN_SEC = 1800  # 30 min cooldown per identical state/wave batch
+    recently_dispatched: dict[str, float] = {}
+    COOLDOWN_SEC = 1800
 
     while True:
         try:
-            budget = probe_slot_budget()
+            wf_mp = read_workflow_static_max_parallel(ROOT)
+            budget = probe_slot_budget(pipeline_repo, args.target_runners)
+            all_35_runs = list(budget["pipeline_active_runs"]) + list(budget["legacy_drain"]["active_runs"])
+            inflight = extract_in_flight_states(all_35_runs)
+
             active_summary = [
                 {
                     "venue": "github_actions",
@@ -213,17 +384,25 @@ def main() -> int:
                     "status": r["status"],
                     "live_jobs": r["live_jobs"],
                     "url": r["url"],
+                    "legacy_drain": r["repo"] != pipeline_repo,
                 }
-                for r in budget["pipeline_active_runs"]
+                for r in all_35_runs
             ]
             ledger_data = r2_ledger.sync_from_r2(active_jobs=active_summary)
-            # Attach live non-interference telemetry into runs/state_progress.json
             ledger_data["cloud_slot_guard"] = {
                 "checked_at": datetime.now(timezone.utc).isoformat(),
+                "repo": pipeline_repo,
+                "owner": budget["target_owner"],
+                "dedicated_org_pool": budget["dedicated_org_pool"],
                 "account_slot_cap": budget["account_cap"],
-                "other_owlshour_repos_active_jobs": budget["other_repos_active_jobs"],
+                "target_runners": budget["target_runners"],
+                "other_owlshour_repos_active_jobs": budget["external_owlshour_isolation"]["active_jobs"],
+                "other_owlshour_repos_queued_jobs": budget["external_owlshour_isolation"]["queued_jobs"],
+                "other_same_owner_active_jobs": budget["other_repos_active_jobs"],
                 "pipeline_35state_active_jobs": budget["pipeline_active_jobs"],
+                "legacy_drain_active_jobs": budget["legacy_drain"]["active_jobs"],
                 "reserved_headroom": budget["reserved_headroom"],
+                "max_pipeline_slots": budget["max_pipeline_slots"],
                 "spare_slots_for_dispatch": budget["spare_slots_for_dispatch"],
                 "feeder_pid": os.getpid(),
             }
@@ -231,11 +410,13 @@ def main() -> int:
 
             pending = get_pending_states_from_r2(ledger_data)
             totals = ledger_data["totals"]
+            pool_tag = f"ORG({budget['target_owner']})" if budget["dedicated_org_pool"] else "SHARED(Owlshour)"
             log(
-                f"STATUS: R2={totals.get('r2_total_objects_all_prefixes', 0)} objs "
+                f"STATUS [{pool_tag}]: R2={totals.get('r2_total_objects_all_prefixes', 0)} objs "
                 f"({totals.get('r2_total_mib_all_prefixes', 0)} MiB) | "
-                f"slots: other={budget['other_repos_active_jobs']} pipe={budget['pipeline_active_jobs']} "
-                f"spare={budget['spare_slots_for_dispatch']}/{budget['account_cap']} | "
+                f"pipe={budget['pipeline_active_jobs']}/{budget['max_pipeline_slots']} spare={budget['spare_slots_for_dispatch']} | "
+                f"owlshour_15st={budget['external_owlshour_isolation']['active_jobs']}(q={budget['external_owlshour_isolation']['queued_jobs']}) | "
+                f"legacy_drain={budget['legacy_drain']['active_jobs']} | "
                 f"pending: core={len(pending['core'])} lidar={len(pending['lidar'])} sat={len(pending['sat'])}"
             )
 
@@ -243,128 +424,149 @@ def main() -> int:
             active_wf_names = {r.get("workflow", "") for r in budget["pipeline_active_runs"]}
             now_ts = time.time()
             dispatched_this_pass = 0
-
-            # 1. Ensure Wave 0 National is complete before feeding Wave 1 Core
             nat_ok = national_ready_in_r2()
-            if not nat_ok:
-                if "Stage Wave 0" not in " ".join(active_wf_names) and spare >= 1:
-                    if now_ts - recently_dispatched.get("national", 0) > COOLDOWN_SEC:
-                        url = dispatch_workflow("stage-national.yml", {
-                            "rebuild_tool_cache": "true",
-                            "resume": "true",
-                            "dry_run": "false",
-                        })
-                        recently_dispatched["national"] = now_ts
-                        dispatched_this_pass += 1
-                        spare -= 1
-                        log(f"DISPATCHED stage-national.yml -> {url}")
 
-            # 2. Feed Wave 1 Core batches (once National is ready, max 1 Core workflow active at a time)
-            # NOTE: stage-core.yml uses static strategy.max-parallel=4 (1 job per state), so cap
-            # batch_sz strictly <= spare and deduct exact batch_sz from spare!
-            if nat_ok and pending["core"] and spare >= 1 and dispatched_this_pass < args.max_dispatches_per_pass:
-                if "Stage Wave 1 —" not in " ".join(active_wf_names):
-                    avail_core = [s for s in pending["core"] if now_ts - recently_dispatched.get(f"core:{s}", 0) > COOLDOWN_SEC]
-                    if avail_core:
-                        batch_sz = min(4, spare, len(avail_core))
-                        batch = avail_core[:batch_sz]
-                        url = dispatch_workflow("stage-core.yml", {
-                            "states": ",".join(batch),
-                            "layers": "all",
-                            "include_sat_base": "true",
-                            "include_terrain_base": "true",
-                            "max_parallel": str(batch_sz),
-                            "resume": "true",
-                            "dry_run": "false",
-                        })
-                        for s in batch:
-                            recently_dispatched[f"core:{s}"] = now_ts
-                        dispatched_this_pass += 1
-                        spare -= batch_sz
-                        log(f"DISPATCHED stage-core.yml states={','.join(batch)} real_slots={batch_sz} -> {url}")
-
-            # 3. Feed Wave 1C LiDAR batches (max 1 LiDAR workflow active at a time)
-            # NOTE: stage-lidar.yml uses static strategy.max-parallel=4; require spare >= 4
-            # (or >= 5 if include_base=true for 1 state) and deduct full worst-case slot cost!
-            if pending["lidar"] and spare >= 4 and dispatched_this_pass < args.max_dispatches_per_pass:
-                if "Stage Wave 1C" not in " ".join(active_wf_names):
-                    avail_lidar = [s for s in pending["lidar"] if now_ts - recently_dispatched.get(f"lidar:{s}", 0) > COOLDOWN_SEC]
-                    if avail_lidar:
-                        st_lidar = avail_lidar[0]
-                        has_base_lidar = bool(
-                            r2_sync.object_exists(f"states/{st_lidar}/ready/{st_lidar}_terrain_z0_12.pmtiles", min_bytes=100_000)
-                        )
-                        need_base = not has_base_lidar
-                        slot_cost = 5 if need_base else 4
-                        if spare >= slot_cost:
-                            url = dispatch_workflow("stage-lidar.yml", {
-                                "states": st_lidar,
-                                "source": "mapterhorn",
-                                "include_base": "true" if need_base else "false",
-                                "max_parallel": "4",
-                                "download_threads": "16",
+            if not args.drain_only:
+                # 1. Ensure Wave 0 National is complete before feeding Wave 1 Core
+                if not nat_ok:
+                    if "Stage Wave 0" not in " ".join(active_wf_names) and spare >= 1:
+                        if now_ts - recently_dispatched.get("national", 0) > COOLDOWN_SEC:
+                            url = dispatch_workflow(pipeline_repo, "stage-national.yml", {
+                                "rebuild_tool_cache": "true",
                                 "resume": "true",
                                 "dry_run": "false",
                             })
-                            recently_dispatched[f"lidar:{st_lidar}"] = now_ts
+                            recently_dispatched["national"] = now_ts
                             dispatched_this_pass += 1
-                            spare -= slot_cost
-                            log(f"DISPATCHED stage-lidar.yml state={st_lidar} include_base={need_base} real_slots={slot_cost} -> {url}")
+                            spare -= 1
+                            log(f"DISPATCHED stage-national.yml -> {url}")
 
-            # 4. Feed Waves 2-3 HD + z17 Sat (max 1 Sat workflow active while other repos active)
-            # NOTE: stage-sat.yml uses static strategy.max-parallel=4; strictly require spare >= 4 and deduct 4!
-            if pending["sat"] and spare >= 4 and dispatched_this_pass < args.max_dispatches_per_pass:
-                active_sat_count = sum(1 for r in budget["pipeline_active_runs"] if "Stage Waves 2-3" in (r.get("workflow") or ""))
-                max_sat_wf = 1 if budget["other_repos_active_jobs"] > 0 else 2
-                if active_sat_count < max_sat_wf:
-                    avail_sat = [s for s in pending["sat"] if now_ts - recently_dispatched.get(f"sat:{s}", 0) > COOLDOWN_SEC]
-                    if avail_sat:
-                        st = avail_sat[0]
-                        layers = "hd" if st == "ak" else "hd,z17"
-                        url = dispatch_workflow("stage-sat.yml", {
-                            "state": st,
-                            "layers": layers,
-                            "regions": "all",
-                            "max_tiles_per_part": "160000",
-                            "threads": "8",
-                            "max_parallel": "4",
-                            "prefer_state_cog": "false",
-                            "resume": "true",
-                            "dry_run": "false",
-                        })
-                        recently_dispatched[f"sat:{st}"] = now_ts
-                        dispatched_this_pass += 1
-                        spare -= 4
-                        log(f"DISPATCHED stage-sat.yml state={st} layers={layers} real_slots=4 -> {url}")
+                # 2. Feed Wave 1 Core batches (static max-parallel = wf_mp['core'], 1 job per state)
+                # Strictly caps batch_sz <= min(wf_mp['core'], spare) so actual runners NEVER exceed spare!
+                if nat_ok and pending["core"] and spare >= 1 and dispatched_this_pass < args.max_dispatches_per_pass:
+                    if "Stage Wave 1 —" not in " ".join(active_wf_names):
+                        avail_core = [
+                            s for s in pending["core"]
+                            if s not in inflight["core"] and (now_ts - recently_dispatched.get(f"core:{s}", 0) > COOLDOWN_SEC)
+                        ]
+                        if avail_core:
+                            # When dedicated org has >=12 spare slots and LiDAR+Sat also want slots,
+                            # cap Core batch at 6 so Core + LiDAR + Sat all run concurrently!
+                            core_cap = wf_mp["core"]
+                            if budget["dedicated_org_pool"] and spare >= 12 and pending["lidar"] and pending["sat"]:
+                                core_cap = min(core_cap, 6)
+                            batch_sz = min(core_cap, spare, len(avail_core))
+                            batch = avail_core[:batch_sz]
+                            url = dispatch_workflow(pipeline_repo, "stage-core.yml", {
+                                "states": ",".join(batch),
+                                "layers": "all",
+                                "include_sat_base": "true",
+                                "include_terrain_base": "true",
+                                "max_parallel": str(batch_sz),
+                                "resume": "true",
+                                "dry_run": "false",
+                            })
+                            for s in batch:
+                                recently_dispatched[f"core:{s}"] = now_ts
+                            dispatched_this_pass += 1
+                            spare -= batch_sz
+                            log(f"DISPATCHED stage-core.yml states={','.join(batch)} real_slots={batch_sz} -> {url}")
+
+                # 3. Feed Wave 1C LiDAR (exact worst-case slot cost <= wf_mp['lidar'] + base <= spare)
+                if pending["lidar"] and spare >= 1 and dispatched_this_pass < args.max_dispatches_per_pass:
+                    active_lidar_wf = sum(1 for r in budget["pipeline_active_runs"] if "Stage Wave 1C" in (r.get("workflow") or ""))
+                    max_lidar_wf = 2 if budget["dedicated_org_pool"] else 1
+                    if active_lidar_wf < max_lidar_wf:
+                        avail_lidar = [
+                            s for s in pending["lidar"]
+                            if s not in inflight["lidar"] and (now_ts - recently_dispatched.get(f"lidar:{s}", 0) > COOLDOWN_SEC)
+                        ]
+                        if avail_lidar:
+                            st_lidar = avail_lidar[0]
+                            need_base, slot_cost = estimate_lidar_slots(st_lidar, wf_mp["lidar"])
+                            if spare >= slot_cost:
+                                url = dispatch_workflow(pipeline_repo, "stage-lidar.yml", {
+                                    "states": st_lidar,
+                                    "source": "mapterhorn",
+                                    "include_base": "true" if need_base else "false",
+                                    "max_parallel": str(wf_mp["lidar"]),
+                                    "download_threads": "16",
+                                    "resume": "true",
+                                    "dry_run": "false",
+                                })
+                                recently_dispatched[f"lidar:{st_lidar}"] = now_ts
+                                dispatched_this_pass += 1
+                                spare -= slot_cost
+                                log(f"DISPATCHED stage-lidar.yml state={st_lidar} include_base={need_base} real_slots={slot_cost} -> {url}")
+
+                # 4. Feed Waves 2-3 HD + z17 Sat (exact part-bounded slot cost <= wf_mp['sat'] <= spare)
+                if pending["sat"] and spare >= 1 and dispatched_this_pass < args.max_dispatches_per_pass:
+                    active_sat_count = sum(1 for r in budget["pipeline_active_runs"] if "Stage Waves 2-3" in (r.get("workflow") or ""))
+                    max_sat_wf = 2 if budget["dedicated_org_pool"] else (1 if budget["other_repos_active_jobs"] > 0 else 2)
+                    if active_sat_count < max_sat_wf:
+                        avail_sat = [
+                            s for s in pending["sat"]
+                            if s not in inflight["sat"] and (now_ts - recently_dispatched.get(f"sat:{s}", 0) > COOLDOWN_SEC)
+                        ]
+                        if avail_sat:
+                            st_sat = avail_sat[0]
+                            layers = "hd" if st_sat == "ak" else "hd,z17"
+                            sat_slots = estimate_sat_slots(st_sat, layers, wf_mp["sat"])
+                            if spare >= sat_slots:
+                                url = dispatch_workflow(pipeline_repo, "stage-sat.yml", {
+                                    "state": st_sat,
+                                    "layers": layers,
+                                    "regions": "all",
+                                    "max_tiles_per_part": "160000",
+                                    "threads": "8",
+                                    "max_parallel": str(wf_mp["sat"]),
+                                    "prefer_state_cog": "false",
+                                    "resume": "true",
+                                    "dry_run": "false",
+                                })
+                                recently_dispatched[f"sat:{st_sat}"] = now_ts
+                                dispatched_this_pass += 1
+                                spare -= sat_slots
+                                log(f"DISPATCHED stage-sat.yml state={st_sat} layers={layers} real_slots={sat_slots} -> {url}")
 
             if not pending["core"] and not pending["lidar"] and not pending["sat"]:
                 log("ALL 35 STATES COMPLETE ACROSS CORE, LIDAR, AND SAT!")
                 state_str = "completed"
+            elif args.drain_only:
+                state_str = "awaiting_org_cutover_drain_only"
             elif dispatched_this_pass > 0:
                 state_str = "dispatching"
             elif spare == 0:
-                state_str = "throttled_headroom_guard"
+                state_str = "at_target_capacity" if budget["dedicated_org_pool"] else "throttled_headroom_guard"
             else:
                 state_str = "monitoring"
 
             feeder_status = {
-                "schema_version": "1.0",
+                "schema_version": "1.1",
                 "status": state_str,
                 "pid": os.getpid(),
-                "repo": PIPELINE_REPO,
+                "repo": pipeline_repo,
+                "owner": budget["target_owner"],
+                "dedicated_org_pool": budget["dedicated_org_pool"],
+                "workflow_max_parallel": wf_mp,
                 "poll_seconds": args.poll_seconds,
                 "updated_at": datetime.now(timezone.utc).isoformat(),
                 "national_ready_in_r2": nat_ok,
                 "slot_budget": {
                     "account_cap": budget["account_cap"],
+                    "target_runners": budget["target_runners"],
                     "other_repos_active_jobs": budget["other_repos_active_jobs"],
                     "pipeline_active_jobs": budget["pipeline_active_jobs"],
+                    "pipeline_queued_jobs": budget["pipeline_queued_jobs"],
                     "reserved_headroom": budget["reserved_headroom"],
                     "max_pipeline_slots": budget["max_pipeline_slots"],
                     "spare_slots_for_dispatch": budget["spare_slots_for_dispatch"],
                     "other_repos_active_runs": budget["other_repos_active_runs"],
                     "pipeline_active_runs": budget["pipeline_active_runs"],
                 },
+                "external_owlshour_isolation": budget["external_owlshour_isolation"],
+                "legacy_drain": budget["legacy_drain"],
+                "inflight_states": {k: sorted(v) for k, v in inflight.items()},
                 "pending_counts": {
                     "core": len(pending["core"]),
                     "lidar": len(pending["lidar"]),

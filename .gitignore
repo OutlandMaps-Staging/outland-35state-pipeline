@@ -6,6 +6,8 @@ docs/audit_*.md
 docs/verify_arch_report.md
 docs/ARCHITECTURE.md
 tests/data_audit/
+dashboard/
+Launch-Tracker.cmd
 *.pmtiles
 *.db
 *.db-wal

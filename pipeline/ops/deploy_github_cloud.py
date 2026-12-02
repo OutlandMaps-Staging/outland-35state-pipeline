@@ -1,13 +1,17 @@
 #!/usr/bin/env python3
-"""Turnkey 1-command deployer for GitHub Actions Cloud Fan-Out (Owlshour/outland-35state-pipeline).
+"""Turnkey 1-command deployer for GitHub Actions Cloud Fan-Out (dedicated Org or personal repo).
+
+Supports both:
+- Dedicated Free GitHub Organization (`--org OutlandMaps-Staging` -> `OutlandMaps-Staging/outland-35state-pipeline`)
+  giving a 100% separate 20-runner pool (8-16 active 35-state cloud runners, ZERO overlap with Owlshour!).
+- Explicit repo override (`--repo <OWNER>/<REPO>`).
 
 POLICY GUARD:
 - Defaults to --dry-run (strictly read-only preflight validation).
 - NEVER runs `gh repo create`, `git push`, `gh secret set`, or `gh workflow run` unless
   explicitly invoked with `--execute --confirm-public-repo`.
-- NEVER prints, logs, or commits any R2 credentials, API tokens, or proprietary app code.
-- Automatically checks live `Owlshour/outland-z17-builder` runner occupancy to recommend/enforce
-  safe `max_parallel` (default 4 while 15-state z17 runs are active, up to 16 when clear).
+- NEVER pushes to `Owlshour/outland-35state-pipeline` when targeting a dedicated org remote.
+- NEVER prints, logs, or commits any R2 credentials, API tokens, PII, or proprietary app code.
 """
 from __future__ import annotations
 
@@ -23,7 +27,10 @@ from pathlib import Path
 from typing import Any
 
 ROOT = Path(__file__).resolve().parents[2]
-DEFAULT_REPO = "Owlshour/outland-35state-pipeline"
+DEFAULT_ORG = "OutlandMaps-Staging"
+DEFAULT_REPO_NAME = "outland-35state-pipeline"
+DEFAULT_REPO = f"{DEFAULT_ORG}/{DEFAULT_REPO_NAME}"
+LEGACY_PERSONAL_OWNER = "owlshour"
 ACTIVE_15STATE_REPO = "Owlshour/outland-z17-builder"
 REQUIRED_WORKFLOWS = [
     "stage-national.yml",
@@ -97,18 +104,19 @@ def scan_repo_hygiene(root: Path) -> dict[str, Any]:
         has_dispatch = "workflow_dispatch" in text
         has_pr_target = "pull_request_target" in text
         has_read_perm = "contents: read" in text
+        mp_matches = [int(m) for m in re.findall(r"max-parallel:\s*(\d+)", text)]
         workflow_checks[wf_name] = {
             "exists": True,
             "workflow_dispatch": has_dispatch,
             "no_pull_request_target": not has_pr_target,
             "contents_read_permission": has_read_perm,
+            "static_max_parallel": mp_matches,
         }
         if not has_dispatch:
             findings.append(f"{wf_name}: missing workflow_dispatch trigger")
         if has_pr_target:
             findings.append(f"{wf_name}: FORBIDDEN pull_request_target trigger")
 
-    # Scan ONLY public-repo files for secret patterns & PII
     email_rx = re.compile(r"[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}")
     files_scanned = 0
     for p in _iter_public_files(root):
@@ -123,7 +131,6 @@ def scan_repo_hygiene(root: Path) -> dict[str, Any]:
             m = rx.search(content)
             if m:
                 matched = m.group(0)
-                # Ignore known synthetic dummy fixtures inside tests/
                 if rel_str.startswith("tests" + os.sep) and any(
                     tok in matched.lower() for tok in ("abcdef0123456789", "abcdefghij", "supersecret", "example", "dummy", "fake", "00000000")
                 ):
@@ -179,22 +186,41 @@ def load_r2_credentials_masked() -> tuple[dict[str, str], dict[str, bool]]:
     return raw, present
 
 
-def probe_active_z17_slots() -> dict[str, Any]:
-    """Query Owlshour/outland-z17-builder active runs to avoid saturating the 20-slot GitHub Free cap."""
+def probe_active_z17_slots(target_owner: str) -> dict[str, Any]:
+    """Query Owlshour/outland-z17-builder active runs (isolated external metric when using a dedicated org)."""
+    dedicated_org = target_owner.strip().lower() != LEGACY_PERSONAL_OWNER
     gh = shutil.which("gh")
     if not gh:
-        return {"gh_found": False, "recommended_max_parallel": 4}
+        return {
+            "gh_found": False,
+            "dedicated_org_pool": dedicated_org,
+            "recommended_max_parallel": 8 if dedicated_org else 4,
+            "recommended_target_runners": 16 if dedicated_org else 4,
+        }
     proc = _run([gh, "run", "list", "-R", ACTIVE_15STATE_REPO, "--status", "in_progress", "--json", "databaseId,displayTitle,startedAt"])
     if proc.returncode != 0:
-        return {"gh_found": True, "error": proc.stderr.strip(), "recommended_max_parallel": 4}
+        return {
+            "gh_found": True,
+            "dedicated_org_pool": dedicated_org,
+            "error": proc.stderr.strip(),
+            "recommended_max_parallel": 8 if dedicated_org else 4,
+            "recommended_target_runners": 16 if dedicated_org else 4,
+        }
     runs = json.loads(proc.stdout or "[]")
     active_runs = len(runs)
-    # Conservative slot rule: 4 while any 15-state z17 runs are active, 16 once clear
-    recommended = 4 if active_runs > 0 else 16
+    if dedicated_org:
+        # Separate 20-runner GitHub Org pool: completely independent of Owlshour's 20 slots!
+        rec_mp = 8
+        rec_target = 16
+    else:
+        rec_mp = 4 if active_runs > 0 else 8
+        rec_target = 3 if active_runs > 0 else 16
     return {
         "gh_found": True,
-        "active_15state_runs": active_runs,
-        "recommended_max_parallel": recommended,
+        "dedicated_org_pool": dedicated_org,
+        "owlshour_active_15state_runs": active_runs,
+        "recommended_max_parallel": rec_mp,
+        "recommended_target_runners": rec_target,
     }
 
 
@@ -202,10 +228,18 @@ def check_gh_auth(repo: str) -> dict[str, Any]:
     gh = shutil.which("gh")
     if not gh:
         return {"authenticated": False, "error": "gh CLI not found"}
+    owner = repo.split("/", 1)[0]
     auth = _run([gh, "auth", "status"])
-    repo_view = _run([gh, "repo", "view", repo, "--json", "nameWithOwner,visibility"])
+    org_check = _run([gh, "api", f"orgs/{owner}"])
+    user_orgs_proc = _run([gh, "api", "user/orgs", "--jq", ".[].login"])
+    visible_orgs = [x.strip() for x in (user_orgs_proc.stdout or "").splitlines() if x.strip()] if user_orgs_proc.returncode == 0 else []
+    repo_view = _run([gh, "repo", "view", repo, "--json", "nameWithOwner,visibility,url"])
     return {
         "authenticated": auth.returncode == 0,
+        "target_owner": owner,
+        "target_is_dedicated_org": owner.lower() != LEGACY_PERSONAL_OWNER,
+        "target_org_accessible": org_check.returncode == 0 if owner.lower() != LEGACY_PERSONAL_OWNER else None,
+        "visible_orgs": visible_orgs,
         "remote_repo_exists": repo_view.returncode == 0,
         "remote_repo_info": json.loads(repo_view.stdout) if repo_view.returncode == 0 else None,
     }
@@ -222,6 +256,8 @@ def ensure_gitignore(root: Path, dry_run: bool) -> list[str]:
         "docs/verify_arch_report.md",
         "docs/ARCHITECTURE.md",
         "tests/data_audit/",
+        "dashboard/",
+        "Launch-Tracker.cmd",
         "*.pmtiles",
         "*.db",
         "*.db-wal",
@@ -242,11 +278,29 @@ def ensure_gitignore(root: Path, dry_run: bool) -> list[str]:
     return desired
 
 
+def ensure_remote_and_push(root: Path, repo: str, remote_name: str, repo_exists: bool) -> str:
+    """Create (if needed) and push strictly to `repo` using an isolated remote name (never touches Owlshour)."""
+    remote_url = f"https://github.com/{repo}.git"
+    if not repo_exists:
+        _run(["gh", "repo", "create", repo, "--public", "--description", "Outland Maps 35-state isolated high-speed staging pipeline"], cwd=root, check=True)
+
+    existing = _run(["git", "remote", "get-url", remote_name], cwd=root)
+    if existing.returncode == 0:
+        _run(["git", "remote", "set-url", remote_name, remote_url], cwd=root, check=True)
+    else:
+        _run(["git", "remote", "add", remote_name, remote_url], cwd=root, check=True)
+
+    _run(["git", "push", "-u", remote_name, "main"], cwd=root, check=True)
+    return remote_url
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(
-        description="Turnkey GitHub Actions cloud fan-out deployer (safe --dry-run by default)"
+        description="Turnkey GitHub Actions cloud fan-out deployer (supports dedicated Free GitHub Org)"
     )
-    parser.add_argument("--repo", default=DEFAULT_REPO, help=f"Target GitHub repo (default: {DEFAULT_REPO})")
+    parser.add_argument("--org", default=None, help=f"Dedicated GitHub Org name (shorthand for <ORG>/{DEFAULT_REPO_NAME}, e.g. {DEFAULT_ORG})")
+    parser.add_argument("--repo", default=None, help=f"Explicit target GitHub repo (default: {DEFAULT_REPO})")
+    parser.add_argument("--remote-name", default=None, help="Git remote name (defaults to 'org-staging' for dedicated org, 'origin' otherwise)")
     parser.add_argument("--dry-run", action="store_true", help="Preflight checks only (default when --execute omitted)")
     parser.add_argument("--execute", action="store_true", help="Actually create public repo, push, seed secrets, and optionally dispatch")
     parser.add_argument(
@@ -255,8 +309,22 @@ def main() -> int:
         help="Explicit acknowledgement required with --execute to create/push a PUBLIC repo",
     )
     parser.add_argument("--dispatch-wave", choices=["none", "0", "1", "all"], default="none", help="Optional workflow dispatch after push")
-    parser.add_argument("--max-parallel", type=int, default=0, help="Override max_parallel (0 = auto from live slot probe)")
+    parser.add_argument("--max-parallel", type=int, default=0, help="Override max_parallel (0 = auto: 8 for dedicated org, 4 shared)")
     args = parser.parse_args()
+
+    if args.org and args.repo:
+        print("ERROR: Specify either --org or --repo, not both.", file=sys.stderr)
+        return 2
+    if args.org:
+        target_repo = f"{args.org.strip()}/{DEFAULT_REPO_NAME}"
+    elif args.repo:
+        target_repo = args.repo.strip()
+    else:
+        target_repo = DEFAULT_REPO
+
+    target_owner = target_repo.split("/", 1)[0]
+    dedicated_org = target_owner.lower() != LEGACY_PERSONAL_OWNER
+    remote_name = args.remote_name or ("org-staging" if dedicated_org else "origin")
 
     is_dry = args.dry_run or not args.execute
     if args.execute and not args.confirm_public_repo:
@@ -265,36 +333,44 @@ def main() -> int:
 
     hygiene = scan_repo_hygiene(ROOT)
     raw_secrets, secret_presence = load_r2_credentials_masked()
-    gh_status = check_gh_auth(args.repo)
-    slots = probe_active_z17_slots()
+    gh_status = check_gh_auth(target_repo)
+    slots = probe_active_z17_slots(target_owner)
     max_par = args.max_parallel if args.max_parallel > 0 else slots["recommended_max_parallel"]
 
     plan = {
         "mode": "DRY_RUN" if is_dry else "EXECUTE",
-        "target_repo": args.repo,
-        "visibility": "public ($0/min unlimited GitHub Actions compute)",
+        "target_repo": target_repo,
+        "target_owner": target_owner,
+        "dedicated_org_pool": dedicated_org,
+        "git_remote_name": remote_name,
+        "visibility": "public ($0/min unlimited GitHub Actions compute; separate 20-runner org pool)" if dedicated_org else "public ($0/min unlimited GitHub Actions compute)",
         "workspace_root": str(ROOT),
         "hygiene": hygiene,
         "r2_secrets_present": secret_presence,
         "gh_status": gh_status,
         "live_slot_probe": slots,
         "selected_max_parallel": max_par,
+        "recommended_feeder_command": (
+            f"python pipeline/ops/cloud_wave_feeder.py --repo {target_repo} --target-runners {slots['recommended_target_runners']} --max-dispatches-per-pass 3 --poll-seconds 60"
+        ),
         "planned_steps": [
-            "1. Write strict .gitignore (excludes runs/, tmp/, scratch/, *.pmtiles, *.parquet, *.db, *.zip, .env)",
-            "2. Initialize local git repo (main branch) & commit pipeline/, catalog/, docs/, tests/, .github/workflows/",
-            f"3. gh repo create {args.repo} --public --source . --remote origin --push",
-            f"4. Pipe R2_ACCOUNT_ID, R2_ACCESS_KEY_ID, R2_SECRET_ACCESS_KEY via stdin to `gh secret set -R {args.repo}` (zero stdout exposure)",
-            f"5. Dispatch Wave 0 (`stage-national.yml`) and Wave 1 (`stage-core.yml`, `stage-lidar.yml`) with `max_parallel={max_par}`",
+            "1. Write strict .gitignore (excludes runs/, tmp/, scratch/, docs/audit_*.md, tests/data_audit/, *.pmtiles, *.parquet, *.db, *.zip, .env)",
+            "2. Stage ONLY clean public paths (.gitignore, .github, catalog, docs/manifest_schema.json, pipeline, tests/code) & commit with noreply identity",
+            f"3. Create public repo {target_repo} (if missing) & push main to isolated remote '{remote_name}' (NEVER touches Owlshour/*)",
+            f"4. Pipe R2_ACCOUNT_ID, R2_ACCESS_KEY_ID, R2_SECRET_ACCESS_KEY via stdin to `gh secret set -R {target_repo}` (zero stdout exposure)",
+            f"5. Launch `cloud_wave_feeder.py --repo {target_repo} --target-runners {slots['recommended_target_runners']}` for 8-16 dedicated cloud runners!",
         ],
     }
 
     if is_dry:
         print(json.dumps(plan, indent=2))
         if not hygiene["clean"]:
-            print(f"DRY-RUN WARNING: {len(hygiene['findings'])} hygiene check(s) pending (expected until eng-sync lands workflows).", file=sys.stderr)
+            print(f"DRY-RUN WARNING: {len(hygiene['findings'])} hygiene finding(s).", file=sys.stderr)
+        if dedicated_org and not gh_status.get("target_org_accessible"):
+            print(f"DRY-RUN INFO: Org '{target_owner}' not created/accessible yet (user creates via github.com/account/organizations/new?plan=free).", file=sys.stderr)
         return 0
 
-    # --- EXECUTE PATH (only after explicit user confirmation) ---
+    # --- EXECUTE PATH (only after explicit confirmation) ---
     if not hygiene["clean"]:
         print(f"ABORT: Repo hygiene check failed: {hygiene['findings']}", file=sys.stderr)
         return 1
@@ -304,38 +380,44 @@ def main() -> int:
     if not gh_status.get("authenticated"):
         print("ABORT: gh CLI not authenticated.", file=sys.stderr)
         return 1
+    if dedicated_org and not gh_status.get("target_org_accessible"):
+        print(f"ABORT: Dedicated org '{target_owner}' does not exist or gh CLI lacks access (check `gh api orgs/{target_owner}`).", file=sys.stderr)
+        return 1
 
     ensure_gitignore(ROOT, dry_run=False)
     if not (ROOT / ".git").exists():
         _run(["git", "init", "-b", "main"], cwd=ROOT, check=True)
+    _run(["git", "config", "user.name", "Owlshour"], cwd=ROOT, check=True)
+    _run(["git", "config", "user.email", "Owlshour@users.noreply.github.com"], cwd=ROOT, check=True)
     _run(["git", "add", *PUBLIC_STAGE_PATHS], cwd=ROOT, check=True)
-    status = _run(["git", "status", "--porcelain"], cwd=ROOT)
-    if status.stdout.strip():
-        _run(["git", "commit", "-m", "Initial 35-state high-speed staging pipeline"], cwd=ROOT, check=True)
+    staged = _run(["git", "diff", "--cached", "--quiet"], cwd=ROOT)
+    if staged.returncode != 0:
+        _run(["git", "commit", "-m", f"Sync 35-state high-speed staging pipeline for {target_repo}"], cwd=ROOT, check=True)
 
-    if not gh_status.get("remote_repo_exists"):
-        _run(
-            ["gh", "repo", "create", args.repo, "--public", "--source", str(ROOT), "--remote", "origin", "--push"],
-            cwd=ROOT,
-            check=True,
-        )
-    else:
-        _run(["git", "push", "-u", "origin", "main"], cwd=ROOT, check=True)
+    remote_url = ensure_remote_and_push(ROOT, target_repo, remote_name, bool(gh_status.get("remote_repo_exists")))
 
     # Seed GitHub Actions secrets strictly via stdin (NEVER argv or stdout)
     for secret_name, secret_val in raw_secrets.items():
-        _run(["gh", "secret", "set", secret_name, "-R", args.repo], input_text=secret_val, check=True)
+        _run(["gh", "secret", "set", secret_name, "-R", target_repo], input_text=secret_val, check=True)
 
     dispatched: list[str] = []
     if args.dispatch_wave in ("0", "all"):
-        _run(["gh", "workflow", "run", "stage-national.yml", "-R", args.repo], check=True)
+        _run(["gh", "workflow", "run", "stage-national.yml", "-R", target_repo], check=True)
         dispatched.append("stage-national.yml")
     if args.dispatch_wave in ("1", "all"):
-        _run(["gh", "workflow", "run", "stage-core.yml", "-R", args.repo, "-f", f"max_parallel={max_par}"], check=True)
-        _run(["gh", "workflow", "run", "stage-lidar.yml", "-R", args.repo, "-f", f"max_parallel={max_par}"], check=True)
+        _run(["gh", "workflow", "run", "stage-core.yml", "-R", target_repo, "-f", f"max_parallel={max_par}"], check=True)
+        _run(["gh", "workflow", "run", "stage-lidar.yml", "-R", target_repo, "-f", f"max_parallel={max_par}"], check=True)
         dispatched.extend(["stage-core.yml", "stage-lidar.yml"])
 
-    print(json.dumps({"status": "DEPLOYED", "repo": args.repo, "secrets_seeded": list(raw_secrets.keys()), "dispatched": dispatched}, indent=2))
+    print(json.dumps({
+        "status": "DEPLOYED",
+        "repo": target_repo,
+        "remote_name": remote_name,
+        "remote_url": remote_url,
+        "dedicated_org_pool": dedicated_org,
+        "secrets_seeded": list(raw_secrets.keys()),
+        "dispatched": dispatched,
+    }, indent=2))
     return 0
 
 

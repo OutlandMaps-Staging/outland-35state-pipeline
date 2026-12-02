@@ -167,12 +167,15 @@ class TestCloudRepoSeparationAndHygiene(unittest.TestCase):
         self.assertEqual(missing_wfs, set(), f"Missing remote workflows: {missing_wfs}")
 
     def test_03_remote_workflows_live_validation(self) -> None:
+        from ruamel.yaml import YAML
+
         wfs = (
             ".github/workflows/stage-national.yml",
             ".github/workflows/stage-core.yml",
             ".github/workflows/stage-lidar.yml",
             ".github/workflows/stage-sat.yml",
         )
+        yaml = YAML(typ="safe")
         with tempfile.TemporaryDirectory(prefix="verify_remote_wfs_") as td:
             td_path = Path(td)
             for wf in wfs:
@@ -183,14 +186,34 @@ class TestCloudRepoSeparationAndHygiene(unittest.TestCase):
 
                 v_wf = validators.validate_gha_workflow(local_copy)
                 self.assertTrue(v_wf.ok, f"Remote {wf} failed GHA workflow validation: {v_wf.errors}")
-                v_safe = validators.scan_file_safety(local_copy)
-                self.assertTrue(v_safe.ok, f"Remote {wf} failed safety scan: {v_safe.errors}")
-                self.assertEqual(v_safe.warnings, [], f"Remote {wf} safety warnings: {v_safe.warnings}")
                 # Ensure zero references to any of the 15 prod buckets
                 self.assertIsNone(
                     PROD_15_BUCKET_RE.search(raw),
                     f"Remote {wf} references a 15-state production bucket!",
                 )
+                # Ensure static integer max-parallel <= 4 (no dynamic expressions) and pinned ubuntu-24.04
+                doc = yaml.load(raw)
+                for jname, jbody in (doc.get("jobs") or {}).items():
+                    if not isinstance(jbody, dict):
+                        continue
+                    self.assertEqual(
+                        jbody.get("runs-on"),
+                        "ubuntu-24.04",
+                        f"Remote {wf} job {jname} expected runs-on: ubuntu-24.04, got {jbody.get('runs-on')!r}",
+                    )
+                    strat = jbody.get("strategy")
+                    if isinstance(strat, dict) and "max-parallel" in strat:
+                        mp = strat["max-parallel"]
+                        self.assertIsInstance(
+                            mp,
+                            int,
+                            f"Remote {wf} job {jname} strategy.max-parallel must be static int, got {mp!r}",
+                        )
+                        self.assertLessEqual(mp, 4, f"Remote {wf} job {jname} max-parallel={mp} > 4")
+
+            v_safe = validators.scan_directory_safety(td_path)
+            self.assertTrue(v_safe.ok, f"Remote workflows failed safety scan: {v_safe.errors}")
+            self.assertEqual(v_safe.warnings, [], f"Remote workflows safety warnings: {v_safe.warnings}")
 
     def test_04_secrets_and_variables_isolation(self) -> None:
         secrets = _gh_json(["secret", "list", "-R", NEW_REPO, "--json", "name"]) or []
@@ -283,6 +306,34 @@ class TestCloudRepoSeparationAndHygiene(unittest.TestCase):
                 leaks.append(f"run {rid} ({r.get('workflowName')}): referenced prod-15 bucket name")
 
         self.assertEqual(leaks, [], f"Public GitHub Actions log secret/isolation leaks detected: {leaks}")
+
+    def test_07_cloud_wave_feeder_static_max_parallel_guard(self) -> None:
+        """Verify cloud_wave_feeder.py accounts for static max-parallel: 4 in GHA workflows!
+
+        Because GHA ignores inputs.max_parallel and runs up to 4 concurrent matrix jobs per
+        workflow, dispatching a 4-state stage-core batch OR a multi-shard stage-lidar/stage-sat
+        workflow when spare < 4 would oversubscribe the 20-slot pool while outland-z17-builder
+        is active.
+        """
+        src = (REPO_ROOT / "pipeline" / "ops" / "cloud_wave_feeder.py").read_text(encoding="utf-8")
+        # 1) Core batch size must be bounded by `spare` (not blindly min(4, len(avail_core)))!
+        self.assertNotIn(
+            "batch_sz = min(4, len(avail_core))",
+            src,
+            "HEADROOM OVERSHOOT BUG in cloud_wave_feeder.py:268: stage-core.yml has static "
+            "max-parallel: 4 (ignores inputs.max_parallel), so batch_sz = min(4, len(avail_core)) "
+            "launches 4 simultaneous runners even when spare == 2, eating reserved headroom!",
+        )
+        # 2) LiDAR & Sat workflows (static max-parallel: 4) must NOT dispatch multi-job matrices when spare < 4
+        #    while existing repos are active (or must deduct actual worst-case matrix concurrency, not fake mp=2)!
+        lidar_block = src[src.find("# 3. Feed Wave 1C LiDAR"):src.find("# 4. Feed Waves 2-3")]
+        self.assertNotIn(
+            'if pending["lidar"] and spare >= 2',
+            lidar_block,
+            "HEADROOM OVERSHOOT BUG in cloud_wave_feeder.py:287: stage-lidar.yml has static "
+            "max-parallel: 4 (ignores inputs.max_parallel), so dispatching 2 states when spare == 2 "
+            "can launch 4 concurrent z7 block runners and starve outland-z17-builder!",
+        )
 
 
 if __name__ == "__main__":
