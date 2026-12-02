@@ -555,8 +555,21 @@ def main() -> int:
                 time.sleep(sleep_chunk)
                 continue
 
+            eff_target_runners = int(args.target_runners)
+            eff_poll_seconds = int(args.poll_seconds)
+            override_path = ROOT / "runs" / "feeder_override.json"
+            if override_path.exists():
+                try:
+                    ov = json.loads(override_path.read_text(encoding="utf-8"))
+                    if isinstance(ov.get("target_runners"), (int, float)):
+                        eff_target_runners = int(ov["target_runners"])
+                    if isinstance(ov.get("poll_seconds"), (int, float)):
+                        eff_poll_seconds = max(30, int(ov["poll_seconds"]))
+                except Exception:
+                    pass
+
             wf_mp = read_workflow_static_max_parallel(ROOT)
-            budget = probe_slot_budget(pipeline_repo, args.target_runners, cycle_index=cycle_index)
+            budget = probe_slot_budget(pipeline_repo, eff_target_runners, cycle_index=cycle_index)
             cycle_index += 1
             all_35_runs = list(budget["pipeline_active_runs"]) + list(budget["legacy_drain"]["active_runs"])
             inflight = extract_in_flight_states(all_35_runs)
@@ -790,7 +803,7 @@ def main() -> int:
 
         if args.once:
             break
-        time.sleep(args.poll_seconds)
+        time.sleep(eff_poll_seconds)
 
     return 0
 
