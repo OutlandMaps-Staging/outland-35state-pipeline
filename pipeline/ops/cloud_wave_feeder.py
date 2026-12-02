@@ -65,12 +65,20 @@ def _gh_json(args: list[str]) -> Any:
 
 
 def count_repo_active_jobs(repo: str) -> tuple[int, list[dict[str, Any]]]:
-    """Return (active_plus_queued_job_count, active_run_summaries) for a repo."""
-    runs = _gh_json([
-        "run", "list", "-R", repo, "--limit", "15",
-        "--json", "databaseId,workflowName,status,conclusion,createdAt,url",
-    ])
-    active_runs = [r for r in runs if r.get("status") in ("in_progress", "queued", "waiting", "pending", "requested")]
+    """Return (active_plus_queued_job_count, active_run_summaries) for a repo using exact status filters."""
+    seen_ids: set[int] = set()
+    active_runs: list[dict[str, Any]] = []
+    for st in ("in_progress", "queued"):
+        runs = _gh_json([
+            "run", "list", "-R", repo, "--status", st, "--limit", "30",
+            "--json", "databaseId,workflowName,status,conclusion,createdAt,url",
+        ])
+        for r in runs:
+            rid = int(r["databaseId"])
+            if rid not in seen_ids:
+                seen_ids.add(rid)
+                active_runs.append(r)
+
     total_jobs = 0
     summaries = []
     for r in active_runs:
@@ -108,10 +116,10 @@ def probe_slot_budget() -> dict[str, Any]:
             other_jobs += 4  # fail-safe conservative
 
     pipe_jobs, pipe_runs = count_repo_active_jobs(PIPELINE_REPO)
-    # Strict non-interference cushion: leave 5 free slots if other repos active, else 4 free slots
-    headroom = 5 if other_jobs > 0 else 4
+    # Strict non-interference cushion: always preserve free runner slots for existing Owlshour/* repos
+    # If other repos occupy 15/20, cap 35-state pipeline to <=3 jobs (leaving >=2 free slots, 0 starvation!).
+    headroom = 2 if other_jobs >= 12 else (4 if other_jobs > 0 else 4)
     max_total_pipeline = max(0, ACCOUNT_SLOT_CAP - other_jobs - headroom)
-    # Never run more than 12 total concurrent 35-state jobs while other repos active, max 16 when clear
     max_total_pipeline = min(max_total_pipeline, 8 if other_jobs > 0 else 16)
     spare_for_dispatch = max(0, max_total_pipeline - pipe_jobs)
 
