@@ -25,6 +25,7 @@ ROOT = Path(__file__).resolve().parents[2]
 RUNS_DIR = ROOT / "runs"
 FEEDER_LOG = RUNS_DIR / "cloud_wave_feeder.log"
 PID_FILE = RUNS_DIR / "cloud_wave_feeder.pid"
+STATUS_JSON = RUNS_DIR / "cloud_wave_feeder_status.json"
 
 PIPELINE_REPO = "Owlshour/outland-35state-pipeline"
 WATCHED_OTHER_REPOS = [
@@ -332,6 +333,52 @@ def main() -> int:
 
             if not pending["core"] and not pending["lidar"] and not pending["sat"]:
                 log("ALL 35 STATES COMPLETE ACROSS CORE, LIDAR, AND SAT!")
+                state_str = "completed"
+            elif dispatched_this_pass > 0:
+                state_str = "dispatching"
+            elif spare == 0:
+                state_str = "throttled_headroom_guard"
+            else:
+                state_str = "monitoring"
+
+            feeder_status = {
+                "schema_version": "1.0",
+                "status": state_str,
+                "pid": os.getpid(),
+                "repo": PIPELINE_REPO,
+                "poll_seconds": args.poll_seconds,
+                "updated_at": datetime.now(timezone.utc).isoformat(),
+                "national_ready_in_r2": nat_ok,
+                "slot_budget": {
+                    "account_cap": budget["account_cap"],
+                    "other_repos_active_jobs": budget["other_repos_active_jobs"],
+                    "pipeline_active_jobs": budget["pipeline_active_jobs"],
+                    "reserved_headroom": budget["reserved_headroom"],
+                    "max_pipeline_slots": budget["max_pipeline_slots"],
+                    "spare_slots_for_dispatch": budget["spare_slots_for_dispatch"],
+                    "other_repos_active_runs": budget["other_repos_active_runs"],
+                    "pipeline_active_runs": budget["pipeline_active_runs"],
+                },
+                "pending_counts": {
+                    "core": len(pending["core"]),
+                    "lidar": len(pending["lidar"]),
+                    "sat": len(pending["sat"]),
+                },
+                "next_queue": {
+                    "core": pending["core"][:8],
+                    "lidar": pending["lidar"][:8],
+                    "sat": pending["sat"][:8],
+                },
+                "dispatched_this_pass": dispatched_this_pass,
+                "recent_dispatch_keys": sorted(
+                    k for k, ts in recently_dispatched.items() if now_ts - ts <= COOLDOWN_SEC
+                ),
+                "r2_totals": totals,
+                "disk_c_free_gb": ledger_data["disk_guard"]["current_free_gb"],
+            }
+            r2_ledger.ledger._atomic_write_json(STATUS_JSON, feeder_status)
+
+            if state_str == "completed":
                 break
 
         except Exception as exc:
