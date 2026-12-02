@@ -187,20 +187,23 @@ def read_workflow_static_max_parallel(root: Path = ROOT) -> dict[str, int]:
 def count_repo_active_jobs(repo: str) -> tuple[int, int, list[dict[str, Any]]]:
     """Return (in_progress_plus_queued_jobs, queued_only_jobs, active_run_summaries) for a repo.
 
-    Uses a single ETag-cached `GET /repos/{repo}/actions/runs?per_page=30` call (0 points on 304!)
-    plus `updated_at`-keyed `/jobs?per_page=50` caching so unchanged/completed runs cost 0 extra calls.
+    Uses ETag-cached `GET /repos/{repo}/actions/runs?per_page=30` and ETag-cached
+    `GET /repos/{repo}/actions/runs/{rid}/jobs?per_page=100` (HTTP 304 costs 0 rate-limit
+    points!). Never bypasses `/jobs` using `workflow_run.updated_at` because GitHub does not
+    always bump `updated_at` when individual matrix jobs finish inside an in-progress run.
     """
     runs_url = f"https://api.github.com/repos/{repo}/actions/runs?per_page=30&exclude_pull_requests=true"
     payload = _gh_get_cached(runs_url)
     all_runs = payload.get("workflow_runs") or []
     active_runs = [r for r in all_runs if r.get("status") != "completed"]
 
-    # Prune completed run IDs from active cache keys only when cache gets large
-    if len(_JOBS_BY_RUN_CACHE) > 300:
-        active_id_set = {(repo, int(r["id"])) for r in active_runs}
-        for k in list(_JOBS_BY_RUN_CACHE.keys()):
-            if k[0] == repo and k not in active_id_set:
-                _JOBS_BY_RUN_CACHE.pop(k, None)
+    # Prune completed run URLs from ETag cache to keep memory bounded
+    if len(_ETAG_CACHE) > 400:
+        active_id_strs = {f"/actions/runs/{int(r['id'])}/jobs" for r in active_runs}
+        for url_k in list(_ETAG_CACHE.keys()):
+            if f"/repos/{repo}/actions/runs/" in url_k and "/jobs" in url_k:
+                if not any(tok in url_k for tok in active_id_strs):
+                    _ETAG_CACHE.pop(url_k, None)
 
     total_jobs = 0
     queued_jobs = 0
@@ -208,48 +211,39 @@ def count_repo_active_jobs(repo: str) -> tuple[int, int, list[dict[str, Any]]]:
 
     for r in active_runs:
         rid = int(r["id"])
-        updated_at = str(r.get("updated_at") or "")
-        cache_key = (repo, rid)
-        cached_entry = _JOBS_BY_RUN_CACHE.get(cache_key)
-
-        if cached_entry is not None and cached_entry[0] == updated_at and updated_at:
-            info = cached_entry[1]
-        else:
-            jobs_url = f"https://api.github.com/repos/{repo}/actions/runs/{rid}/jobs?per_page=50"
-            job_names: list[str] = []
-            live_j = 0
-            q_j = 0
-            try:
-                j_payload = _gh_get_cached(jobs_url)
-                jobs = j_payload.get("jobs") or []
-                for j in jobs:
-                    jst = j.get("status")
-                    if jst in ("in_progress", "queued", "waiting", "pending"):
-                        live_j += 1
-                        job_names.append(str(j.get("name", "")))
-                    if jst in ("queued", "waiting", "pending"):
-                        q_j += 1
-                if live_j == 0:
-                    live_j = 1
-                    if r.get("status") == "queued":
-                        q_j = 1
-            except Exception:
+        jobs_url = f"https://api.github.com/repos/{repo}/actions/runs/{rid}/jobs?per_page=100"
+        job_names: list[str] = []
+        live_j = 0
+        q_j = 0
+        try:
+            j_payload = _gh_get_cached(jobs_url)
+            jobs = j_payload.get("jobs") or []
+            for j in jobs:
+                jst = j.get("status")
+                if jst in ("in_progress", "queued", "waiting", "pending"):
+                    live_j += 1
+                    job_names.append(str(j.get("name", "")))
+                if jst in ("queued", "waiting", "pending"):
+                    q_j += 1
+            if live_j == 0 and len(jobs) == 0:
+                # Run was just queued/started and GitHub hasn't materialized jobs yet
                 live_j = 1
-                q_j = 1 if r.get("status") == "queued" else 0
-            info = {"live_jobs": live_j, "queued_jobs": q_j, "job_names": job_names}
-            if updated_at:
-                _JOBS_BY_RUN_CACHE[cache_key] = (updated_at, info)
+                if r.get("status") == "queued":
+                    q_j = 1
+        except Exception:
+            live_j = 1
+            q_j = 1 if r.get("status") == "queued" else 0
 
-        total_jobs += int(info["live_jobs"])
-        queued_jobs += int(info["queued_jobs"])
+        total_jobs += live_j
+        queued_jobs += q_j
         summaries.append({
             "repo": repo,
             "run_id": rid,
             "workflow": r.get("name"),
             "status": r.get("status"),
-            "live_jobs": int(info["live_jobs"]),
-            "queued_jobs": int(info["queued_jobs"]),
-            "job_names": list(info["job_names"]),
+            "live_jobs": live_j,
+            "queued_jobs": q_j,
+            "job_names": job_names,
             "url": r.get("html_url"),
         })
 
@@ -330,13 +324,13 @@ def probe_slot_budget(pipeline_repo: str, target_runners: int, *, cycle_index: i
         log(f"WARN: target repo probe error on {pipeline_repo}: {exc}")
         target_repo_reachable = False
 
-    clamped_target = max(1, min(int(target_runners), ACCOUNT_SLOT_CAP - 2))
-
     if dedicated_org:
+        clamped_target = max(1, min(int(target_runners), ACCOUNT_SLOT_CAP))
         same_owner_other_jobs = 0
-        reserved_headroom = max(2, ACCOUNT_SLOT_CAP - clamped_target)
-        max_total_pipeline = min(clamped_target, ACCOUNT_SLOT_CAP - reserved_headroom)
+        reserved_headroom = max(0, ACCOUNT_SLOT_CAP - clamped_target)
+        max_total_pipeline = clamped_target
     else:
+        clamped_target = max(1, min(int(target_runners), ACCOUNT_SLOT_CAP - 2))
         same_owner_other_jobs = owlshour_prod_jobs
         reserved_headroom = 2 if same_owner_other_jobs >= 12 else 4
         max_total_pipeline = max(0, ACCOUNT_SLOT_CAP - same_owner_other_jobs - reserved_headroom)
