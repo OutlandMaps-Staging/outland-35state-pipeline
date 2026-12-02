@@ -94,15 +94,25 @@ def read_workflow_static_max_parallel(root: Path = ROOT) -> dict[str, int]:
 
 
 def count_repo_active_jobs(repo: str) -> tuple[int, int, list[dict[str, Any]]]:
-    """Return (in_progress_plus_queued_jobs, queued_only_jobs, active_run_summaries) for a repo."""
+    """Return (in_progress_plus_queued_jobs, queued_only_jobs, active_run_summaries) for a repo.
+
+    Queries BOTH unfiltered recent runs (filtering non-completed in Python to avoid GitHub's
+    eventual-consistency lag on `--status queued`) AND `--status in_progress` (to catch long-running
+    5h jobs beyond the most recent 30 runs).
+    """
     seen_ids: set[int] = set()
     active_runs: list[dict[str, Any]] = []
-    for st in ("in_progress", "queued"):
-        runs = _gh_json([
-            "run", "list", "-R", repo, "--status", st, "--limit", "30",
-            "--json", "databaseId,workflowName,status,conclusion,createdAt,url",
-        ])
+    queries = [
+        ["run", "list", "-R", repo, "--limit", "30",
+         "--json", "databaseId,workflowName,status,conclusion,createdAt,url"],
+        ["run", "list", "-R", repo, "--status", "in_progress", "--limit", "30",
+         "--json", "databaseId,workflowName,status,conclusion,createdAt,url"],
+    ]
+    for q in queries:
+        runs = _gh_json(q)
         for r in runs:
+            if r.get("status") == "completed":
+                continue
             rid = int(r["databaseId"])
             if rid not in seen_ids:
                 seen_ids.add(rid)
