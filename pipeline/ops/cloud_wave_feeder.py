@@ -69,6 +69,7 @@ _GH_TOKEN_CACHE: str | None = None
 _GH_SESSION: requests.Session | None = None
 _ETAG_CACHE: dict[str, tuple[str, Any]] = {}          # url -> (etag, parsed_json)
 _JOBS_BY_RUN_CACHE: dict[tuple[str, int], tuple[str, dict[str, Any]]] = {}  # (repo, run_id) -> (updated_at, parsed_job_summary)
+_RUN_SAT_STATE_CACHE: dict[tuple[str, int], str] = {}  # (repo, run_id) -> 2-letter state code from plan log
 _EXTERNAL_REPO_CACHE: dict[str, tuple[int, int, list[dict[str, Any]]]] = {}
 _LEGACY_DRAIN_FINISHED: bool = False
 _API_CALLS_CHARGED: int = 0
@@ -184,13 +185,53 @@ def read_workflow_static_max_parallel(root: Path = ROOT) -> dict[str, int]:
     return out
 
 
-def count_repo_active_jobs(repo: str) -> tuple[int, int, list[dict[str, Any]]]:
-    """Return (in_progress_plus_queued_jobs, queued_only_jobs, active_run_summaries) for a repo.
+def _workflow_slot_cap(workflow_name: str, wf_mp: dict[str, int] | None) -> int:
+    """Return the maximum concurrent runners a single run of `workflow_name` can occupy."""
+    if not wf_mp:
+        return ACCOUNT_SLOT_CAP
+    wf = str(workflow_name or "")
+    if "Stage Waves 2-3" in wf:
+        return max(1, min(int(wf_mp.get("sat", 8)), ACCOUNT_SLOT_CAP))
+    if "Stage Wave 1C" in wf:
+        # 1 optional stage-lidar-base job + up to max-parallel HD matrix jobs
+        return max(1, min(int(wf_mp.get("lidar", 8)) + 1, ACCOUNT_SLOT_CAP))
+    if "Stage Wave 1 —" in wf:
+        return max(1, min(int(wf_mp.get("core", 8)), ACCOUNT_SLOT_CAP))
+    return ACCOUNT_SLOT_CAP
 
-    Uses ETag-cached `GET /repos/{repo}/actions/runs?per_page=30` and ETag-cached
-    `GET /repos/{repo}/actions/runs/{rid}/jobs?per_page=100` (HTTP 304 costs 0 rate-limit
-    points!). Never bypasses `/jobs` using `workflow_run.updated_at` because GitHub does not
-    always bump `updated_at` when individual matrix jobs finish inside an in-progress run.
+
+def _resolve_sat_run_state(repo: str, run_id: int, plan_job_id: int | None) -> str | None:
+    """Resolve the 2-letter state code of an active stage-sat run from its completed plan job log (cached)."""
+    cache_key = (repo, run_id)
+    if cache_key in _RUN_SAT_STATE_CACHE:
+        return _RUN_SAT_STATE_CACHE[cache_key] or None
+    if not plan_job_id:
+        return None
+    try:
+        global _API_CALLS_CHARGED
+        tok = _get_gh_token()
+        s = _get_session()
+        url = f"https://api.github.com/repos/{repo}/actions/jobs/{plan_job_id}/logs"
+        resp = s.get(url, headers={"Authorization": f"Bearer {tok}"}, timeout=20)
+        _API_CALLS_CHARGED += 1
+        if resp.status_code == 200 and resp.text:
+            m = re.search(r"Planned\s+\d+\s+part-level\s+satellite\s+jobs\s+for\s+([a-z]{2})\b", resp.text, re.IGNORECASE)
+            if m:
+                st = m.group(1).lower()
+                _RUN_SAT_STATE_CACHE[cache_key] = st
+                return st
+    except Exception:
+        pass
+    return None
+
+
+def count_repo_active_jobs(repo: str, wf_mp: dict[str, int] | None = None) -> tuple[int, int, list[dict[str, Any]]]:
+    """Return (effective_active_slots, queued_only_jobs, active_run_summaries) for a repo.
+
+    When `wf_mp` is supplied, each workflow run's counted slot usage is capped at its static
+    `strategy.max-parallel` ceiling (`max(in_progress, min(unfinished, cap))`) so matrix-gated
+    queued jobs inside an already-running 17-part satellite run do not falsely starve the org
+    runner pool. Uses ETag-cached REST calls (`HTTP 304` = 0 rate-limit points).
     """
     runs_url = f"https://api.github.com/repos/{repo}/actions/runs?per_page=30&exclude_pull_requests=true"
     payload = _gh_get_cached(runs_url)
@@ -211,38 +252,58 @@ def count_repo_active_jobs(repo: str) -> tuple[int, int, list[dict[str, Any]]]:
 
     for r in active_runs:
         rid = int(r["id"])
+        wf_name = str(r.get("name") or "")
+        disp_title = str(r.get("display_title") or "")
         jobs_url = f"https://api.github.com/repos/{repo}/actions/runs/{rid}/jobs?per_page=100"
         job_names: list[str] = []
-        live_j = 0
+        in_prog_j = 0
+        unfinished_j = 0
         q_j = 0
+        plan_job_id: int | None = None
         try:
             j_payload = _gh_get_cached(jobs_url)
             jobs = j_payload.get("jobs") or []
             for j in jobs:
+                jname = str(j.get("name", ""))
                 jst = j.get("status")
-                if jst in ("in_progress", "queued", "waiting", "pending"):
-                    live_j += 1
-                    job_names.append(str(j.get("name", "")))
-                if jst in ("queued", "waiting", "pending"):
+                if jname == "plan" and jst == "completed" and j.get("id"):
+                    plan_job_id = int(j["id"])
+                if jst == "in_progress":
+                    in_prog_j += 1
+                    unfinished_j += 1
+                    job_names.append(jname)
+                elif jst in ("queued", "waiting", "pending"):
+                    unfinished_j += 1
                     q_j += 1
-            if live_j == 0 and len(jobs) == 0:
+                    job_names.append(jname)
+            if unfinished_j == 0 and len(jobs) == 0:
                 # Run was just queued/started and GitHub hasn't materialized jobs yet
-                live_j = 1
+                unfinished_j = 1
                 if r.get("status") == "queued":
                     q_j = 1
         except Exception:
-            live_j = 1
+            unfinished_j = 1
             q_j = 1 if r.get("status") == "queued" else 0
+
+        if wf_mp is not None:
+            run_cap = _workflow_slot_cap(wf_name, wf_mp)
+            live_j = max(in_prog_j, min(unfinished_j, run_cap))
+        else:
+            live_j = unfinished_j
 
         total_jobs += live_j
         queued_jobs += q_j
         summaries.append({
             "repo": repo,
             "run_id": rid,
-            "workflow": r.get("name"),
+            "workflow": wf_name,
+            "display_title": disp_title,
             "status": r.get("status"),
             "live_jobs": live_j,
+            "in_progress_jobs": in_prog_j,
+            "unfinished_jobs": unfinished_j,
             "queued_jobs": q_j,
+            "plan_job_id": plan_job_id,
             "job_names": job_names,
             "url": r.get("html_url"),
         })
@@ -251,10 +312,16 @@ def count_repo_active_jobs(repo: str) -> tuple[int, int, list[dict[str, Any]]]:
 
 
 def extract_in_flight_states(run_summaries: list[dict[str, Any]]) -> dict[str, set[str]]:
-    """Parse active job names to avoid dispatching duplicate shards."""
+    """Parse active job names, run display_title, and cached sat plan logs to avoid duplicate dispatches."""
     inflight: dict[str, set[str]] = {"core": set(), "lidar": set(), "sat": set()}
     for r in run_summaries:
         wf = str(r.get("workflow") or "")
+        disp = str(r.get("display_title") or "")
+        sat_found_for_run = False
+        m_disp_sat = re.search(r"Sat\s*\(([a-z]{2})\b", disp, re.IGNORECASE)
+        if m_disp_sat:
+            inflight["sat"].add(m_disp_sat.group(1).lower())
+            sat_found_for_run = True
         for jn in r.get("job_names") or []:
             m_core = re.search(r"stage-core\s*\(([a-z]{2})\)", jn)
             if m_core:
@@ -265,12 +332,28 @@ def extract_in_flight_states(run_summaries: list[dict[str, Any]]) -> dict[str, s
             m_sat = re.search(r"stage-sat(?:-part)?\s*\(([a-z]{2})\b", jn)
             if m_sat:
                 inflight["sat"].add(m_sat.group(1))
-        if "Waves 2-3" in wf and r.get("repo") == LEGACY_DRAIN_REPO and r.get("run_id") == 46905691727:
-            inflight["sat"].add("ri")
+                sat_found_for_run = True
+        if "Waves 2-3" in wf and not sat_found_for_run:
+            if r.get("repo") == LEGACY_DRAIN_REPO and r.get("run_id") == 46905691727:
+                inflight["sat"].add("ri")
+            else:
+                resolved = _resolve_sat_run_state(
+                    str(r.get("repo") or ""),
+                    int(r.get("run_id") or 0),
+                    r.get("plan_job_id"),
+                )
+                if resolved:
+                    inflight["sat"].add(resolved)
     return inflight
 
 
-def probe_slot_budget(pipeline_repo: str, target_runners: int, *, cycle_index: int = 0) -> dict[str, Any]:
+def probe_slot_budget(
+    pipeline_repo: str,
+    target_runners: int,
+    *,
+    cycle_index: int = 0,
+    wf_mp: dict[str, int] | None = None,
+) -> dict[str, Any]:
     """Compute exact pool capacity scoped strictly to `pipeline_repo`'s owner + low-quota Owlshour audit."""
     global _LEGACY_DRAIN_FINISHED
     target_owner = pipeline_repo.split("/", 1)[0]
@@ -319,7 +402,7 @@ def probe_slot_budget(pipeline_repo: str, target_runners: int, *, cycle_index: i
     pipe_runs: list[dict[str, Any]] = []
     target_repo_reachable = True
     try:
-        pipe_jobs, pipe_queued, pipe_runs = count_repo_active_jobs(pipeline_repo)
+        pipe_jobs, pipe_queued, pipe_runs = count_repo_active_jobs(pipeline_repo, wf_mp=wf_mp)
     except Exception as exc:
         log(f"WARN: target repo probe error on {pipeline_repo}: {exc}")
         target_repo_reachable = False
@@ -574,7 +657,7 @@ def main() -> int:
                     pass
 
             wf_mp = read_workflow_static_max_parallel(ROOT)
-            budget = probe_slot_budget(pipeline_repo, eff_target_runners, cycle_index=cycle_index)
+            budget = probe_slot_budget(pipeline_repo, eff_target_runners, cycle_index=cycle_index, wf_mp=wf_mp)
             cycle_index += 1
             all_35_runs = list(budget["pipeline_active_runs"]) + list(budget["legacy_drain"]["active_runs"])
             inflight = extract_in_flight_states(all_35_runs)
@@ -709,16 +792,18 @@ def main() -> int:
                                 log(f"DISPATCHED stage-lidar.yml state={st_lidar} include_base={need_base} real_slots={slot_cost} -> {url}")
                                 break
 
-                # 4. Waves 2-3 HD + z17 Sat (allow up to 3 concurrent Sat states on dedicated org so runners stay >=75% busy)
+                # 4. Waves 2-3 HD + z17 Sat (allow up to 4 concurrent Sat states on dedicated org to saturate 19/20 slots)
                 if pending["sat"] and spare >= 1 and dispatched_this_pass < args.max_dispatches_per_pass:
                     active_sat_count = sum(1 for r in budget["pipeline_active_runs"] if "Stage Waves 2-3" in (r.get("workflow") or ""))
-                    max_sat_wf = 3 if budget["dedicated_org_pool"] else (1 if budget["other_repos_active_jobs"] > 0 else 2)
+                    max_sat_wf = 4 if budget["dedicated_org_pool"] else (1 if budget["other_repos_active_jobs"] > 0 else 2)
                     if active_sat_count < max_sat_wf:
                         avail_sat = [
                             s for s in pending["sat"]
                             if s not in inflight["sat"] and (now_ts - recently_dispatched.get(f"sat:{s}", 0) > COOLDOWN_SEC)
                         ]
-                        for st_sat in avail_sat[:6]:
+                        for st_sat in avail_sat[:12]:
+                            if active_sat_count >= max_sat_wf or spare < 1 or dispatched_this_pass >= args.max_dispatches_per_pass:
+                                break
                             layers = "hd" if st_sat == "ak" else "hd,z17"
                             sat_slots = estimate_sat_slots(st_sat, layers, wf_mp["sat"])
                             if spare >= sat_slots:
@@ -734,10 +819,11 @@ def main() -> int:
                                     "dry_run": "false",
                                 })
                                 recently_dispatched[f"sat:{st_sat}"] = now_ts
+                                inflight["sat"].add(st_sat)
+                                active_sat_count += 1
                                 dispatched_this_pass += 1
                                 spare -= sat_slots
                                 log(f"DISPATCHED stage-sat.yml state={st_sat} layers={layers} real_slots={sat_slots} -> {url}")
-                                break
 
             if not pending["core"] and not pending["lidar"] and not pending["sat"]:
                 log("ALL 35 STATES COMPLETE ACROSS CORE, LIDAR, AND SAT!")
