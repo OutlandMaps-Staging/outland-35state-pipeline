@@ -1777,11 +1777,20 @@ async def build_state_core_async(
 
         for lp, rk, rec in pending_uploads:
             validate_staging_target(STAGING_BUCKET, rk)
+            # States with no open statewide parcels (e.g. KY/SC/AL/OR/LA/GA/CA) intentionally
+            # emit a verified ~322-byte empty-layer PMTiles v3 stub; keep strict 1025B floor
+            # for all populated PMTiles archives.
+            is_empty_parcel_stub = (
+                rec.get("layerType") == "parcels"
+                and int(rec.get("featureCount") or 0) == 0
+                and lp.suffix == ".pmtiles"
+            )
             r2_sync.upload_file(
                 lp,
                 rk,
                 verify_pmtiles=(lp.suffix == ".pmtiles"),
                 delete_local=config.cleanup_temp,
+                min_size_bytes=(200 if is_empty_parcel_stub else None),
             )
             rec["verificationStatus"] = "verified_r2"
             rec["verifiedAtUtc"] = _utc_now_iso()

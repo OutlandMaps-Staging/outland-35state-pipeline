@@ -636,8 +636,23 @@ def downsample_2x2_masked(rgb: np.ndarray, filled: np.ndarray) -> tuple[np.ndarr
 
 
 def _is_blank_rgb(rgb: np.ndarray) -> bool:
-    """Detect all-black/nodata tiles (including JPEG/lossy-WebP ringing with max<=2, mean<1.0)."""
-    return int(rgb.max()) <= 2 and float(rgb.mean()) < 1.0
+    """Detect all-black/nodata tiles and near-black fringe tiles that lossy VP8 WebP
+    would quantize down to all-black (`max <= 2` and `mean < 1.0`)."""
+    mean_val = float(rgb.mean())
+    if mean_val < 1.0 and int(rgb.max()) <= 24:
+        return True
+    if mean_val < 1.0 and float((rgb > 3).mean()) < 0.005:
+        return True
+    return False
+
+
+def _webp_decodes_blank(payload: bytes) -> bool:
+    """Verify encoded WebP bytes will not trip `verify_sat_pmtiles()` all-black check."""
+    from PIL import Image
+
+    with Image.open(io.BytesIO(payload)) as dec_im:
+        dec = np.asarray(dec_im.convert("RGB"), dtype=np.uint8)
+        return int(dec.max()) <= 2 and float(dec.mean()) < 1.0
 
 
 def _encode_webp_tile(rgb_256: np.ndarray, quality: int, method: int = 1) -> bytes:
@@ -948,7 +963,10 @@ def _slice_pyramid_tiles(
                 tile_rgb = cur_rgb[y0:y0 + 256, x0:x0 + 256]
                 if _is_blank_rgb(tile_rgb):
                     continue
-                target_list.append((cur_z, x, y, _encode_webp_tile(tile_rgb, quality=q, method=webp_method)))
+                payload = _encode_webp_tile(tile_rgb, quality=q, method=webp_method)
+                if float(tile_rgb.mean()) < 2.0 and _webp_decodes_blank(payload):
+                    continue
+                target_list.append((cur_z, x, y, payload))
 
         if cur_z == 14 or not build_hd or cur_z <= hd_z_min:
             break
@@ -1000,7 +1018,10 @@ async def _fetch_xyz_tiles_async(
                                     return ("404", z, x, y, None)
                                 buf = io.BytesIO()
                                 rgb.save(buf, format="WEBP", quality=quality, method=webp_method)
-                                return ("ok", z, x, y, buf.getvalue())
+                                payload = buf.getvalue()
+                                if float(arr.mean()) < 2.0 and _webp_decodes_blank(payload):
+                                    return ("404", z, x, y, None)
+                                return ("ok", z, x, y, payload)
                         if resp.status == 404:
                             return ("404", z, x, y, None)
                 except Exception:
