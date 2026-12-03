@@ -813,7 +813,7 @@ def main() -> int:
             override_path = ROOT / "runs" / "feeder_override.json"
             if override_path.exists():
                 try:
-                    ov = json.loads(override_path.read_text(encoding="utf-8"))
+                    ov = json.loads(override_path.read_text(encoding="utf-8-sig"))
                     if isinstance(ov.get("target_runners"), (int, float)):
                         eff_target_runners = int(ov["target_runners"])
                     if isinstance(ov.get("poll_seconds"), (int, float)):
