@@ -180,26 +180,64 @@ def _iter_arrow_batch_features_4326(
     batch: Any,
     geom_col: str,
     transformer: Callable[[Any], Any] | None,
+    batch_reprojector: Callable[[Any], Any] | None = None,
 ) -> Iterator[dict[str, Any]]:
-    """Convert one Arrow RecordBatch or Table into EPSG:4326 GeoJSON feature dicts."""
+    """Convert one Arrow RecordBatch or Table into EPSG:4326 GeoJSON feature dicts.
+
+    Uses vectorized C-speed `shapely.from_wkb` + `shapely.force_2d` + `shapely.transform`
+    across the entire 25k-row batch (~100x faster than per-polygon `shapely.ops.transform`
+    on large projected FGDBs like Maryland, New Jersey, and Texas).
+    """
     if batch.num_rows == 0:
         return
+    import numpy as np
+    import shapely
+
     col_names = batch.schema.names if hasattr(batch, "schema") else batch.column_names
     wkb_list = batch[geom_col].to_pylist()
     prop_cols = [c for c in col_names if c != geom_col]
     py_cols = {c: batch[c].to_pylist() for c in prop_cols}
-    for i, wkb in enumerate(wkb_list):
-        if not wkb:
+
+    valid_idxs = [i for i, w in enumerate(wkb_list) if w]
+    if not valid_idxs:
+        return
+
+    try:
+        wkbs_arr = [wkb_list[i] for i in valid_idxs]
+        geoms = shapely.from_wkb(wkbs_arr, on_invalid="ignore")
+        geoms = shapely.force_2d(geoms)
+        if batch_reprojector is not None:
+            geoms = batch_reprojector(geoms)
+        elif transformer is not None:
+            geoms = np.array(
+                [transformer(g) if (g is not None and not g.is_empty) else None for g in geoms],
+                dtype=object,
+            )
+    except Exception:
+        # Safe row-by-row fallback for malformed WKB batches
+        for i in valid_idxs:
+            try:
+                shp = force_2d(from_wkb(wkb_list[i]))
+                if shp.is_empty:
+                    continue
+                if transformer is not None:
+                    shp = transformer(shp)
+                    if shp is None or shp.is_empty:
+                        continue
+                props = {c: py_cols[c][i] for c in prop_cols if py_cols[c][i] is not None}
+                yield {"type": "Feature", "geometry": mapping(shp), "properties": props}
+            except Exception:
+                continue
+        return
+
+    for idx_pos, orig_i in enumerate(valid_idxs):
+        shp = geoms[idx_pos]
+        if shp is None:
             continue
         try:
-            shp = force_2d(from_wkb(wkb))
             if shp.is_empty:
                 continue
-            if transformer is not None:
-                shp = transformer(shp)
-                if shp is None or shp.is_empty:
-                    continue
-            props = {c: py_cols[c][i] for c in prop_cols if py_cols[c][i] is not None}
+            props = {c: py_cols[c][orig_i] for c in prop_cols if py_cols[c][orig_i] is not None}
             yield {"type": "Feature", "geometry": mapping(shp), "properties": props}
         except Exception:
             continue
@@ -252,7 +290,19 @@ def iter_vector_features_4326(
         if bbox_4326 and not needs_reproject:
             read_kwargs["bbox"] = bbox_4326
 
-        transformer = _make_reprojector(str(src_crs)) if needs_reproject else None
+        batch_reprojector: Callable[[Any], Any] | None = None
+        transformer: Callable[[Any], Any] | None = None
+        if needs_reproject:
+            batch_reprojector, transformer = _make_reprojectors(str(src_crs))
+            mode = (
+                "vectorized-pyproj"
+                if batch_reprojector is not None
+                else ("row-fallback" if transformer is not None else "NONE")
+            )
+            print(
+                f"[national_bulk] reprojecting {src_path.name} ({str(src_crs)[:80]}) -> EPSG:4326 via {mode}",
+                flush=True,
+            )
         yielded = 0
         eff_batch = max(1, int(batch_size))
         if max_features is not None and max_features > 0:
@@ -267,7 +317,7 @@ def iter_vector_features_4326(
             ) as (meta, reader):
                 geom_col = _resolve_arrow_geom_col(meta, list(reader.schema.names))
                 for batch in reader:
-                    for feat in _iter_arrow_batch_features_4326(batch, geom_col, transformer):
+                    for feat in _iter_arrow_batch_features_4326(batch, geom_col, transformer, batch_reprojector):
                         yield feat
                         yielded += 1
                         if max_features is not None and yielded >= max_features:
@@ -285,7 +335,7 @@ def iter_vector_features_4326(
                 if arrow_tbl.num_rows == 0:
                     return
                 geom_col = _resolve_arrow_geom_col(meta, list(arrow_tbl.column_names))
-                for feat in _iter_arrow_batch_features_4326(arrow_tbl, geom_col, transformer):
+                for feat in _iter_arrow_batch_features_4326(arrow_tbl, geom_col, transformer, batch_reprojector):
                     yield feat
                     yielded += 1
                     if max_features is not None and yielded >= max_features:
@@ -318,6 +368,48 @@ def read_vector_features_4326(
             max_features=max_features,
         )
     )
+
+
+def _make_batch_reprojector(src_crs_str: str) -> Callable[[Any], Any] | None:
+    """Create a vectorized C-speed Shapely+pyproj batch reprojector (`src_crs_str` -> EPSG:4326)."""
+    batch_fn, _ = _make_reprojectors(src_crs_str)
+    return batch_fn
+
+
+def _make_reprojectors(
+    src_crs_str: str,
+) -> tuple[Callable[[Any], Any] | None, Callable[[Any], Any] | None]:
+    """Return `(batch_reprojector, row_reprojector)` sharing one `pyproj.Transformer`.
+
+    Keeping `row_reprojector` populated alongside `batch_reprojector` ensures that
+    if a batch ever falls back to row-by-row processing, geometries are still
+    reprojected to EPSG:4326 instead of being emitted in source meters/feet.
+    """
+    try:
+        import numpy as np
+        import pyproj
+        import shapely
+        from shapely.ops import transform as shp_transform
+
+        try:
+            crs_obj = pyproj.CRS.from_user_input(src_crs_str)
+        except Exception:
+            crs_obj = pyproj.CRS.from_wkt(src_crs_str)
+        tr = pyproj.Transformer.from_crs(crs_obj, "EPSG:4326", always_xy=True)
+        if hasattr(shapely, "transform"):
+            def _vec_xy(xy: np.ndarray) -> np.ndarray:
+                if xy.size == 0:
+                    return xy
+                x, y = tr.transform(xy[:, 0], xy[:, 1])
+                return np.column_stack((x, y))
+
+            return (
+                (lambda geoms: shapely.transform(geoms, _vec_xy)),
+                (lambda g: shapely.transform(g, _vec_xy)),
+            )
+        return None, (lambda g: shp_transform(tr.transform, g))
+    except Exception:
+        return None, _make_reprojector(src_crs_str)
 
 
 def _make_reprojector(src_crs_str: str) -> Callable[[Any], Any] | None:

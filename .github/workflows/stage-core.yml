@@ -91,7 +91,7 @@ jobs:
   stage-core:
     needs: [plan]
     runs-on: ubuntu-24.04
-    timeout-minutes: 210
+    timeout-minutes: 330
     strategy:
       fail-fast: false
       max-parallel: 8
