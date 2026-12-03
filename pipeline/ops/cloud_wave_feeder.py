@@ -557,6 +557,7 @@ def main() -> int:
 
             eff_target_runners = int(args.target_runners)
             eff_poll_seconds = int(args.poll_seconds)
+            eff_exclude_states: set[str] = set()
             override_path = ROOT / "runs" / "feeder_override.json"
             if override_path.exists():
                 try:
@@ -565,6 +566,10 @@ def main() -> int:
                         eff_target_runners = int(ov["target_runners"])
                     if isinstance(ov.get("poll_seconds"), (int, float)):
                         eff_poll_seconds = max(30, int(ov["poll_seconds"]))
+                    if isinstance(ov.get("exclude_states"), list):
+                        eff_exclude_states = {
+                            str(s).strip().lower() for s in ov["exclude_states"] if str(s).strip()
+                        }
                 except Exception:
                     pass
 
@@ -609,6 +614,11 @@ def main() -> int:
             r2_ledger.ledger._atomic_write_json(r2_ledger.ledger.LEDGER_PATH, ledger_data)
 
             pending = get_pending_states_from_r2(ledger_data)
+            if eff_exclude_states:
+                pending = {
+                    k: [s for s in v if s.lower() not in eff_exclude_states]
+                    for k, v in pending.items()
+                }
             totals = ledger_data["totals"]
             pool_tag = f"ORG({budget['target_owner']})" if budget["dedicated_org_pool"] else "SHARED(Owlshour)"
             log(
