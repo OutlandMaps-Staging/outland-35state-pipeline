@@ -98,7 +98,10 @@ def _open_vector_source_path(src_path: Path, scratch_dir: Path) -> tuple[str, Pa
         with zipfile.ZipFile(src_path, "r") as zf:
             names = zf.namelist()
             uncompressed_total = sum(info.file_size for info in zf.infolist())
-        # Check for nested .gdb directory inside ZIP (try zero-copy /vsizip/ first!)
+        # Check for nested .gdb directory inside ZIP.
+        # Large or fragmented (.freelist) FileGDBs suffer catastrophic O(N^2) zlib re-inflation
+        # when OpenFileGDB seeks non-sequentially through `.gdbtable` via `/vsizip/`.
+        # Extract to local NVMe scratch whenever >= 50 MB or a `.freelist` is present (and disk allows).
         gdb_dirs = sorted({
             m.group(1)
             for n in names
@@ -106,6 +109,37 @@ def _open_vector_source_path(src_path: Path, scratch_dir: Path) -> tuple[str, Pa
             and (m := re.search(r"(.+?\.gdb)/", n, flags=re.IGNORECASE))
         })
         if gdb_dirs:
+            has_freelist = any(n.lower().endswith(".freelist") for n in names)
+            prefer_extract = has_freelist or src_path.stat().st_size >= 50 * 1024 * 1024
+            if prefer_extract:
+                try:
+                    assert_disk_space(
+                        scratch_dir,
+                        required_extra_bytes=uncompressed_total,
+                        context=f"extract {src_path.name}",
+                    )
+                    ex_dir = scratch_dir / f"ex_{src_path.stem}"
+                    if ex_dir.exists():
+                        shutil.rmtree(ex_dir, ignore_errors=True)
+                    ex_dir.mkdir(parents=True, exist_ok=True)
+                    with zipfile.ZipFile(src_path, "r") as zf:
+                        zf.extractall(ex_dir)
+                    target_gdb = ex_dir / gdb_dirs[0]
+                    if not target_gdb.is_dir():
+                        for p in ex_dir.rglob("*.gdb"):
+                            if p.is_dir():
+                                target_gdb = p
+                                break
+                    print(
+                        f"[national_bulk] extracted {src_path.name} ({uncompressed_total / 1e6:.1f} MB) -> {target_gdb.name} (local NVMe, avoiding /vsizip/ DEFLATE seeks)",
+                        flush=True,
+                    )
+                    return str(target_gdb), ex_dir
+                except Exception as exc:
+                    print(
+                        f"[national_bulk] local extract skipped for {src_path.name} ({exc}); falling back to /vsizip/",
+                        flush=True,
+                    )
             vsi_cand = f"/vsizip/{src_path.as_posix()}/{gdb_dirs[0]}"
             try:
                 if len(pyogrio.list_layers(vsi_cand)) > 0:
