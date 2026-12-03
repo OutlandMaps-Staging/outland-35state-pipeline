@@ -1,5 +1,5 @@
 name: Stage Waves 2-3 — HD & Ultra-HD (z17) Satellite (Part-Level Matrix)
-run-name: "Stage Waves 2-3 — Sat (${{ inputs.state }}, ${{ inputs.layers || 'hd,z17' }})"
+run-name: "Stage Waves 2-3 — Sat (${{ inputs.state }}, ${{ inputs.layers || 'hd,z17' }}, ${{ inputs.regions || 'all' }})"
 
 on:
   workflow_dispatch:

@@ -805,6 +805,7 @@ def main() -> int:
             eff_target_runners = int(args.target_runners)
             eff_poll_seconds = int(args.poll_seconds)
             eff_exclude_states: set[str] = set()
+            eff_priority_states: list[str] = []
             secondary_repo = ""
             secondary_target_runners = 17
             secondary_activate_after_z17_done = True
@@ -822,6 +823,10 @@ def main() -> int:
                         eff_exclude_states = {
                             str(s).strip().lower() for s in ov["exclude_states"] if str(s).strip()
                         }
+                    if isinstance(ov.get("priority_states"), list):
+                        eff_priority_states = [
+                            str(s).strip().lower() for s in ov["priority_states"] if str(s).strip()
+                        ]
                     if isinstance(ov.get("secondary_repo"), str):
                         secondary_repo = ov["secondary_repo"].strip()
                     if isinstance(ov.get("secondary_target_runners"), (int, float)):
@@ -932,6 +937,12 @@ def main() -> int:
             if eff_exclude_states:
                 pending = {
                     k: [s for s in v if s.lower() not in eff_exclude_states]
+                    for k, v in pending.items()
+                }
+            if eff_priority_states:
+                prio_rank = {s: idx for idx, s in enumerate(eff_priority_states)}
+                pending = {
+                    k: sorted(v, key=lambda s: (0, prio_rank[s.lower()]) if s.lower() in prio_rank else (1, 0))
                     for k, v in pending.items()
                 }
             totals = ledger_data["totals"]
