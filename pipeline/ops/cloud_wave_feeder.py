@@ -553,6 +553,169 @@ def _load_existing_status() -> dict[str, Any]:
     return {}
 
 
+def _is_z17_final5_complete(status_url: str) -> tuple[bool, str]:
+    """Fail-closed check against local Final-5 z17 tracker (http://127.0.0.1:8788/api/live).
+
+    Returns `(True, reason)` ONLY when all 15/15 states are complete AND 0 parts & 0 runners remain.
+    """
+    if not status_url:
+        return False, "no_status_url"
+    try:
+        resp = requests.get(status_url, timeout=5)
+        if resp.status_code != 200:
+            return False, f"http_{resp.status_code}"
+        data = resp.json()
+        fleet = data.get("fleet") or {}
+        hero = data.get("hero") or {}
+        st_done = int(fleet.get("states_done", 0))
+        st_tot = int(fleet.get("states_total", 15))
+        rem = int(hero.get("parts_remaining", 999))
+        active = int(hero.get("active_runners", 999))
+        states = data.get("states") or []
+        all_states_complete = bool(states) and all(
+            str(s.get("status") or "").lower() == "complete"
+            and int(s.get("parts_remaining", 1)) == 0
+            and bool(s.get("has_manifest"))
+            for s in states
+        )
+        done = st_tot > 0 and st_done >= st_tot and rem == 0 and active == 0 and all_states_complete
+        return done, f"{st_done}/{st_tot} states, {rem} rem, {active} active"
+    except Exception as exc:
+        return False, f"probe_err:{type(exc).__name__}"
+
+
+def _dispatch_to_pool(
+    *,
+    target_repo: str,
+    target_runs: list[dict[str, Any]],
+    spare: int,
+    dedicated_org_pool: bool,
+    other_repos_active_jobs: int,
+    nat_ok: bool,
+    pending: dict[str, list[str]],
+    inflight: dict[str, set[str]],
+    recently_dispatched: dict[str, float],
+    cooldown_sec: int,
+    wf_mp: dict[str, int],
+    max_dispatches: int,
+    now_ts: float,
+    pool_label: str,
+) -> tuple[int, int]:
+    """Dispatch Core/LiDAR/Sat work to a single GitHub Actions repo pool up to `spare` slots."""
+    dispatched = 0
+    active_wf_names = {r.get("workflow", "") for r in target_runs}
+
+    # 1. Wave 0 National (primary pool only when not ready)
+    if not nat_ok and dedicated_org_pool:
+        if "Stage Wave 0" not in " ".join(active_wf_names) and spare >= 1:
+            if now_ts - recently_dispatched.get("national", 0) > cooldown_sec:
+                url = dispatch_workflow(target_repo, "stage-national.yml", {
+                    "rebuild_tool_cache": "true",
+                    "resume": "true",
+                    "dry_run": "false",
+                })
+                recently_dispatched["national"] = now_ts
+                dispatched += 1
+                spare -= 1
+                log(f"DISPATCHED [{pool_label}] stage-national.yml -> {url}")
+
+    # 2. Wave 1 Core
+    if nat_ok and pending["core"] and spare >= 1 and dispatched < max_dispatches:
+        active_core_wf = sum(1 for r in target_runs if "Stage Wave 1 —" in (r.get("workflow") or ""))
+        max_core_wf = 2 if dedicated_org_pool else 1
+        if active_core_wf < max_core_wf:
+            avail_core = [
+                s for s in pending["core"]
+                if s not in inflight["core"] and (now_ts - recently_dispatched.get(f"core:{s}", 0) > cooldown_sec)
+            ]
+            if avail_core:
+                core_cap = wf_mp["core"]
+                if dedicated_org_pool and spare >= 12 and pending["lidar"] and pending["sat"]:
+                    core_cap = min(core_cap, 6)
+                batch_sz = min(core_cap, spare, len(avail_core))
+                batch = avail_core[:batch_sz]
+                url = dispatch_workflow(target_repo, "stage-core.yml", {
+                    "states": ",".join(batch),
+                    "layers": "all",
+                    "include_sat_base": "true",
+                    "include_terrain_base": "true",
+                    "max_parallel": str(batch_sz),
+                    "resume": "true",
+                    "dry_run": "false",
+                })
+                for s in batch:
+                    recently_dispatched[f"core:{s}"] = now_ts
+                    inflight["core"].add(s)
+                dispatched += 1
+                spare -= batch_sz
+                log(f"DISPATCHED [{pool_label}] stage-core.yml states={','.join(batch)} real_slots={batch_sz} -> {url}")
+
+    # 3. Wave 1C LiDAR
+    if pending["lidar"] and spare >= 1 and dispatched < max_dispatches:
+        active_lidar_wf = sum(1 for r in target_runs if "Stage Wave 1C" in (r.get("workflow") or ""))
+        max_lidar_wf = 3 if dedicated_org_pool else 2
+        if active_lidar_wf < max_lidar_wf:
+            avail_lidar = [
+                s for s in pending["lidar"]
+                if s not in inflight["lidar"] and (now_ts - recently_dispatched.get(f"lidar:{s}", 0) > cooldown_sec)
+            ]
+            for st_lidar in avail_lidar[:6]:
+                if active_lidar_wf >= max_lidar_wf or spare < 1 or dispatched >= max_dispatches:
+                    break
+                need_base, slot_cost = estimate_lidar_slots(st_lidar, wf_mp["lidar"])
+                if spare >= slot_cost:
+                    url = dispatch_workflow(target_repo, "stage-lidar.yml", {
+                        "states": st_lidar,
+                        "source": "mapterhorn",
+                        "include_base": "true" if need_base else "false",
+                        "max_parallel": str(wf_mp["lidar"]),
+                        "download_threads": "16",
+                        "resume": "true",
+                        "dry_run": "false",
+                    })
+                    recently_dispatched[f"lidar:{st_lidar}"] = now_ts
+                    inflight["lidar"].add(st_lidar)
+                    active_lidar_wf += 1
+                    dispatched += 1
+                    spare -= slot_cost
+                    log(f"DISPATCHED [{pool_label}] stage-lidar.yml state={st_lidar} include_base={need_base} real_slots={slot_cost} -> {url}")
+
+    # 4. Waves 2-3 HD + z17 Sat
+    if pending["sat"] and spare >= 1 and dispatched < max_dispatches:
+        active_sat_count = sum(1 for r in target_runs if "Stage Waves 2-3" in (r.get("workflow") or ""))
+        max_sat_wf = 4 if (dedicated_org_pool or other_repos_active_jobs == 0) else 2
+        if active_sat_count < max_sat_wf:
+            avail_sat = [
+                s for s in pending["sat"]
+                if s not in inflight["sat"] and (now_ts - recently_dispatched.get(f"sat:{s}", 0) > cooldown_sec)
+            ]
+            for st_sat in avail_sat[:12]:
+                if active_sat_count >= max_sat_wf or spare < 1 or dispatched >= max_dispatches:
+                    break
+                layers = "hd" if st_sat == "ak" else "hd,z17"
+                sat_slots = estimate_sat_slots(st_sat, layers, wf_mp["sat"])
+                if spare >= sat_slots:
+                    url = dispatch_workflow(target_repo, "stage-sat.yml", {
+                        "state": st_sat,
+                        "layers": layers,
+                        "regions": "all",
+                        "max_tiles_per_part": "160000",
+                        "threads": "8",
+                        "max_parallel": str(wf_mp["sat"]),
+                        "prefer_state_cog": "false",
+                        "resume": "true",
+                        "dry_run": "false",
+                    })
+                    recently_dispatched[f"sat:{st_sat}"] = now_ts
+                    inflight["sat"].add(st_sat)
+                    active_sat_count += 1
+                    dispatched += 1
+                    spare -= sat_slots
+                    log(f"DISPATCHED [{pool_label}] stage-sat.yml state={st_sat} layers={layers} real_slots={sat_slots} -> {url}")
+
+    return dispatched, spare
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description="Slot-aware, low-quota continuous cloud wave feeder for 35-state pipeline")
     parser.add_argument("--repo", default=DEFAULT_PIPELINE_REPO, help=f"Target GitHub repo (default: {DEFAULT_PIPELINE_REPO})")
@@ -579,6 +742,7 @@ def main() -> int:
     COOLDOWN_SEC = 1800
     cycle_index = 0
     started_ts = time.time()
+    secondary_unlocked = False
 
     while True:
         try:
@@ -641,6 +805,11 @@ def main() -> int:
             eff_target_runners = int(args.target_runners)
             eff_poll_seconds = int(args.poll_seconds)
             eff_exclude_states: set[str] = set()
+            secondary_repo = ""
+            secondary_target_runners = 17
+            secondary_activate_after_z17_done = True
+            secondary_force_enable = False
+            z17_status_url = "http://127.0.0.1:8788/api/live"
             override_path = ROOT / "runs" / "feeder_override.json"
             if override_path.exists():
                 try:
@@ -653,13 +822,67 @@ def main() -> int:
                         eff_exclude_states = {
                             str(s).strip().lower() for s in ov["exclude_states"] if str(s).strip()
                         }
+                    if isinstance(ov.get("secondary_repo"), str):
+                        secondary_repo = ov["secondary_repo"].strip()
+                    if isinstance(ov.get("secondary_target_runners"), (int, float)):
+                        secondary_target_runners = max(0, min(int(ov["secondary_target_runners"]), ACCOUNT_SLOT_CAP - 2))
+                    if isinstance(ov.get("secondary_activate_after_z17_done"), bool):
+                        secondary_activate_after_z17_done = ov["secondary_activate_after_z17_done"]
+                    if isinstance(ov.get("secondary_force_enable"), bool):
+                        secondary_force_enable = ov["secondary_force_enable"]
+                    if isinstance(ov.get("z17_status_url"), str) and ov["z17_status_url"].strip():
+                        z17_status_url = ov["z17_status_url"].strip()
                 except Exception:
                     pass
 
             wf_mp = read_workflow_static_max_parallel(ROOT)
             budget = probe_slot_budget(pipeline_repo, eff_target_runners, cycle_index=cycle_index, wf_mp=wf_mp)
             cycle_index += 1
-            all_35_runs = list(budget["pipeline_active_runs"]) + list(budget["legacy_drain"]["active_runs"])
+
+            # Evaluate secondary dual-pool readiness (auto-unlocks once Final-5 z17 reaches 15/15 LIVE!)
+            sec_state_note = "disabled"
+            sec_jobs = 0
+            sec_queued = 0
+            sec_max = 0
+            sec_spare = 0
+            sec_runs: list[dict[str, Any]] = []
+            if secondary_repo and secondary_repo.lower() != pipeline_repo.lower() and secondary_target_runners > 0:
+                if secondary_force_enable:
+                    if not secondary_unlocked:
+                        log(f"DUAL-POOL UNLOCKED (force): Engaging {secondary_repo} (target={secondary_target_runners})")
+                    secondary_unlocked = True
+                    sec_state_note = "active_forced"
+                elif not secondary_activate_after_z17_done:
+                    secondary_unlocked = True
+                    sec_state_note = "active_always"
+                else:
+                    if not secondary_unlocked:
+                        z17_done, z17_detail = _is_z17_final5_complete(z17_status_url)
+                        owl_active = int(budget["external_owlshour_isolation"]["active_jobs"])
+                        if z17_done and owl_active == 0:
+                            secondary_unlocked = True
+                            log(
+                                f"DUAL-POOL UNLOCKED: Final-5 z17 verified COMPLETE ({z17_detail})! "
+                                f"Engaging {secondary_repo} (target={secondary_target_runners}, combined={budget['max_pipeline_slots'] + secondary_target_runners}/40)!"
+                            )
+                            sec_state_note = "active_post_z17"
+                        else:
+                            sec_state_note = f"standby({z17_detail})"
+                    else:
+                        sec_state_note = "active_post_z17"
+
+                if secondary_unlocked:
+                    try:
+                        sec_jobs, sec_queued, sec_runs = count_repo_active_jobs(secondary_repo, wf_mp=wf_mp)
+                        owl_other = int(budget["external_owlshour_isolation"]["active_jobs"])
+                        sec_max = max(0, min(secondary_target_runners, ACCOUNT_SLOT_CAP - owl_other - 2))
+                        sec_spare = max(0, sec_max - sec_jobs)
+                    except Exception as exc:
+                        log(f"WARN: secondary repo probe error on {secondary_repo}: {exc}")
+                        sec_state_note = f"probe_err:{type(exc).__name__}"
+                        sec_spare = 0
+
+            all_35_runs = list(budget["pipeline_active_runs"]) + list(sec_runs) + list(budget["legacy_drain"]["active_runs"])
             inflight = extract_in_flight_states(all_35_runs)
 
             active_summary = [
@@ -671,7 +894,7 @@ def main() -> int:
                     "status": r["status"],
                     "live_jobs": r["live_jobs"],
                     "url": r["url"],
-                    "legacy_drain": r["repo"] != pipeline_repo,
+                    "legacy_drain": r["repo"] not in (pipeline_repo, secondary_repo),
                 }
                 for r in all_35_runs
             ]
@@ -686,11 +909,20 @@ def main() -> int:
                 "other_owlshour_repos_active_jobs": budget["external_owlshour_isolation"]["active_jobs"],
                 "other_owlshour_repos_queued_jobs": budget["external_owlshour_isolation"]["queued_jobs"],
                 "other_same_owner_active_jobs": budget["other_repos_active_jobs"],
-                "pipeline_35state_active_jobs": budget["pipeline_active_jobs"],
+                "pipeline_35state_active_jobs": budget["pipeline_active_jobs"] + sec_jobs,
                 "legacy_drain_active_jobs": budget["legacy_drain"]["active_jobs"],
                 "reserved_headroom": budget["reserved_headroom"],
-                "max_pipeline_slots": budget["max_pipeline_slots"],
-                "spare_slots_for_dispatch": budget["spare_slots_for_dispatch"],
+                "max_pipeline_slots": budget["max_pipeline_slots"] + (sec_max if secondary_unlocked else 0),
+                "spare_slots_for_dispatch": budget["spare_slots_for_dispatch"] + (sec_spare if secondary_unlocked else 0),
+                "secondary_pool": {
+                    "repo": secondary_repo or None,
+                    "unlocked": secondary_unlocked,
+                    "state": sec_state_note,
+                    "active_jobs": sec_jobs,
+                    "queued_jobs": sec_queued,
+                    "max_slots": sec_max,
+                    "spare_slots": sec_spare,
+                },
                 "rate_limit_remaining": rl.get("remaining") if rl else None,
                 "feeder_pid": os.getpid(),
             }
@@ -704,126 +936,63 @@ def main() -> int:
                 }
             totals = ledger_data["totals"]
             pool_tag = f"ORG({budget['target_owner']})" if budget["dedicated_org_pool"] else "SHARED(Owlshour)"
+            pool2_tag = (
+                f"pool2={sec_jobs}/{sec_max}(spare={sec_spare})"
+                if secondary_unlocked
+                else f"pool2={sec_state_note}"
+            )
             log(
                 f"STATUS [{pool_tag}]: R2={totals.get('r2_total_objects_all_prefixes', 0)} objs "
                 f"({totals.get('r2_total_mib_all_prefixes', 0)} MiB) | "
                 f"pipe={budget['pipeline_active_jobs']}/{budget['max_pipeline_slots']} spare={budget['spare_slots_for_dispatch']} | "
+                f"{pool2_tag} | "
                 f"owlshour_15st={budget['external_owlshour_isolation']['active_jobs']}(q={budget['external_owlshour_isolation']['queued_jobs']}) | "
-                f"legacy_drain={budget['legacy_drain']['active_jobs']} | "
                 f"gh_rl={rl.get('remaining', '?')}/{rl.get('limit', 5000)} (charged={_API_CALLS_CHARGED}, 304={_API_CALLS_304_SAVED}) | "
                 f"pending: core={len(pending['core'])} lidar={len(pending['lidar'])} sat={len(pending['sat'])}"
             )
 
             spare = budget["spare_slots_for_dispatch"]
-            active_wf_names = {r.get("workflow", "") for r in budget["pipeline_active_runs"]}
             now_ts = time.time()
             dispatched_this_pass = 0
             nat_ok = national_ready_in_r2()
 
             if not args.drain_only:
-                # 1. Wave 0 National
-                if not nat_ok:
-                    if "Stage Wave 0" not in " ".join(active_wf_names) and spare >= 1:
-                        if now_ts - recently_dispatched.get("national", 0) > COOLDOWN_SEC:
-                            url = dispatch_workflow(pipeline_repo, "stage-national.yml", {
-                                "rebuild_tool_cache": "true",
-                                "resume": "true",
-                                "dry_run": "false",
-                            })
-                            recently_dispatched["national"] = now_ts
-                            dispatched_this_pass += 1
-                            spare -= 1
-                            log(f"DISPATCHED stage-national.yml -> {url}")
+                d1, spare = _dispatch_to_pool(
+                    target_repo=pipeline_repo,
+                    target_runs=budget["pipeline_active_runs"],
+                    spare=spare,
+                    dedicated_org_pool=budget["dedicated_org_pool"],
+                    other_repos_active_jobs=budget["other_repos_active_jobs"],
+                    nat_ok=nat_ok,
+                    pending=pending,
+                    inflight=inflight,
+                    recently_dispatched=recently_dispatched,
+                    cooldown_sec=COOLDOWN_SEC,
+                    wf_mp=wf_mp,
+                    max_dispatches=args.max_dispatches_per_pass,
+                    now_ts=now_ts,
+                    pool_label=budget["target_owner"],
+                )
+                dispatched_this_pass += d1
 
-                # 2. Wave 1 Core (allow up to 2 concurrent Core batches on dedicated org when slots are free)
-                if nat_ok and pending["core"] and spare >= 1 and dispatched_this_pass < args.max_dispatches_per_pass:
-                    active_core_wf = sum(1 for r in budget["pipeline_active_runs"] if "Stage Wave 1 —" in (r.get("workflow") or ""))
-                    max_core_wf = 2 if budget["dedicated_org_pool"] else 1
-                    if active_core_wf < max_core_wf:
-                        avail_core = [
-                            s for s in pending["core"]
-                            if s not in inflight["core"] and (now_ts - recently_dispatched.get(f"core:{s}", 0) > COOLDOWN_SEC)
-                        ]
-                        if avail_core:
-                            core_cap = wf_mp["core"]
-                            if budget["dedicated_org_pool"] and spare >= 12 and pending["lidar"] and pending["sat"]:
-                                core_cap = min(core_cap, 6)
-                            batch_sz = min(core_cap, spare, len(avail_core))
-                            batch = avail_core[:batch_sz]
-                            url = dispatch_workflow(pipeline_repo, "stage-core.yml", {
-                                "states": ",".join(batch),
-                                "layers": "all",
-                                "include_sat_base": "true",
-                                "include_terrain_base": "true",
-                                "max_parallel": str(batch_sz),
-                                "resume": "true",
-                                "dry_run": "false",
-                            })
-                            for s in batch:
-                                recently_dispatched[f"core:{s}"] = now_ts
-                            dispatched_this_pass += 1
-                            spare -= batch_sz
-                            log(f"DISPATCHED stage-core.yml states={','.join(batch)} real_slots={batch_sz} -> {url}")
-
-                # 3. Wave 1C LiDAR (pick first pending state that fits remaining spare slots)
-                if pending["lidar"] and spare >= 1 and dispatched_this_pass < args.max_dispatches_per_pass:
-                    active_lidar_wf = sum(1 for r in budget["pipeline_active_runs"] if "Stage Wave 1C" in (r.get("workflow") or ""))
-                    max_lidar_wf = 3 if budget["dedicated_org_pool"] else 1
-                    if active_lidar_wf < max_lidar_wf:
-                        avail_lidar = [
-                            s for s in pending["lidar"]
-                            if s not in inflight["lidar"] and (now_ts - recently_dispatched.get(f"lidar:{s}", 0) > COOLDOWN_SEC)
-                        ]
-                        for st_lidar in avail_lidar[:6]:
-                            need_base, slot_cost = estimate_lidar_slots(st_lidar, wf_mp["lidar"])
-                            if spare >= slot_cost:
-                                url = dispatch_workflow(pipeline_repo, "stage-lidar.yml", {
-                                    "states": st_lidar,
-                                    "source": "mapterhorn",
-                                    "include_base": "true" if need_base else "false",
-                                    "max_parallel": str(wf_mp["lidar"]),
-                                    "download_threads": "16",
-                                    "resume": "true",
-                                    "dry_run": "false",
-                                })
-                                recently_dispatched[f"lidar:{st_lidar}"] = now_ts
-                                dispatched_this_pass += 1
-                                spare -= slot_cost
-                                log(f"DISPATCHED stage-lidar.yml state={st_lidar} include_base={need_base} real_slots={slot_cost} -> {url}")
-                                break
-
-                # 4. Waves 2-3 HD + z17 Sat (allow up to 4 concurrent Sat states on dedicated org to saturate 19/20 slots)
-                if pending["sat"] and spare >= 1 and dispatched_this_pass < args.max_dispatches_per_pass:
-                    active_sat_count = sum(1 for r in budget["pipeline_active_runs"] if "Stage Waves 2-3" in (r.get("workflow") or ""))
-                    max_sat_wf = 4 if budget["dedicated_org_pool"] else (1 if budget["other_repos_active_jobs"] > 0 else 2)
-                    if active_sat_count < max_sat_wf:
-                        avail_sat = [
-                            s for s in pending["sat"]
-                            if s not in inflight["sat"] and (now_ts - recently_dispatched.get(f"sat:{s}", 0) > COOLDOWN_SEC)
-                        ]
-                        for st_sat in avail_sat[:12]:
-                            if active_sat_count >= max_sat_wf or spare < 1 or dispatched_this_pass >= args.max_dispatches_per_pass:
-                                break
-                            layers = "hd" if st_sat == "ak" else "hd,z17"
-                            sat_slots = estimate_sat_slots(st_sat, layers, wf_mp["sat"])
-                            if spare >= sat_slots:
-                                url = dispatch_workflow(pipeline_repo, "stage-sat.yml", {
-                                    "state": st_sat,
-                                    "layers": layers,
-                                    "regions": "all",
-                                    "max_tiles_per_part": "160000",
-                                    "threads": "8",
-                                    "max_parallel": str(wf_mp["sat"]),
-                                    "prefer_state_cog": "false",
-                                    "resume": "true",
-                                    "dry_run": "false",
-                                })
-                                recently_dispatched[f"sat:{st_sat}"] = now_ts
-                                inflight["sat"].add(st_sat)
-                                active_sat_count += 1
-                                dispatched_this_pass += 1
-                                spare -= sat_slots
-                                log(f"DISPATCHED stage-sat.yml state={st_sat} layers={layers} real_slots={sat_slots} -> {url}")
+                if secondary_unlocked and secondary_repo and sec_spare >= 1:
+                    d2, sec_spare = _dispatch_to_pool(
+                        target_repo=secondary_repo,
+                        target_runs=sec_runs,
+                        spare=sec_spare,
+                        dedicated_org_pool=False,
+                        other_repos_active_jobs=int(budget["external_owlshour_isolation"]["active_jobs"]),
+                        nat_ok=nat_ok,
+                        pending=pending,
+                        inflight=inflight,
+                        recently_dispatched=recently_dispatched,
+                        cooldown_sec=COOLDOWN_SEC,
+                        wf_mp=wf_mp,
+                        max_dispatches=args.max_dispatches_per_pass,
+                        now_ts=now_ts,
+                        pool_label=secondary_repo.split("/", 1)[0],
+                    )
+                    dispatched_this_pass += d2
 
             if not pending["core"] and not pending["lidar"] and not pending["sat"]:
                 log("ALL 35 STATES COMPLETE ACROSS CORE, LIDAR, AND SAT!")
@@ -870,6 +1039,15 @@ def main() -> int:
                     "pipeline_active_runs": budget["pipeline_active_runs"],
                 },
                 "external_owlshour_isolation": budget["external_owlshour_isolation"],
+                "secondary_pool": {
+                    "repo": secondary_repo or None,
+                    "unlocked": secondary_unlocked,
+                    "state": sec_state_note,
+                    "active_jobs": sec_jobs,
+                    "queued_jobs": sec_queued,
+                    "max_slots": sec_max,
+                    "spare_slots": sec_spare,
+                },
                 "legacy_drain": budget["legacy_drain"],
                 "inflight_states": {k: sorted(v) for k, v in inflight.items()},
                 "pending_counts": {
