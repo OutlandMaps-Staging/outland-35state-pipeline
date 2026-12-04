@@ -16,6 +16,7 @@ from __future__ import annotations
 
 import dataclasses
 import math
+import random
 import re
 import threading
 import time
@@ -130,12 +131,12 @@ class SasTokenManager:
             if not force and self._token and (now - self._fetched_at) < self._refresh_sec:
                 return self._token
             last_err: Exception | None = None
-            for attempt in range(5):
+            for attempt in range(12):
                 try:
                     resp = requests.get(
                         self._sas_url,
                         headers={"User-Agent": USER_AGENT},
-                        timeout=20,
+                        timeout=25,
                     )
                     if resp.status_code == 200:
                         tok = str(resp.json()["token"]).lstrip("?")
@@ -145,7 +146,8 @@ class SasTokenManager:
                     last_err = RuntimeError(f"HTTP {resp.status_code}")
                 except Exception as exc:
                     last_err = exc
-                time.sleep(1.0 * (attempt + 1))
+                backoff = min(30.0, 2.0 * (1.6 ** attempt)) + random.uniform(0.0, 1.5)
+                time.sleep(backoff)
             raise RuntimeError(
                 f"Failed to obtain Planetary Computer SAS token from {self._sas_url}: "
                 f"{redact_secrets(str(last_err))}"
