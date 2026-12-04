@@ -66,10 +66,10 @@ on:
         type: number
         default: 8
       max_parallel:
-        description: "Legacy compatibility input (strategy.max-parallel is statically locked to 8 for dedicated 20-slot org pool)"
+        description: "Legacy compatibility input (strategy.max-parallel bumped to 16 for final-states tail sprint)"
         required: false
         type: number
-        default: 8
+        default: 16
       prefer_state_cog:
         description: "Opt-in leaf-off state COG upgrade where verified (KY/VT)"
         required: false
@@ -177,7 +177,7 @@ jobs:
     timeout-minutes: 340
     strategy:
       fail-fast: false
-      max-parallel: 8
+      max-parallel: 16
       matrix:
         part: ${{ fromJson(needs.plan.outputs.parts_json) }}
     steps:

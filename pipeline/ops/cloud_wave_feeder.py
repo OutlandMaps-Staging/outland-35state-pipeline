@@ -694,7 +694,7 @@ def _dispatch_to_pool(
                     break
                 layers = "hd" if st_sat == "ak" else "hd,z17"
                 sat_slots = estimate_sat_slots(st_sat, layers, wf_mp["sat"])
-                if spare >= sat_slots:
+                if spare >= min(sat_slots, 4):
                     url = dispatch_workflow(target_repo, "stage-sat.yml", {
                         "state": st_sat,
                         "layers": layers,
@@ -710,7 +710,7 @@ def _dispatch_to_pool(
                     inflight["sat"].add(st_sat)
                     active_sat_count += 1
                     dispatched += 1
-                    spare -= sat_slots
+                    spare = max(0, spare - sat_slots)
                     log(f"DISPATCHED [{pool_label}] stage-sat.yml state={st_sat} layers={layers} real_slots={sat_slots} -> {url}")
 
     return dispatched, spare
