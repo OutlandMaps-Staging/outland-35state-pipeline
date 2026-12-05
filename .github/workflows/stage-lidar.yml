@@ -62,11 +62,15 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - name: Install Minimal Planner Deps
-        run: python3 -m pip install --break-system-packages -q mercantile shapely numpy pmtiles pillow requests aiohttp zstandard
+        run: python3 -m pip install --break-system-packages -q boto3 mercantile shapely numpy pmtiles pillow requests aiohttp zstandard
       - id: meta
         env:
           INPUT_STATES: ${{ inputs.states || 'ri,de,vt,nh,ct,me' }}
           INPUT_SOURCE: ${{ inputs.source || 'auto' }}
+          INPUT_RESUME: ${{ inputs.resume }}
+          R2_ACCOUNT_ID: ${{ secrets.R2_ACCOUNT_ID }}
+          R2_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+          R2_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
         run: |
           set -euo pipefail
           python3 - << 'PYEOF'
@@ -77,6 +81,7 @@ jobs:
 
           raw = os.environ["INPUT_STATES"].strip().lower()
           source = os.environ["INPUT_SOURCE"].strip().lower()
+          resume = os.environ.get("INPUT_RESUME", "true").strip().lower() == "true"
           if raw == "all":
               states = list(PRIORITY_FAST_FIRST)
           else:
@@ -90,8 +95,28 @@ jobs:
                           seen.add(st)
                           states.append(st)
 
+          s3 = None
+          bucket = os.environ.get("R2_STAGING_BUCKET", "outland-35state-staging")
+          if resume:
+              try:
+                  from pipeline.orchestrator import r2_sync
+                  s3 = r2_sync.get_r2_client()
+              except Exception as exc:
+                  print(f"[plan] WARN R2 pre-filter skipped: {exc}", file=sys.stderr)
+
           all_shards = []
+          skipped_done = 0
           for st in states:
+              ready = set()
+              if s3 is not None:
+                  try:
+                      for page in s3.get_paginator("list_objects_v2").paginate(Bucket=bucket, Prefix=f"states/{st}/ready/"):
+                          for obj in page.get("Contents", []):
+                              if int(obj.get("Size", 0)) >= 1024:
+                                  ready.add(obj["Key"].split("/")[-1])
+                  except Exception as exc:
+                      print(f"[plan] WARN R2 list {st} failed: {exc}", file=sys.stderr)
+
               plan_file = f"/tmp/lidar_plan_{st}.json"
               subprocess.run(
                   [
@@ -110,18 +135,25 @@ jobs:
               for b in p.get("blocks") or p.get("shards") or []:
                   if isinstance(b, dict):
                       bk = b.get("block") or b.get("blockKey") or b.get("id")
+                      fname = b.get("output_filename") or b.get("filename") or b.get("name") or b.get("artifact")
+                      if resume and fname and str(fname) in ready:
+                          skipped_done += 1
+                          continue
                       if bk:
                           blocks.append(str(bk))
                   elif isinstance(b, str):
                       blocks.append(b)
               if not blocks:
-                  all_shards.append({"state": st, "blocks": "all"})
+                  if not (resume and ready):
+                      all_shards.append({"state": st, "blocks": "all"})
               else:
                   # Pack blocks into <= 240 total GHA matrix jobs (well inside 256 limit)
                   per_job = max(1, math.ceil(len(blocks) / max(1, 240 // max(1, len(states)))))
                   for i in range(0, len(blocks), per_job):
                       all_shards.append({"state": st, "blocks": ",".join(blocks[i:i + per_job])})
 
+          if skipped_done:
+              print(f"[plan] Pre-filtered {skipped_done} already-uploaded LiDAR blocks (0 wasted VMs)", file=sys.stderr)
           if len(all_shards) > 240:
               # Fallback: one job per state if still above 240
               all_shards = [{"state": st, "blocks": "all"} for st in states]
@@ -206,11 +238,12 @@ jobs:
 
   stage-lidar:
     needs: [plan]
+    if: ${{ needs.plan.outputs.shards_json != '[]' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 180
     strategy:
       fail-fast: false
-      max-parallel: 8
+      max-parallel: 12
       matrix:
         shard: ${{ fromJson(needs.plan.outputs.shards_json) }}
     steps:

@@ -66,10 +66,10 @@ on:
         type: number
         default: 160000
       threads:
-        description: "Concurrent COG decode/encode workers per runner (default 8)"
+        description: "Concurrent COG decode/encode workers per runner (default 12 for Azure Blob I/O overlap)"
         required: false
         type: number
-        default: 8
+        default: 12
       max_parallel:
         description: "Legacy compatibility input (strategy.max-parallel set to 20 for full 40-runner saturation)"
         required: false

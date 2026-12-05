@@ -88,8 +88,8 @@ OPTIMAL_GDAL_ENV: dict[str, Any] = {
     "GDAL_HTTP_RETRY_DELAY": "1",
     "GDAL_HTTP_TIMEOUT": "30",
     "VSI_CACHE": True,
-    "VSI_CACHE_SIZE": 134_217_728,      # 128 MiB shared VSI range cache
-    "GDAL_CACHEMAX": 256 * 1024 * 1024, # 256 MiB GDAL raster block cache (bytes)
+    "VSI_CACHE_SIZE": 268_435_456,      # 256 MiB shared VSI range cache (16 GiB GHA runners)
+    "GDAL_CACHEMAX": 512 * 1024 * 1024, # 512 MiB GDAL raster block cache (bytes)
     "AWS_NO_SIGN_REQUEST": "YES",       # Public free S3 buckets (sentinel-cogs, kyfromabove, vtopendata-prd)
 }
 
@@ -695,7 +695,7 @@ class ThreadLocalCogVrtPool:
     def __init__(
         self,
         sas_managers: dict[str, SasTokenManager],
-        max_open: int = 10,
+        max_open: int = 16,
         *,
         z_max: int = 17,
         center_lat: float = 39.0,
@@ -1955,7 +1955,7 @@ def build_sat_part(
             hd_z_max=hd_z_max,
             z17_quality=quality,
             hd_quality=75,
-            webp_method=1,
+            webp_method=0,
         )
         leaf_written = len(z17_rows) if want_z17 else sum(1 for r in hd_rows if r[0] == z_max)
         missing = max(0, entry.child_count - leaf_written)
