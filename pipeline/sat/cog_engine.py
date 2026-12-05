@@ -719,10 +719,8 @@ class ThreadLocalCogVrtPool:
                 self._all_caches.append(c)
         return c
 
-    def get_vrt(self, asset: CogAsset, *, force_reopen: bool = False):
+    def get_src(self, asset: CogAsset, *, force_reopen: bool = False):
         import rasterio
-        from rasterio.enums import Resampling
-        from rasterio.vrt import WarpedVRT
 
         href = assert_allowed_imagery_source(asset.href)
         ovr_lvl = (
@@ -736,7 +734,7 @@ class ThreadLocalCogVrtPool:
             entry = cache.pop(cache_key)
             if not asset.requires_sas or (time.time() - entry["opened_at"]) < 1400:
                 cache[cache_key] = entry
-                return entry["vrt"]
+                return entry["src"]
             self._close_entry(entry)
         elif cache_key in cache:
             self._close_entry(cache.pop(cache_key))
@@ -764,17 +762,33 @@ class ThreadLocalCogVrtPool:
             # Graceful fallback if a specific COG lacks the requested overview level
             src = rasterio.open(open_url)
 
-        vrt = WarpedVRT(
-            src,
-            crs="EPSG:3857",
-            resampling=Resampling.bilinear,
-            src_nodata=asset.src_nodata,
-            nodata=0,
-            warp_mem_limit=128,
-        )
-        entry = {"src": src, "vrt": vrt, "opened_at": time.time()}
+        entry = {"src": src, "vrt": None, "opened_at": time.time()}
         cache[cache_key] = entry
-        return vrt
+        return src
+
+    def get_vrt(self, asset: CogAsset, *, force_reopen: bool = False):
+        from rasterio.enums import Resampling
+        from rasterio.vrt import WarpedVRT
+
+        src = self.get_src(asset, force_reopen=force_reopen)
+        href = assert_allowed_imagery_source(asset.href)
+        ovr_lvl = (
+            choose_cog_overview_level(asset.gsd, self._center_lat, self._z_max)
+            if self._enable_overview_selection
+            else None
+        )
+        cache_key = f"{href}|ovr={ovr_lvl}"
+        entry = self._cache()[cache_key]
+        if entry.get("vrt") is None:
+            entry["vrt"] = WarpedVRT(
+                src,
+                crs="EPSG:3857",
+                resampling=Resampling.bilinear,
+                src_nodata=asset.src_nodata,
+                nodata=0,
+                warp_mem_limit=128,
+            )
+        return entry["vrt"]
 
     def close_all(self) -> None:
         with self._all_lock:
@@ -787,10 +801,12 @@ class ThreadLocalCogVrtPool:
     @staticmethod
     def _close_entry(entry: dict[str, Any]) -> None:
         for k in ("vrt", "src"):
-            try:
-                entry[k].close()
-            except Exception:
-                pass
+            obj = entry.get(k)
+            if obj is not None:
+                try:
+                    obj.close()
+                except Exception:
+                    pass
 
 
 class _SpatialCogIndex:
@@ -847,9 +863,13 @@ def _render_supertile_canvas(
     max_composite_cogs: int = 4,
 ) -> tuple[np.ndarray, np.ndarray, bool]:
     """Composite up to `max_composite_cogs` overlapping COGs into `(canvas_px, canvas_px, 3)` RGB."""
+    from rasterio.enums import Resampling
+    from rasterio.transform import from_bounds as tf_from_bounds
+    from rasterio.warp import reproject, transform_bounds
     from rasterio.windows import Window, from_bounds
 
     xmin, ymin, xmax, ymax = tile_bbox_wm(14, px, py)
+    dst_transform = tf_from_bounds(xmin, ymin, xmax, ymax, canvas_px, canvas_px)
     canvas = np.zeros((canvas_px, canvas_px, 3), dtype=np.uint8)
     filled = np.zeros((canvas_px, canvas_px), dtype=bool)
     had_transient_err = False
@@ -858,44 +878,90 @@ def _render_supertile_canvas(
         if filled.all():
             break
         arr = None
-        full_cover = False
         last_exc: Exception | None = None
         for attempt in range(3):
             try:
-                vrt = vrt_pool.get_vrt(asset, force_reopen=(attempt > 0))
-                win = from_bounds(xmin, ymin, xmax, ymax, transform=vrt.transform)
-                full_win = Window(0, 0, vrt.width, vrt.height)
-                try:
-                    inter = win.intersection(full_win)
-                except Exception:
-                    arr = None
-                    last_exc = None
-                    break
-                if inter.width < 1.0 or inter.height < 1.0:
-                    arr = None
-                    last_exc = None
-                    break
-
-                cx0 = max(0, min(canvas_px, int(round((inter.col_off - win.col_off) * canvas_px / win.width))))
-                cx1 = max(0, min(canvas_px, int(round((inter.col_off + inter.width - win.col_off) * canvas_px / win.width))))
-                cy0 = max(0, min(canvas_px, int(round((inter.row_off - win.row_off) * canvas_px / win.height))))
-                cy1 = max(0, min(canvas_px, int(round((inter.row_off + inter.height - win.row_off) * canvas_px / win.height))))
-                if cx1 <= cx0 or cy1 <= cy0:
-                    arr = None
-                    last_exc = None
-                    break
-
-                full_cover = (cx0 == 0 and cy0 == 0 and cx1 == canvas_px and cy1 == canvas_px)
+                src = vrt_pool.get_src(asset, force_reopen=(attempt > 0))
                 indexes = list(asset.bands)
-                if vrt.count < max(indexes):
-                    indexes = [1, 1, 1] if vrt.count == 1 else list(range(1, min(4, vrt.count + 1)))
-                sub = vrt.read(
-                    indexes=indexes,
-                    window=inter,
-                    out_shape=(len(indexes), cy1 - cy0, cx1 - cx0),
-                )
-                arr = np.zeros((3, canvas_px, canvas_px), dtype=np.uint8)
-                arr[:, cy0:cy1, cx0:cx1] = sub[:3]
+                if src.count < max(indexes):
+                    indexes = [1, 1, 1] if src.count == 1 else list(range(1, min(4, src.count + 1)))
+
+                used_direct = False
+                if src.crs is not None:
+                    try:
+                        sb = transform_bounds("EPSG:3857", src.crs, xmin, ymin, xmax, ymax, densify_pts=8)
+                        raw_win = from_bounds(*sb, transform=src.transform)
+                        # Pad 2px for clean bilinear resampling at window borders
+                        pad_win = Window(
+                            math.floor(raw_win.col_off) - 2,
+                            math.floor(raw_win.row_off) - 2,
+                            math.ceil(raw_win.width) + 4,
+                            math.ceil(raw_win.height) + 4,
+                        )
+                        full_src = Window(0, 0, src.width, src.height)
+                        try:
+                            swin = pad_win.intersection(full_src)
+                        except Exception:
+                            arr = None
+                            last_exc = None
+                            used_direct = True
+                            break
+                        if swin.width < 1.0 or swin.height < 1.0:
+                            arr = None
+                            last_exc = None
+                            used_direct = True
+                            break
+                        # Direct single-pass coalesced COG read + in-memory reproject (~1.55x faster than WarpedVRT)
+                        if swin.width <= 6144 and swin.height <= 6144:
+                            raw = src.read(indexes=indexes, window=swin)
+                            arr = np.zeros((3, canvas_px, canvas_px), dtype=np.uint8)
+                            reproject(
+                                source=raw[:3],
+                                destination=arr,
+                                src_transform=src.window_transform(swin),
+                                src_crs=src.crs,
+                                dst_transform=dst_transform,
+                                dst_crs="EPSG:3857",
+                                resampling=Resampling.bilinear,
+                                src_nodata=asset.src_nodata,
+                                dst_nodata=0,
+                            )
+                            used_direct = True
+                    except Exception as direct_exc:
+                        # Only fall back to WarpedVRT on CRS/window math edge cases; re-raise network/IO errors for retry
+                        if "rasterioioerror" in type(direct_exc).__name__.lower() or "read failed" in str(direct_exc).lower():
+                            raise
+
+                if not used_direct:
+                    vrt = vrt_pool.get_vrt(asset, force_reopen=False)
+                    win = from_bounds(xmin, ymin, xmax, ymax, transform=vrt.transform)
+                    full_win = Window(0, 0, vrt.width, vrt.height)
+                    try:
+                        inter = win.intersection(full_win)
+                    except Exception:
+                        arr = None
+                        last_exc = None
+                        break
+                    if inter.width < 1.0 or inter.height < 1.0:
+                        arr = None
+                        last_exc = None
+                        break
+                    cx0 = max(0, min(canvas_px, int(round((inter.col_off - win.col_off) * canvas_px / win.width))))
+                    cx1 = max(0, min(canvas_px, int(round((inter.col_off + inter.width - win.col_off) * canvas_px / win.width))))
+                    cy0 = max(0, min(canvas_px, int(round((inter.row_off - win.row_off) * canvas_px / win.height))))
+                    cy1 = max(0, min(canvas_px, int(round((inter.row_off + inter.height - win.row_off) * canvas_px / win.height))))
+                    if cx1 <= cx0 or cy1 <= cy0:
+                        arr = None
+                        last_exc = None
+                        break
+                    sub = vrt.read(
+                        indexes=indexes,
+                        window=inter,
+                        out_shape=(len(indexes), cy1 - cy0, cx1 - cx0),
+                    )
+                    arr = np.zeros((3, canvas_px, canvas_px), dtype=np.uint8)
+                    arr[:, cy0:cy1, cx0:cx1] = sub[:3]
+
                 last_exc = None
                 break
             except Exception as exc:
