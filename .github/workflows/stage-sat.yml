@@ -55,6 +55,11 @@ on:
         required: false
         type: string
         default: "all"
+      parts:
+        description: "Optional comma-separated region:part_index filter (e.g. r2:3,r2:4) or 'all'"
+        required: false
+        type: string
+        default: "all"
       max_tiles_per_part:
         description: "Max tiles per PMTiles part (<=160000 keeps jobs ~25-55 min, zero 350m timeouts)"
         required: false
@@ -66,10 +71,10 @@ on:
         type: number
         default: 8
       max_parallel:
-        description: "Legacy compatibility input (strategy.max-parallel bumped to 16 for final-states tail sprint)"
+        description: "Legacy compatibility input (strategy.max-parallel set to 20 for full 40-runner saturation)"
         required: false
         type: number
-        default: 16
+        default: 20
       prefer_state_cog:
         description: "Opt-in leaf-off state COG upgrade where verified (KY/VT)"
         required: false
@@ -95,7 +100,7 @@ env:
   PYTHONPATH: "."
 
 concurrency:
-  group: stage-35state-sat-${{ inputs.state }}-${{ inputs.layers || 'hd_z17' }}-${{ inputs.regions || 'all' }}
+  group: stage-35state-sat-${{ inputs.state }}-${{ inputs.layers || 'hd_z17' }}-${{ inputs.regions || 'all' }}-${{ inputs.parts || 'all' }}
   cancel-in-progress: false
 
 jobs:
@@ -114,6 +119,8 @@ jobs:
           INPUT_STATE: ${{ inputs.state }}
           INPUT_LAYERS: ${{ inputs.layers || 'hd,z17' }}
           INPUT_REGIONS: ${{ inputs.regions || 'all' }}
+          INPUT_PARTS: ${{ inputs.parts || 'all' }}
+          INPUT_RESUME: ${{ inputs.resume }}
           MAX_TILES: ${{ inputs.max_tiles_per_part }}
           R2_ACCOUNT_ID: ${{ secrets.R2_ACCOUNT_ID }}
           R2_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
@@ -141,23 +148,71 @@ jobs:
             --out /tmp/sat_plan.json
 
           python3 - << 'PYEOF' > /tmp/sat_matrix.json
-          import json, os
+          import json, os, sys
           plan = json.load(open("/tmp/sat_plan.json", encoding="utf-8"))
+          st = os.environ["INPUT_STATE"].strip().lower()
           reg_filter = os.environ["INPUT_REGIONS"].strip().lower()
-          wanted = None if reg_filter == "all" else {r.strip() for r in reg_filter.split(",") if r.strip()}
+          parts_filter = os.environ.get("INPUT_PARTS", "all").strip().lower()
+          resume = os.environ.get("INPUT_RESUME", "true").strip().lower() == "true"
+
+          wanted_regs = None if reg_filter == "all" else {r.strip() for r in reg_filter.split(",") if r.strip()}
+          wanted_parts = None
+          if parts_filter and parts_filter != "all":
+              wanted_parts = set()
+              for tok in parts_filter.split(","):
+                  tok = tok.strip()
+                  if ":" in tok:
+                      r, p = tok.split(":", 1)
+                      wanted_parts.add((r.strip(), int(p.strip())))
+
+          ready = set()
+          if resume:
+              try:
+                  from pipeline.orchestrator import r2_sync
+                  s3 = r2_sync.get_r2_client()
+                  bucket = os.environ.get("R2_STAGING_BUCKET", "outland-35state-staging")
+                  for page in s3.get_paginator("list_objects_v2").paginate(Bucket=bucket, Prefix=f"states/{st}/ready/"):
+                      for obj in page.get("Contents", []):
+                          if int(obj.get("Size", 0)) >= 1024:
+                              ready.add(obj["Key"].split("/")[-1])
+              except Exception as exc:
+                  print(f"[plan] WARN R2 resume pre-filter skipped: {exc}", file=sys.stderr)
+
           shards = plan.get("parts") or plan.get("shards") or []
           out = []
+          skipped_done = 0
           for s in shards:
               rid = str(s.get("region") or s.get("regionId") or "r1")
-              if wanted is not None and rid not in wanted:
+              pi = int(s.get("part_index", s.get("partIndex", 0)))
+              if wanted_regs is not None and rid not in wanted_regs:
+                  continue
+              if wanted_parts is not None and (rid, pi) not in wanted_parts:
                   continue
               if s.get("skipped_policy"):
                   continue
+              ly = str(s.get("layers") or os.environ["INPUT_LAYERS"])
+              if resume and ready:
+                  hd_ok = (
+                      f"{st}_sat_{rid}_z14_16-part{pi:04d}.pmtiles" in ready
+                      or f"{st}_sat_{rid}_z14_15-part{pi:04d}.pmtiles" in ready
+                      or f"{st}_sat_{rid}_z14_16.pmtiles" in ready
+                      or f"{st}_sat_{rid}_z14_15.pmtiles" in ready
+                  )
+                  need_z17 = ("z17" in ly) and (st != "ak")
+                  z17_ok = (not need_z17) or (
+                      f"{st}_sat_{rid}_z17-part{pi:04d}.pmtiles" in ready
+                      or f"{st}_sat_{rid}_z17.pmtiles" in ready
+                  )
+                  if hd_ok and z17_ok:
+                      skipped_done += 1
+                      continue
               out.append({
                   "region": rid,
-                  "part_index": int(s.get("part_index", s.get("partIndex", 0))),
-                  "layers": str(s.get("layers") or os.environ["INPUT_LAYERS"]),
+                  "part_index": pi,
+                  "layers": ly,
               })
+          if skipped_done:
+              print(f"[plan] Pre-filtered {skipped_done} already-uploaded parts from matrix (0 wasted runners)", file=sys.stderr)
           # GitHub Actions hard cap is 256 matrix jobs per run
           if len(out) > 250:
               raise SystemExit(f"Planned {len(out)} parts (>250 GHA matrix cap); filter --regions to split cleanly.")
@@ -177,7 +232,7 @@ jobs:
     timeout-minutes: 340
     strategy:
       fail-fast: false
-      max-parallel: 16
+      max-parallel: 20
       matrix:
         part: ${{ fromJson(needs.plan.outputs.parts_json) }}
     steps:
