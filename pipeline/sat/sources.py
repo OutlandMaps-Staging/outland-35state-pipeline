@@ -131,7 +131,7 @@ class SasTokenManager:
             if not force and self._token and (now - self._fetched_at) < self._refresh_sec:
                 return self._token
             last_err: Exception | None = None
-            for attempt in range(12):
+            for attempt in range(30):
                 try:
                     resp = requests.get(
                         self._sas_url,
@@ -144,9 +144,13 @@ class SasTokenManager:
                         self._fetched_at = time.time()
                         return tok
                     last_err = RuntimeError(f"HTTP {resp.status_code}")
+                    ra = resp.headers.get("Retry-After")
+                    if ra and ra.isdigit():
+                        time.sleep(min(60.0, float(ra)) + random.uniform(0.5, 4.0))
+                        continue
                 except Exception as exc:
                     last_err = exc
-                backoff = min(30.0, 2.0 * (1.6 ** attempt)) + random.uniform(0.0, 1.5)
+                backoff = min(45.0, 2.5 * (1.45 ** attempt)) + random.uniform(0.5, 5.0)
                 time.sleep(backoff)
             raise RuntimeError(
                 f"Failed to obtain Planetary Computer SAS token from {self._sas_url}: "
