@@ -1,0 +1,2163 @@
+{
+  "type": "FeatureCollection",
+  "name": "mi_adventure_guide",
+  "metadata": {
+    "title": "Adam's U.P. Adventure Guide",
+    "stateCode": "mi",
+    "pinCount": 74,
+    "source": "Adam's Adventure Guide — Michigan Upper Peninsula (Adam DiPietro)",
+    "regions": [
+      "Keweenaw Peninsula",
+      "South of Houghton",
+      "Munising Area"
+    ]
+  },
+  "features": [
+    {
+      "type": "Feature",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          -88.17375,
+          47.372733
+        ]
+      },
+      "properties": {
+        "id": "mi-up-01-665th-air-force-station",
+        "order": 1,
+        "title": "665th Air Force Radar Station",
+        "region": "Keweenaw Peninsula",
+        "category": "RESTRICTED",
+        "categoryLabel": "Restricted / Historic",
+        "guideSection": "Extreme / Restricted",
+        "guidePage": "p. 1",
+        "accessLevel": "Private / Restricted",
+        "highlights": "Cold War era abandoned Air Force radar base • Eerie hilltop ghost town and derelict structures",
+        "directions": "From Houghton, take Memorial Dr (M-26) across the Portage Lift Bridge into the Keweenaw and turn left onto US-41. Follow US-41 through Hancock and Calumet for 30.2 mi to Gratiot Lake Rd (about 2 mi past Eagle Harbor Cut-Off Rd) and turn right. Continue up Gratiot Lake Rd for 2.7 mi, then turn left on Horace Greeley Rd for 0.4 mi toward the former radar station.",
+        "notes": "Historic Cold War USAF radar station atop Mount Horace Greeley with abandoned military housing and operations buildings. Posted extensively with No Trespassing signs and monitored by on-site security cameras.",
+        "gearTips": "Verify property permissions before approaching; view from public road corridors only.",
+        "secondaryCoords": "",
+        "warning": "PRIVATE / MONITORED PROPERTY: Heavily posted with No Trespassing signs and active security cameras; citations are actively issued. Do not enter without explicit landowner authorization.",
+        "sourceCredit": "Adam's Adventure Guide (Michigan Upper Peninsula)",
+        "stateCode": "mi"
+      }
+    },
+    {
+      "type": "Feature",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          -88.433067,
+          47.105633
+        ]
+      },
+      "properties": {
+        "id": "mi-up-02-atlas-powder-co",
+        "order": 2,
+        "title": "Atlas Powder Co. Ruins",
+        "region": "Keweenaw Peninsula",
+        "category": "RUINS_MINE",
+        "categoryLabel": "Historic Ruins",
+        "guideSection": "General Cool Places",
+        "guidePage": "p. 2",
+        "accessLevel": "Verify Land Access",
+        "highlights": "Abandoned industrial dynamite plant ruins • Unique photography opportunities • Isolated fire hydrant in the woods",
+        "directions": "From Houghton, cross the lift bridge on M-26 and turn right toward Dollar Bay for 4.7 mi. Turn right on Montreal Rd for 1.5 mi, then turn left onto Senter Rd for 0.4 mi before making a right to stay on Senter Rd. Continue 1.6 mi on Senter Rd; after a house, numerous abandoned factory buildings appear on the left.",
+        "notes": "Remains of the historic Atlas Powder Company explosives facility near Senter. Adam's tip: look for the standalone fire hydrant tucked back in the woods among the ruins.",
+        "gearTips": "Sturdy boots recommended around collapsed masonry and debris.",
+        "secondaryCoords": "",
+        "warning": "Check Outland parcel boundaries and respect posted private structures; unstable industrial ruins.",
+        "sourceCredit": "Adam's Adventure Guide (Michigan Upper Peninsula)",
+        "stateCode": "mi"
+      }
+    },
+    {
+      "type": "Feature",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          -87.91165,
+          47.397083
+        ]
+      },
+      "properties": {
+        "id": "mi-up-03-bare-bluffs",
+        "order": 3,
+        "title": "Bare Bluff (MNA Sanctuary)",
+        "region": "Keweenaw Peninsula",
+        "category": "OVERLOOK",
+        "categoryLabel": "Peak & Overlook",
+        "guideSection": "General Cool Places",
+        "guidePage": "p. 3",
+        "accessLevel": "Open / Public",
+        "highlights": "Panoramic cliffside views over Lake Superior • Dramatic volcanic basalt cliffs • 3-mile loop hike",
+        "directions": "From Houghton, cross the lift bridge and take US-41 north through Hancock and Calumet for 35.9 mi to Lac La Belle Rd; turn right. Follow Lac La Belle Rd 7.4 mi to Smith Fisheries Rd (just before the bay). Continue on Smith Fisheries Rd for 2.5 mi to a pullout on the right with parking for 3–4 vehicles.",
+        "notes": "Michigan Nature Association (MNA) sanctuary trailhead. Walk 0.7 mi down the old road to a blue MNA sign on the left marking the hiking trail, followed shortly by a trailhead map of the 3-mile loop. Follow the blue stenciled arrows uphill. Watch closely near the top: where the trail dips briefly near the bluffs, it makes an unmarked left-hand turn that is easy to miss.",
+        "gearTips": "Sturdy hiking boots and water; Smith Fisheries Rd is rough seasonal dirt.",
+        "secondaryCoords": "",
+        "warning": "Sheer cliff edges overlooking Lake Superior; stay on marked MNA sanctuary trails and verify seasonal road access.",
+        "sourceCredit": "Adam's Adventure Guide (Michigan Upper Peninsula)",
+        "stateCode": "mi"
+      }
+    },
+    {
+      "type": "Feature",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          -88.264633,
+          47.181333
+        ]
+      },
+      "properties": {
+        "id": "mi-up-04-blueberry-spot",
+        "order": 4,
+        "title": "Rice Lake Wild Blueberry Patch",
+        "region": "Keweenaw Peninsula",
+        "category": "SCENIC",
+        "categoryLabel": "Foraging & Backcountry",
+        "guideSection": "General Cool Places",
+        "guidePage": "p. 4",
+        "accessLevel": "Verify Land Access",
+        "highlights": "Productive wild Lake Superior blueberry picking • Quiet Rice Lake / Big Traverse backroads",
+        "directions": "From Houghton, cross the lift bridge and turn right on M-26 toward Lake Linden for 10.6 mi. Turn right on 9th St / Bootjack Rd for 2.2 mi, then left on Rice Lake Rd. Follow Rice Lake Rd 6.2 mi and turn left onto a small two-track (47.17825, -88.26558) just past a blueberry farm on the right. Drive ~0.1 mi down the two-track; the wild berry patches are just off the right side.",
+        "notes": "Wild lowbush blueberries grow densely here in mid-to-late summer. Because they are small wild berries, plan roughly 2.5 hours per gallon even picking steadily.",
+        "gearTips": "Picking buckets, bug spray, and check parcel ownership lines before picking.",
+        "secondaryCoords": "Two-track turnoff: 47.17825, -88.26558 (N47 10.695 W88 15.935)",
+        "warning": "Adam noted land ownership was uncertain — verify public/Commercial Forest vs. private parcel lines on Outland Maps.",
+        "sourceCredit": "Adam's Adventure Guide (Michigan Upper Peninsula)",
+        "stateCode": "mi"
+      }
+    },
+    {
+      "type": "Feature",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          -88.447233,
+          47.274083
+        ]
+      },
+      "properties": {
+        "id": "mi-up-05-calumet-water-spring",
+        "order": 5,
+        "title": "Calumet Fresh Water Spring",
+        "region": "Keweenaw Peninsula",
+        "category": "SCENIC",
+        "categoryLabel": "Natural Spring",
+        "guideSection": "General Cool Places",
+        "guidePage": "p. 5",
+        "accessLevel": "Open / Public",
+        "highlights": "Cold, crisp roadside fresh water spring • Local favorite for filling jugs and brewing coffee",
+        "directions": "From Houghton, cross the lift bridge and head north on US-41 through Hancock and Calumet for 14.1 mi to Amygdaloid St. Turn left on Amygdaloid St for 0.9 mi, then turn right heading north (guide lists '1th St.' — follow route north along west edge of Calumet) for 0.9 mi. Look for a driveway on your right; about 10 ft down the driveway, the flowing spring is on your left.",
+        "notes": "Longtime local water stop north of Calumet Lake. Adam's note: 'This water makes some of the best coffee known to man.'",
+        "gearTips": "Bring clean water jugs; treat/filter any untreated natural spring water per your comfort.",
+        "secondaryCoords": "",
+        "warning": "",
+        "sourceCredit": "Adam's Adventure Guide (Michigan Upper Peninsula)",
+        "stateCode": "mi"
+      }
+    },
+    {
+      "type": "Feature",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          -88.427683,
+          47.264817
+        ]
+      },
+      "properties": {
+        "id": "mi-up-06-centennial-no-6-hoist",
+        "order": 6,
+        "title": "Centennial No. 6 Shaft & Hoist",
+        "region": "Keweenaw Peninsula",
+        "category": "RUINS_MINE",
+        "categoryLabel": "Historic Mine",
+        "guideSection": "Abandoned Junk",
+        "guidePage": "p. 6",
+        "accessLevel": "Private / Restricted",
+        "highlights": "Historic copper mine shaft house & steam hoist • Abandoned mining relics • Centennial conglomerate copper collecting",
+        "directions": "From Houghton, cross the lift bridge and follow US-41 north through Hancock and Calumet for 14.3 mi to Centennial #6 Rd. Turn left on Centennial #6 Rd and continue 0.2 mi to the hoist and shaft-house site.",
+        "notes": "One of the iconic historic Calumet-area copper shafts. The steel rock hopper beneath the structure historically held rich Centennial conglomerate ore (best appreciated when slabbed with a diamond saw; breaking cobbles occasionally reveals native copper chunks). The surrounding poor-rock piles are also known for copper prospecting.",
+        "gearTips": "Rock hammer and safety glasses if prospecting legally permitted rock piles.",
+        "secondaryCoords": "",
+        "warning": "EXTREME HAZARD & PRIVATE PROPERTY: Adam warns entering the steel rock hopper involves stagnant dust-filled air, a 25-ft vertical drop / 15-ft climb through a tight opening, and likely trespassing. Stay out of unstable structures and verify landowner permission.",
+        "sourceCredit": "Adam's Adventure Guide (Michigan Upper Peninsula)",
+        "stateCode": "mi"
+      }
+    },
+    {
+      "type": "Feature",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          -88.201067,
+          47.408783
+        ]
+      },
+      "properties": {
+        "id": "mi-up-07-central-mine-ruins",
+        "order": 7,
+        "title": "Central Mine Ruins & Bouldering",
+        "region": "Keweenaw Peninsula",
+        "category": "RUINS_MINE",
+        "categoryLabel": "Historic Mine & Climbing",
+        "guideSection": "Abandoned Junk",
+        "guidePage": "p. 7",
+        "accessLevel": "Verify Land Access",
+        "highlights": "Historic Central Mine ghost-town ruins • Quality basalt cliff bouldering spot • Copper Country history",
+        "directions": "From Houghton, cross the lift bridge and follow US-41 north through Hancock and Calumet for 30.2 mi to Central Rd (about 2 mi past Eagle Harbor Cut-Off Rd). Turn left on Central Rd for ~0.3 mi and turn left onto an unnamed two-track near the Central Mine ruins sign.",
+        "notes": "Site of the historic Central Copper Mine (1854–1898) with stone foundations and mine ruins. Just north of the unnamed two-track is a prominent cliff face that Adam highlights as an excellent bouldering location.",
+        "gearTips": "Crash pad and chalk for bouldering; watch for hidden mine foundations and old shafts.",
+        "secondaryCoords": "",
+        "warning": "Historic mining district — watch footing around capped shafts and verify current property signage.",
+        "sourceCredit": "Adam's Adventure Guide (Michigan Upper Peninsula)",
+        "stateCode": "mi"
+      }
+    },
+    {
+      "type": "Feature",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          -87.860417,
+          47.445233
+        ]
+      },
+      "properties": {
+        "id": "mi-up-08-clark-mine-location",
+        "order": 8,
+        "title": "Clark Mine Location",
+        "region": "Keweenaw Peninsula",
+        "category": "RUINS_MINE",
+        "categoryLabel": "Historic Mine",
+        "guideSection": "Abandoned Junk",
+        "guidePage": "p. 8",
+        "accessLevel": "Open / Public",
+        "highlights": "Historic mine smokestack • Copper hunting & digging • Scenic Copper Harbor backcountry hiking",
+        "directions": "From Houghton, cross the lift bridge and take US-41 north 46.5 mi to Copper Harbor; turn right into downtown. After 0.2 mi, turn right on 2nd St and continue 1.1 mi, then turn left onto seasonal dirt road (Snowmobile Route 135). Follow Route 135 for 0.9 mi, then bear slightly left toward Clark Mine (do NOT follow the sign to Estivant Pines). Continue 0.4 mi until you see the clearing/sign for Clark Mine Location on the left.",
+        "notes": "Quiet wooded site south of Lake Fanny Hooe and east of Lake Manganese. Not many buildings remain standing, but there is a notable historic smokestack and digging in the old mine rock piles can yield solid copper specimens.",
+        "gearTips": "Higher-clearance vehicle helpful on seasonal Route 135; metal detector or rock pick for surface prospecting where allowed.",
+        "secondaryCoords": "",
+        "warning": "",
+        "sourceCredit": "Adam's Adventure Guide (Michigan Upper Peninsula)",
+        "stateCode": "mi"
+      }
+    },
+    {
+      "type": "Feature",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          -88.315467,
+          47.373267
+        ]
+      },
+      "properties": {
+        "id": "mi-up-09a-cliff-mine",
+        "order": 9,
+        "title": "Cliff Mine",
+        "region": "Keweenaw Peninsula",
+        "category": "RUINS_MINE",
+        "categoryLabel": "Historic Mine",
+        "guideSection": "General Cool Places",
+        "guidePage": "p. 9",
+        "accessLevel": "Open / Public",
+        "highlights": "First major profitable Keweenaw copper mine • Vast poor-rock piles for copper collecting • Towering Greenstone bluff",
+        "directions": "From Houghton, cross the lift bridge and follow US-41 north through Hancock and Calumet for 17.5 mi to Ahmeek. Turn left on Cliff Dr in Ahmeek and continue 6.3 mi until the massive Cliff Mine rock piles appear on your left.",
+        "notes": "Historic 1845 Cliff Mine complex beneath the dramatic Cliff Range escarpment. Top spot for rockhounding and native copper collecting, with the Obsession climbing crag and bluff-top camping right nearby.",
+        "gearTips": "Rock hammer, gloves, and sturdy boots for steep loose rock piles.",
+        "secondaryCoords": "Obsession Climbing Route & Bluff Camp: 47.371633, -88.318633 (N47 22.298 W88 19.118)",
+        "warning": "Watch for steep rock talus, old mine pits, and posted private sections along Cliff Drive.",
+        "sourceCredit": "Adam's Adventure Guide (Michigan Upper Peninsula)",
+        "stateCode": "mi"
+      }
+    },
+    {
+      "type": "Feature",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          -88.318633,
+          47.371633
+        ]
+      },
+      "properties": {
+        "id": "mi-up-09b-obsession-bluff",
+        "order": 10,
+        "title": "Obsession Climbing Bluff & Camp",
+        "region": "Keweenaw Peninsula",
+        "category": "OVERLOOK",
+        "categoryLabel": "Climbing & Overlook",
+        "guideSection": "General Cool Places",
+        "guidePage": "p. 9",
+        "accessLevel": "Verify Land Access",
+        "highlights": "Popular 'Obsession' rock climbing route • Spectacular bluff-top views • Dramatic ridge camping spot",
+        "directions": "Access via Cliff Dr from Ahmeek (US-41 north 17.5 mi from Houghton, left on Cliff Dr for 6.3 mi to Cliff Mine). Obsession sits along the sheer Greenstone bluff immediately southwest of the Cliff Mine rock piles.",
+        "notes": "One of the Keweenaw's classic rock-climbing crags ('Obsession' route). Adam highlights the bluff crest above the climbing wall as having sweeping views and spectacular exposed camping.",
+        "gearTips": "Full climbing rack/rope and helmet for routes; wind-resistant tent if camping near the ridge.",
+        "secondaryCoords": "Cliff Mine Rock Piles: 47.373267, -88.315467 (N47 22.396 W88 18.928)",
+        "warning": "Exposed cliff edges; check current climbing access status (Keweenaw Climbers Coalition) and land parcels.",
+        "sourceCredit": "Adam's Adventure Guide (Michigan Upper Peninsula)",
+        "stateCode": "mi"
+      }
+    },
+    {
+      "type": "Feature",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          -88.425967,
+          47.206733
+        ]
+      },
+      "properties": {
+        "id": "mi-up-10-douglass-houghton-falls",
+        "order": 11,
+        "title": "Douglass Houghton Falls",
+        "region": "Keweenaw Peninsula",
+        "category": "WATERFALL",
+        "categoryLabel": "Waterfall",
+        "guideSection": "Waterfalls",
+        "guidePage": "p. 10",
+        "accessLevel": "Verify Land Access",
+        "highlights": "Tallest waterfall in Michigan (~100–110 ft drop) • Dramatic sandstone & volcanic gorge • Small side mine opening",
+        "directions": "From Houghton, cross the lift bridge and turn right on M-26 toward Dollar Bay/Lake Linden for 10.5 mi. In Lake Linden, turn left on 10th St and continue 0.2 mi to the bridge crossing over the road; park near the snowmobile trail. Hike north on the trail ~0.3 mi across the Hammell Creek bridge, descend to the gorge floor, and follow the creek ~0.8 mi upstream to the falls.",
+        "notes": "Michigan's tallest waterfall (~100+ ft plunge) tucked deep inside Hammell Creek gorge, featuring a short accessible adit/mine in the canyon walls. Note: Michigan DNR acquired the site as a scenic site after years of private ownership; check current MDNR trail opening status and stay strictly on authorized access.",
+        "gearTips": "Grippy water-tolerant boots; gorge rocks are extremely slick.",
+        "secondaryCoords": "",
+        "warning": "Historically closed/private with deadly steep gorge cliffs — verify current Michigan DNR public opening & closure postings before entering the gorge.",
+        "sourceCredit": "Adam's Adventure Guide (Michigan Upper Peninsula)",
+        "stateCode": "mi"
+      }
+    },
+    {
+      "type": "Feature",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          -88.159667,
+          47.45975
+        ]
+      },
+      "properties": {
+        "id": "mi-up-11-eagle-harbor-light",
+        "order": 12,
+        "title": "Eagle Harbor Lighthouse",
+        "region": "Keweenaw Peninsula",
+        "category": "SCENIC",
+        "categoryLabel": "Lighthouse & Scenic",
+        "guideSection": "General Cool Places",
+        "guidePage": "p. 11",
+        "accessLevel": "Open / Public",
+        "highlights": "Iconic 1871 red-brick Lake Superior lighthouse • Scenic rocky harbor point & museum grounds",
+        "directions": "From Houghton, cross the lift bridge and follow US-41 north through Hancock and Calumet for 26.2 mi to M-26 (Phoenix). Turn left on M-26 and continue 10.0 mi along the Lake Superior coast into Eagle Harbor. Continue straight 1 block, then turn left on Lighthouse Rd; the lighthouse is 2 blocks ahead at the point.",
+        "notes": "Classic Keweenaw Peninsula lighthouse guarding the rocky entrance to Eagle Harbor, easy paved access and dramatic Superior sunsets/storms.",
+        "gearTips": "Windbreaker — exposed Lake Superior headland.",
+        "secondaryCoords": "",
+        "warning": "",
+        "sourceCredit": "Adam's Adventure Guide (Michigan Upper Peninsula)",
+        "stateCode": "mi"
+      }
+    },
+    {
+      "type": "Feature",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          -87.877483,
+          47.445983
+        ]
+      },
+      "properties": {
+        "id": "mi-up-12a-estivant-pines-parking",
+        "order": 13,
+        "title": "Estivant Pines Sanctuary Trailhead",
+        "region": "Keweenaw Peninsula",
+        "category": "CAMP_TRAIL",
+        "categoryLabel": "Old-Growth Trail",
+        "guideSection": "General Cool Places",
+        "guidePage": "p. 12",
+        "accessLevel": "Open / Public",
+        "highlights": "Ancient old-growth white pine forest • Quiet serenity • Two scenic hiking loops (Cathedral & Memorial Groves)",
+        "directions": "From Houghton, cross the lift bridge and follow US-41 north 46.5 mi to Copper Harbor; turn right into downtown. After 0.2 mi, turn right on 2nd St for 1.1 mi, then left on seasonal dirt road (Snowmobile Route 135). Follow Route 135 for 0.9 mi, make a sharp right to stay on 135, and go 0.4 mi to Estivant Pines parking on your left.",
+        "notes": "Michigan Nature Association sanctuary protecting some of the last towering old-growth white pines in Michigan (trees 300–500+ years old). Two well-marked loop trails wind through the groves; from the southeast corner, a faint rugged spur leads through cedar swamp toward the Fallen Giant.",
+        "gearTips": "Hiking boots and GPS if attempting the off-trail Fallen Giant spur.",
+        "secondaryCoords": "Fallen Giant Tree: 47.431983, -87.882100 (N47 25.919 W87 52.926)",
+        "warning": "",
+        "sourceCredit": "Adam's Adventure Guide (Michigan Upper Peninsula)",
+        "stateCode": "mi"
+      }
+    },
+    {
+      "type": "Feature",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          -87.8821,
+          47.431983
+        ]
+      },
+      "properties": {
+        "id": "mi-up-12b-estivant-pines-fallen-giant",
+        "order": 14,
+        "title": "Estivant Pines — Fallen Giant",
+        "region": "Keweenaw Peninsula",
+        "category": "CAMP_TRAIL",
+        "categoryLabel": "Backcountry Landmark",
+        "guideSection": "General Cool Places",
+        "guidePage": "p. 12",
+        "accessLevel": "Open / Public",
+        "highlights": "Legendary massive fallen old-growth white pine • Deep cedar-swamp bushwhack",
+        "directions": "Park at Estivant Pines Trailhead (47.445983, -87.877483). Hike to the southeast corner of the Estivant Pines trail loops to pick up the spur heading south straight through a dense cedar swamp to these coordinates.",
+        "notes": "Adam specifically warns that the route to the Fallen Giant goes straight through a thick cedar swamp and is nearly impossible to locate without GPS coordinates.",
+        "gearTips": "GPS navigation essential, waterproof boots, and bug protection.",
+        "secondaryCoords": "Estivant Pines Parking: 47.445983, -87.877483 (N47 26.759 W87 52.649)",
+        "warning": "Wet, disorienting cedar swamp — carry offline map/compass and waterproof footwear.",
+        "sourceCredit": "Adam's Adventure Guide (Michigan Upper Peninsula)",
+        "stateCode": "mi"
+      }
+    },
+    {
+      "type": "Feature",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          -88.17845,
+          47.214317
+        ]
+      },
+      "properties": {
+        "id": "mi-up-13-gay-stamp-sands",
+        "order": 15,
+        "title": "Gay Stamp Sands",
+        "region": "Keweenaw Peninsula",
+        "category": "SCENIC",
+        "categoryLabel": "Beach & Stargazing",
+        "guideSection": "General Cool Places",
+        "guidePage": "p. 13–14",
+        "accessLevel": "Open / Public",
+        "highlights": "Miles of dark volcanic stamp-sand shoreline • Top spot for Northern Lights & meteor showers • Beach campfires & 4-wheeling",
+        "directions": "From Houghton, cross the lift bridge and turn right on M-26 toward Lake Linden for 10.6 mi. Turn right on 9th St / Bootjack Rd for 0.6 mi, left on Trap Rock / Valley Rd for 1.4 mi, then right onto Gay Rd. Follow Gay Rd 10.4 mi to just outside the town of Gay. Turn right on Gay Park Rd (seasonal dirt) for 0.8 mi; the stamp sand beach opens on the left after ~0.4 mi.",
+        "notes": "Expansive dark-gray copper-milling stamp sands stretching along Lake Superior's eastern Keweenaw shore. Adam's #1 recommendation in the Keweenaw for watching the Northern Lights (Aurora Borealis) or shooting stars with an unobstructed horizon.",
+        "gearTips": "4WD/AWD advised if driving near soft stamp sands; warm layers for night sky viewing.",
+        "secondaryCoords": "",
+        "warning": "Soft sand traps 2WD vehicles easily; check local beach driving/fire rules.",
+        "sourceCredit": "Adam's Adventure Guide (Michigan Upper Peninsula)",
+        "stateCode": "mi"
+      }
+    },
+    {
+      "type": "Feature",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          -88.2163,
+          47.44515
+        ]
+      },
+      "properties": {
+        "id": "mi-up-14-great-sand-bay",
+        "order": 16,
+        "title": "Great Sand Bay",
+        "region": "Keweenaw Peninsula",
+        "category": "SCENIC",
+        "categoryLabel": "Beach & Scenic",
+        "guideSection": "General Cool Places",
+        "guidePage": "p. 15",
+        "accessLevel": "Open / Public",
+        "highlights": "Massive sweeping Lake Superior sand beach & dunes • Easy roadside day trip",
+        "directions": "From Houghton, cross the lift bridge and follow US-41 north through Hancock for 26.0 mi to the M-26 junction. Turn left on M-26 and continue 6.8 mi along Sand Dunes Dr until you reach Great Sand Bay.",
+        "notes": "One of the largest natural sand beaches on the north shore of the Keweenaw Peninsula. Adam's note: the north end of the bay is public land — check Outland parcel lines to stay off private shoreline cabins.",
+        "gearTips": "Swimsuit, towel, and wind layers.",
+        "secondaryCoords": "",
+        "warning": "",
+        "sourceCredit": "Adam's Adventure Guide (Michigan Upper Peninsula)",
+        "stateCode": "mi"
+      }
+    },
+    {
+      "type": "Feature",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          -87.71365,
+          47.4266
+        ]
+      },
+      "properties": {
+        "id": "mi-up-15-high-rock-bay",
+        "order": 17,
+        "title": "High Rock Bay (Tip of the Keweenaw)",
+        "region": "Keweenaw Peninsula",
+        "category": "CAMP_TRAIL",
+        "categoryLabel": "4WD Camp & Shoreline",
+        "guideSection": "General Cool Places",
+        "guidePage": "p. 16",
+        "accessLevel": "4WD / High-Clearance",
+        "highlights": "True tip of the Keweenaw Peninsula • Remote Lake Superior campsites • Classic rugged 4-wheeling trail",
+        "directions": "From Houghton, cross the lift bridge and take US-41 north 46.5 mi to Copper Harbor; turn right through downtown and stay on US-41 until pavement ends after 2.5 mi. Continue on the dirt road 4.8 mi to a T-intersection and turn left. Continue ~3.3 mi through heavy mud/water holes to High Rock Bay.",
+        "notes": "Rugged volcanic shoreline at the very tip of the Keweenaw with remote campsites and easy shoreline walking north to the Keweenaw Rocket Range. Adam warns the final 3.3 miles have some of the deepest mud puddles in the UP ('Use common sense... Prius = Death'; he saw an Astro van make it only by submerging to the hood).",
+        "gearTips": "High-clearance 4WD with recovery strap/tow points strongly recommended.",
+        "secondaryCoords": "",
+        "warning": "4WD ONLY ROAD: Deep hood-high mud pits and rocky ledges — impassable for low-clearance cars.",
+        "sourceCredit": "Adam's Adventure Guide (Michigan Upper Peninsula)",
+        "stateCode": "mi"
+      }
+    },
+    {
+      "type": "Feature",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          -87.809436,
+          47.472556
+        ]
+      },
+      "properties": {
+        "id": "mi-up-16-horseshoe-harbor",
+        "order": 18,
+        "title": "Horseshoe Harbor",
+        "region": "Keweenaw Peninsula",
+        "category": "SCENIC",
+        "categoryLabel": "Rocky Harbor & Agates",
+        "guideSection": "General Cool Places",
+        "guidePage": "p. 17",
+        "accessLevel": "Open / Public",
+        "highlights": "Peaceful secluded rocky Lake Superior harbor • Prime Lake Superior agate hunting • Ancient bedrock reefs",
+        "directions": "From Houghton, cross the lift bridge and follow US-41 north 46.5 mi to Copper Harbor; turn right through downtown. After 2.5 mi US-41 turns to dirt; continue straight another 0.9 mi, then turn left on Horseshoe Harbor Rd and go 1.5 mi to the parking area by the lake.",
+        "notes": "Pin marks the Horseshoe Harbor parking area by Lake Superior. Nature Conservancy preserve featuring dramatic tilted conglomerate bedrock reefs sheltering a tranquil harbor. Adam notes it is a great spot to search the cobble beaches for Lake Superior agates.",
+        "gearTips": "Sturdy shoes for slick shoreline cobbles; leave-no-trace preserve rules apply.",
+        "secondaryCoords": "",
+        "warning": "",
+        "sourceCredit": "Adam's Adventure Guide (Michigan Upper Peninsula)",
+        "stateCode": "mi"
+      }
+    },
+    {
+      "type": "Feature",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          -88.44715,
+          47.171517
+        ]
+      },
+      "properties": {
+        "id": "mi-up-17-hungarian-falls",
+        "order": 19,
+        "title": "Hungarian Falls",
+        "region": "Keweenaw Peninsula",
+        "category": "WATERFALL",
+        "categoryLabel": "Waterfall",
+        "guideSection": "Waterfalls",
+        "guidePage": "p. 18",
+        "accessLevel": "Open / Public",
+        "highlights": "Chain of 4 scenic waterfalls along Dover Creek • Easy day hike from parking • Historic dam & pond upstream",
+        "directions": "From Houghton, cross the lift bridge and turn right on M-26 toward Dollar Bay for 8.1 mi to Tamarack City; turn left on 6th St. After 200 ft where the road splits, take the steep uphill left fork (seasonal Golf Course Rd) for 0.2 mi, then turn left at the base of the second hill (your second left) to the parking area at the end of the road.",
+        "notes": "Four distinct waterfalls line the gorge as you hike upstream. The first (~0.2 mi from parking) is the largest cascade; keep hiking past the old dam and pond to reach the upper fourth waterfall, which Adam calls his personal favorite.",
+        "gearTips": "Hiking shoes with solid traction; trail borders steep gorge walls.",
+        "secondaryCoords": "",
+        "warning": "Unfenced steep gorge ledges and slick rock near the main drops.",
+        "sourceCredit": "Adam's Adventure Guide (Michigan Upper Peninsula)",
+        "stateCode": "mi"
+      }
+    },
+    {
+      "type": "Feature",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          -88.237417,
+          47.428083
+        ]
+      },
+      "properties": {
+        "id": "mi-up-18-jacobs-falls",
+        "order": 20,
+        "title": "Jacobs Falls",
+        "region": "Keweenaw Peninsula",
+        "category": "WATERFALL",
+        "categoryLabel": "Waterfall",
+        "guideSection": "Waterfalls",
+        "guidePage": "p. 19",
+        "accessLevel": "Open / Public",
+        "highlights": "4 tiered waterfalls upstream along Jacobs Creek • Roadside main drop • Next to The Jam Pot monastery bakery",
+        "directions": "From Houghton, cross the lift bridge and follow US-41 north 26.2 mi to M-26. Turn left on M-26 and continue 5.3 mi along Lake Superior; the signed waterfall pullout is on your right.",
+        "notes": "The roadside waterfall is only the beginning — hiking upstream reveals 4 separate cascades tucked in the mossy gorge. Bonus stop: The Jam Pot (Poorrock Abbey monks' bakery) is just down M-26 for famous thimbleberry jam, muffins, and baked goods.",
+        "gearTips": "Waterproof shoes/boots if scrambling upstream to the upper tiers.",
+        "secondaryCoords": "",
+        "warning": "",
+        "sourceCredit": "Adam's Adventure Guide (Michigan Upper Peninsula)",
+        "stateCode": "mi"
+      }
+    },
+    {
+      "type": "Feature",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          -88.406933,
+          47.272983
+        ]
+      },
+      "properties": {
+        "id": "mi-up-19-kearsarge-rock-pile",
+        "order": 21,
+        "title": "Kearsarge Mine Rock Piles",
+        "region": "Keweenaw Peninsula",
+        "category": "RUINS_MINE",
+        "categoryLabel": "Historic Mine",
+        "guideSection": "General Cool Places",
+        "guidePage": "p. 20",
+        "accessLevel": "Verify Land Access",
+        "highlights": "Massive copper mine poor-rock piles • Native copper rockhounding • Abandoned mining relics",
+        "directions": "From Houghton, cross the lift bridge and follow US-41 north through Hancock and Calumet for 15.1 mi to Mine Rd in Kearsarge. Turn right on Mine Rd and continue 0.3 mi (goes straight onto dirt after 2 blocks, then curves sharply left as the huge piles appear).",
+        "notes": "Steep, sprawling historic Kearsarge copper-mine waste rock piles. Adam's tip: the slopes are steep, and working the less-visited edges typically turns up the best copper specimens. No open shafts noted here.",
+        "gearTips": "Sturdy ankle-support boots, gloves, eye protection, and metal detector/rock hammer.",
+        "secondaryCoords": "",
+        "warning": "Loose shifting rock talus; verify current parcel ownership before collecting.",
+        "sourceCredit": "Adam's Adventure Guide (Michigan Upper Peninsula)",
+        "stateCode": "mi"
+      }
+    },
+    {
+      "type": "Feature",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          -87.714667,
+          47.430167
+        ]
+      },
+      "properties": {
+        "id": "mi-up-20-keweenaw-rocket-range",
+        "order": 22,
+        "title": "Keweenaw Rocket Range",
+        "region": "Keweenaw Peninsula",
+        "category": "SCENIC",
+        "categoryLabel": "Historic & 4WD Camp",
+        "guideSection": "General Cool Places",
+        "guidePage": "p. 21",
+        "accessLevel": "4WD / High-Clearance",
+        "highlights": "Launch site of the first rocket sent to space from Michigan (1964–1971) • Remote Lake Superior camping • 4WD trail",
+        "directions": "From Houghton, take US-41 north 46.5 mi to Copper Harbor and continue through town until pavement turns to dirt after 2.5 mi. Drive 4.8 mi to the T-intersection and turn left. Go ~2.7 mi to a fork and turn left, then 0.7 mi to the Rocket Range on the shoreline. Alternative: reach High Rock Bay and hike north along the shoreline.",
+        "notes": "Historic University of Michigan / NASA meteorological sounding rocket launch pad perched on remote Lake Superior bedrock just north of High Rock Bay. Same rugged 4WD mud-pit gauntlet as High Rock Bay plus 0.7 mi on the Rocket Range spur ('Prius = Death').",
+        "gearTips": "High-clearance 4WD required, or hike in along the beach from High Rock Bay.",
+        "secondaryCoords": "",
+        "warning": "4WD ONLY ROAD: Deep water-filled mud holes capable of swamping cars/vans.",
+        "sourceCredit": "Adam's Adventure Guide (Michigan Upper Peninsula)",
+        "stateCode": "mi"
+      }
+    },
+    {
+      "type": "Feature",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          -87.75445,
+          47.404667
+        ]
+      },
+      "properties": {
+        "id": "mi-up-21-keystone-bay",
+        "order": 23,
+        "title": "Keystone Bay",
+        "region": "Keweenaw Peninsula",
+        "category": "CAMP_TRAIL",
+        "categoryLabel": "Remote Beach & Camp",
+        "guideSection": "General Cool Places",
+        "guidePage": "p. 22–23",
+        "accessLevel": "4WD / High-Clearance",
+        "highlights": "Adam's Personal Favorite Keweenaw beach • Secluded Lake Superior cove • Off-the-beaten-path backcountry",
+        "directions": "From Houghton, take US-41 north 46.5 mi to Copper Harbor; turn right downtown, then right on 2nd St after 0.2 mi. Go 1.1 mi and turn left onto seasonal dirt Snowmobile Route 135. Follow 135 for 0.9 mi, sharp right on 135, then after ~300 ft sharp left. Continue 2.9 mi to Route 134 (Mandan Rd) and turn left. Go 2.8 mi, turn right for 0.8 mi (staying right at a fork at 0.4 mi), then turn left through a gated road and continue 1.1 mi to Keystone Bay beach.",
+        "notes": "Isolated crescent sand-and-cobble bay inside Baraga State Forest Area along the southern Keweenaw tip — stunning sunrises and solitude. Route 135 is very rough and bumpy; requires high-clearance vehicle (not a minivan).",
+        "gearTips": "High-clearance AWD/4WD recommended; pack out all trash.",
+        "secondaryCoords": "",
+        "warning": "Rough rocky two-tracks; check seasonal gate status along the final 1.1 mi spur.",
+        "sourceCredit": "Adam's Adventure Guide (Michigan Upper Peninsula)",
+        "stateCode": "mi"
+      }
+    },
+    {
+      "type": "Feature",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          -88.102283,
+          47.447983
+        ]
+      },
+      "properties": {
+        "id": "mi-up-22-lookout-mountain",
+        "order": 24,
+        "title": "Lookout Mountain (Keweenaw)",
+        "region": "Keweenaw Peninsula",
+        "category": "OVERLOOK",
+        "categoryLabel": "Peak & Overlook",
+        "guideSection": "General Cool Places",
+        "guidePage": "p. 24–25",
+        "accessLevel": "4WD / High-Clearance",
+        "highlights": "Sweeping views of Eagle Harbor, Lake Bailey & Isle Royale • Best stargazing summit in the Keweenaw • Iconic foggy sunrise ridge",
+        "directions": "From Houghton, cross the lift bridge and follow US-41 north 28.6 mi to Eagle Harbor Cut-Off Rd. Continue 5.2 mi to the second paved road immediately before Eagle Harbor on your left; directly across the street is a dirt two-track with a Nature Conservancy sign. Drive ~0.2 mi and take the right fork up a steep sand hill (veering sharply left on top), continuing ~1.8 mi to a steel gate, then hike to the open bald summit.",
+        "notes": "Part of the Nature Conservancy's Helmut & Candis Stern Preserve. Open bedrock summit bald looking north over Lake Superior (Isle Royale visible on clear days). The access two-track is passable ~2 miles to the steel gate but bumpy and steep — 4WD strongly recommended.",
+        "gearTips": "4WD/high-clearance to gate; headlamp & wind layers for sunset/stargazing.",
+        "secondaryCoords": "",
+        "warning": "Steep loose sand hill on approach; park responsibly outside the steel gate.",
+        "sourceCredit": "Adam's Adventure Guide (Michigan Upper Peninsula)",
+        "stateCode": "mi"
+      }
+    },
+    {
+      "type": "Feature",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          -87.819317,
+          47.42865
+        ]
+      },
+      "properties": {
+        "id": "mi-up-23-lost-lake",
+        "order": 25,
+        "title": "Lost Lake (Keweenaw)",
+        "region": "Keweenaw Peninsula",
+        "category": "CAMP_TRAIL",
+        "categoryLabel": "Backcountry Lake & Camp",
+        "guideSection": "General Cool Places",
+        "guidePage": "p. 26",
+        "accessLevel": "4WD / High-Clearance",
+        "highlights": "Complete backcountry isolation • Rarely visited wilderness lake campsite • Geocaching",
+        "directions": "From Houghton, take US-41 north 46.5 mi to Copper Harbor; right downtown, right on 2nd St after 0.2 mi. Go 1.1 mi and turn left on Snowmobile Route 135; go 0.9 mi, sharp right, then after ~300 ft sharp left, continuing 2.9 mi to Route 134 (Mandan Rd). Turn left on 134 for 0.4 mi, then left again and follow that track (staying left) until it ends. From the road end, bushwhack due north for 0.4 mi straight to Lost Lake.",
+        "notes": "Hidden wilderness kettle lake tucked deep in the Keweenaw interior east of Mandan with almost zero foot traffic — prime solitude camping.",
+        "gearTips": "High-clearance vehicle for bumpy Route 135; compass/GPS for the 0.4 mi off-trail hike north.",
+        "secondaryCoords": "",
+        "warning": "",
+        "sourceCredit": "Adam's Adventure Guide (Michigan Upper Peninsula)",
+        "stateCode": "mi"
+      }
+    },
+    {
+      "type": "Feature",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          -88.610067,
+          47.142083
+        ]
+      },
+      "properties": {
+        "id": "mi-up-24-maasto-hiihto",
+        "order": 26,
+        "title": "Maasto Hiihto & Swedetown Gorge River",
+        "region": "Keweenaw Peninsula",
+        "category": "WATERFALL",
+        "categoryLabel": "Trails & Waterfalls",
+        "guideSection": "Waterfalls",
+        "guidePage": "p. 27",
+        "accessLevel": "Open / Public",
+        "highlights": "Hidden gorge waterfalls & dark mossy forest trails • 5 min from Michigan Tech • Year-round hiking, MTB, snowshoe & XC skiing",
+        "directions": "From Houghton, cross the lift bridge and take US-41 north through Hancock. At the sharp right heading up Quincy Hill (1.3 mi from the bridge), turn left on Ethel Ave toward the Keweenaw Co-Op. Go 0.3 mi, turn left on Ingot St for 0.3 mi, then turn right on Birch St and follow until it turns to dirt at the trailhead. Head generally northwest into the trail network to reach the river gorge.",
+        "notes": "Extensive non-motorized community trail system right above Hancock with mossy ravines and small waterfalls along the creek. Great quick escape in all four seasons (groomed XC ski trails in winter — no foot traffic on groomed ski tracks).",
+        "gearTips": "Respect winter ski-trail etiquette; hiking/mountain biking boots in summer.",
+        "secondaryCoords": "",
+        "warning": "",
+        "sourceCredit": "Adam's Adventure Guide (Michigan Upper Peninsula)",
+        "stateCode": "mi"
+      }
+    },
+    {
+      "type": "Feature",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          -88.61055,
+          47.237767
+        ]
+      },
+      "properties": {
+        "id": "mi-up-25-mcclain-state-park",
+        "order": 27,
+        "title": "McLain State Park",
+        "region": "Keweenaw Peninsula",
+        "category": "SCENIC",
+        "categoryLabel": "State Park & Beach",
+        "guideSection": "General Cool Places",
+        "guidePage": "p. 28",
+        "accessLevel": "Open / Public",
+        "highlights": "Unbeatable Lake Superior sunsets • Swimming beach & lighthouse views • Paved easy access",
+        "directions": "From Houghton, cross the lift bridge and take US-41 north through Hancock for 2.2 mi, continuing onto M-203 N / Canal Rd. Follow M-203 for 8.5 mi to McLain State Park Rd, turn left, and go 0.2 mi to parking.",
+        "notes": "Classic Michigan State Park facing west across Lake Superior at the north entrance to the Portage Ship Canal. Michigan Recreation Passport required.",
+        "gearTips": "Michigan Recreation Passport for vehicle entry.",
+        "secondaryCoords": "",
+        "warning": "Watch for strong rip currents along Lake Superior when waves are high.",
+        "sourceCredit": "Adam's Adventure Guide (Michigan Upper Peninsula)",
+        "stateCode": "mi"
+      }
+    },
+    {
+      "type": "Feature",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          -88.561433,
+          47.1513
+        ]
+      },
+      "properties": {
+        "id": "mi-up-26-mesnard-mine",
+        "order": 28,
+        "title": "Mesnard (Quincy #8) Mine Shaft",
+        "region": "Keweenaw Peninsula",
+        "category": "RUINS_MINE",
+        "categoryLabel": "Historic Mine",
+        "guideSection": "Abandoned Junk",
+        "guidePage": "p. 29",
+        "accessLevel": "Verify Land Access",
+        "highlights": "Historic steel mine shafthouse & abandoned buildings • Elevated sunset vistas over the Portage",
+        "directions": "From Houghton, cross the lift bridge and follow US-41 north through Hancock and past Quincy Mine for 3.6 mi to Mine St. Turn right on Mine St and continue ~400 ft to the fence near the historic steel hoist structure; additional ruins sit just to the east.",
+        "notes": "Historic Quincy No. 8 / Mesnard Mine shafthouse and surrounding industrial buildings northeast of Quincy Hill.",
+        "gearTips": "Camera for historic industrial ruins; observe all fences and safety signs.",
+        "secondaryCoords": "",
+        "warning": "Fenced historic industrial site — do NOT climb rusted steel mine structures; check property lines.",
+        "sourceCredit": "Adam's Adventure Guide (Michigan Upper Peninsula)",
+        "stateCode": "mi"
+      }
+    },
+    {
+      "type": "Feature",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          -88.198783,
+          47.439683
+        ]
+      },
+      "properties": {
+        "id": "mi-up-27-mile-stamp-sands",
+        "order": 29,
+        "title": "Five Mile / Mile Stamp Sands",
+        "region": "Keweenaw Peninsula",
+        "category": "WATERFALL",
+        "categoryLabel": "Off-Road & Waterfall",
+        "guideSection": "Waterfalls & General Cool Places",
+        "guidePage": "p. 30",
+        "accessLevel": "4WD / High-Clearance",
+        "highlights": "Off-road sand flats & backwoods camping • Dark-sky stargazing • Nearby waterfall spot",
+        "directions": "From Houghton, cross the lift bridge and follow US-41 north 28.6 mi to Eagle Harbor Cut-Off Rd; drive 5.5 mi to M-26. Turn left on Pine St at this intersection for 0.8 mi to a split and take the right fork. Go 0.6 mi to the next intersection and continue straight (veering slightly left) along the straight flat stretch for ~1 mi. Where the road turns sharply left, take the right turnoff down to the stamp sands (if you start climbing a steep hill, you went too far).",
+        "notes": "Secluded interior stamp-sand basin south of Great Sand Bay and Cat Harbor near Eliza Lake / Long Lake, prized by locals for campouts, off-roading, and stargazing.",
+        "gearTips": "4WD/AWD advised on loose sand tracks; verify fire and land-use regulations.",
+        "secondaryCoords": "",
+        "warning": "",
+        "sourceCredit": "Adam's Adventure Guide (Michigan Upper Peninsula)",
+        "stateCode": "mi"
+      }
+    },
+    {
+      "type": "Feature",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          -88.466817,
+          47.33165
+        ]
+      },
+      "properties": {
+        "id": "mi-up-28-mouth-of-black-river",
+        "order": 30,
+        "title": "Mouth of the Black River (Keweenaw)",
+        "region": "Keweenaw Peninsula",
+        "category": "SCENIC",
+        "categoryLabel": "Shoreline Hike",
+        "guideSection": "General Cool Places",
+        "guidePage": "p. 31",
+        "accessLevel": "Open / Public",
+        "highlights": "Easy 1.1-mile wooded day hike • Quiet west-facing Lake Superior sunset beach",
+        "directions": "From Houghton, cross the lift bridge and take US-41 north 13.1 mi to M-203 in Calumet; turn left on M-203 for 1.4 mi. Turn right on Tamarack Waterworks Rd for 1.6 mi, take the left fork to stay on Tamarack Waterworks Rd for 1.1 mi, then turn right on Cedar Bay Rd ('Sedar Bay Rd' in guide) for 3.1 mi to just before the end of the road. Look for the Black River trailhead sign on the right and hike ~1.1 mi to the river mouth.",
+        "notes": "Adam's note: 'Once you find the trail, the hike is easy. The hard part is finding the trail.' Rewards you with a quiet Lake Superior shoreline mouth ideal for sunset viewing.",
+        "gearTips": "Offline GPS track helpful to locate the subtle trailhead near the end of Cedar Bay Rd.",
+        "secondaryCoords": "",
+        "warning": "",
+        "sourceCredit": "Adam's Adventure Guide (Michigan Upper Peninsula)",
+        "stateCode": "mi"
+      }
+    },
+    {
+      "type": "Feature",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          -87.8415,
+          47.3928
+        ]
+      },
+      "properties": {
+        "id": "mi-up-29-mouth-of-montreal",
+        "order": 31,
+        "title": "Mouth of the Montreal River & Falls",
+        "region": "Keweenaw Peninsula",
+        "category": "WATERFALL",
+        "categoryLabel": "Waterfall & Camp",
+        "guideSection": "Waterfalls",
+        "guidePage": "p. 32",
+        "accessLevel": "Open / Public",
+        "highlights": "Two waterfalls (lower drops straight into Lake Superior; upper ~1 mi upstream) • Spectacular cliff-lined shoreline camp • World-class sea kayak route",
+        "directions": "From Houghton, cross the lift bridge and take US-41 north 35.9 mi to Lac La Belle Rd; turn right for 7.4 mi to Smith Fisheries Rd (just before the bay). Drive Smith Fisheries Rd 6.0 mi to the end of the road, then hike 2.1 mi on foot (starts as old road, narrows to coastal footpath) to the base of the falls.",
+        "notes": "The coastal footpath winds along dramatic Lake Superior cliffs — unforgettable on high-wave days. Also makes an outstanding day kayak trip along the shoreline from Lac La Belle (Adam calls it 'worth your time 100%'). Don't miss the Upper Montreal Falls roughly 1 mile upstream, featuring deep plunge pools and rocky ledges.",
+        "gearTips": "High-clearance vehicle for Smith Fisheries Rd; sturdy boots (muddy in spots) or sea kayak on calm Lake Superior days.",
+        "secondaryCoords": "",
+        "warning": "Check Lake Superior wind/wave forecasts before kayaking; exercise extreme caution around cliff jumping or slick canyon rocks.",
+        "sourceCredit": "Adam's Adventure Guide (Michigan Upper Peninsula)",
+        "stateCode": "mi"
+      }
+    },
+    {
+      "type": "Feature",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          -87.941783,
+          47.407117
+        ]
+      },
+      "properties": {
+        "id": "mi-up-30-mt-houghton",
+        "order": 32,
+        "title": "Mount Houghton",
+        "region": "Keweenaw Peninsula",
+        "category": "OVERLOOK",
+        "categoryLabel": "Peak & Overlook",
+        "guideSection": "General Cool Places",
+        "guidePage": "p. 33",
+        "accessLevel": "Open / Public",
+        "highlights": "Commanding panoramic views over Lac La Belle & Bete Grise • Amazing summit camping • Geocaching",
+        "directions": "From Houghton, take US-41 north 39.1 mi to Mandan Rd and turn right (47.426767, -88.019550). Take seasonal Mandan Rd 1.0 mi until crossing a bridge, turn left to stay on Mandan for 2.3 mi to a split; take the left fork for 0.4 mi to another split and turn right. Go 0.5 mi and turn right (skip an earlier right spur at 0.4 mi); climb steeply to a split, hang left to the hilltop parking area. Hike ~1 mile past the yellow gate to the summit.",
+        "notes": "High volcanic ridge (1,480 ft) overlooking Lac La Belle and Lake Superior. The final mile from the yellow gate is closed to motor vehicles and makes a classic short summit hike.",
+        "gearTips": "Higher-clearance vehicle recommended for seasonal Mandan Rd.",
+        "secondaryCoords": "Mandan Rd Turnoff off US-41: 47.426767, -88.019550 (N47 25.606 W88 01.173)",
+        "warning": "",
+        "sourceCredit": "Adam's Adventure Guide (Michigan Upper Peninsula)",
+        "stateCode": "mi"
+      }
+    },
+    {
+      "type": "Feature",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          -88.325456,
+          47.3849
+        ]
+      },
+      "properties": {
+        "id": "mi-up-31-north-cliff-mine",
+        "order": 33,
+        "title": "North Cliff Mine",
+        "region": "Keweenaw Peninsula",
+        "category": "RESTRICTED",
+        "categoryLabel": "Extreme Hazard / Mine",
+        "guideSection": "Extreme / Restricted",
+        "guidePage": "p. 34",
+        "accessLevel": "Extreme Hazard",
+        "highlights": "Historic abandoned North Cliff copper mine site • Remote logging-road approach",
+        "directions": "From Houghton, take US-41 north 26.2 mi to M-26; turn left on M-26 for 1.5 mi to a logging road on the left (47.404267, -88.295700). Continue straight 2.1 mi past a widening/right turn, then after 0.1 mi turn left uphill; at the top turn left 0.2 mi to a T-intersection (edge of public land — park here). The mine lies ~400 ft down the right spur and ~30 ft east into the woods on private property.",
+        "notes": "Historic flooded underground copper workings on private land adjacent to public forest.",
+        "gearTips": "Do not enter underground mine workings; stay on public forest perimeter.",
+        "secondaryCoords": "M-26 Logging Road Turnoff: 47.404267, -88.295700 (N47 24.256 W88 17.742)",
+        "warning": "PRIVATE PROPERTY & LETHAL MINE HAZARD: Flooded lower levels (12+ in water), deep mud, bats (hibernaculum protection), tight unstable tunnels, and private ownership. Do NOT enter abandoned mines.",
+        "sourceCredit": "Adam's Adventure Guide (Michigan Upper Peninsula)",
+        "stateCode": "mi"
+      }
+    },
+    {
+      "type": "Feature",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          -88.195167,
+          47.424467
+        ]
+      },
+      "properties": {
+        "id": "mi-up-32-owl-creek-mine",
+        "order": 34,
+        "title": "Owl Creek Mine (Copper Falls)",
+        "region": "Keweenaw Peninsula",
+        "category": "RESTRICTED",
+        "categoryLabel": "Extreme Hazard / Mine",
+        "guideSection": "Extreme / Restricted",
+        "guidePage": "p. 35",
+        "accessLevel": "Extreme Hazard",
+        "highlights": "Historic Copper Falls / Owl Creek copper mine complex • Near Owl Lake & Copper Falls Lake",
+        "directions": "From Houghton, take US-41 north 30.1 mi to Central Rd. Follow Central Rd 1.5 mi past a marshy area to a small trail on the right, then ~0.2 mi to a sharp right turn. The mine opening lies down the spur past the locked bat gate.",
+        "notes": "One of the largest historic copper mine workings in the Keweenaw, permanently gated to protect endangered bat colonies and prevent fatal falls down the 30-foot vertical shaft.",
+        "gearTips": "View historic Copper Falls / Owl Lake surface area only; never disturb wildlife gates.",
+        "secondaryCoords": "",
+        "warning": "LOCKED / RESTRICTED & LETHAL HAZARD: Gated bat cave and 30-ft vertical shaft on posted land. Tampering with mine/bat gates is a serious felony and underground mine entry can be fatal. Do NOT enter.",
+        "sourceCredit": "Adam's Adventure Guide (Michigan Upper Peninsula)",
+        "stateCode": "mi"
+      }
+    },
+    {
+      "type": "Feature",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          -87.740176,
+          47.431472
+        ]
+      },
+      "properties": {
+        "id": "mi-up-33a-schlatters-lake-island-camp",
+        "order": 35,
+        "title": "Schlatter's Lake Island Campsite",
+        "region": "Keweenaw Peninsula",
+        "category": "CAMP_TRAIL",
+        "categoryLabel": "Island Camp & Lake",
+        "guideSection": "General Cool Places",
+        "guidePage": "p. 36",
+        "accessLevel": "4WD / High-Clearance",
+        "highlights": "Adam's Personal Favorite isolated island camp • Paddle-in wilderness lake • Complete solitude near Keweenaw tip",
+        "directions": "From Houghton, take US-41 north 46.5 mi to Copper Harbor and stay on US-41 past town until dirt (2.5 mi). Continue 4.8 mi to the T-intersection, turn left, and go ~2.3 mi just past Schlatter Lake to an unnamed dirt road on the right (47.430398, -87.730123). Follow the root-covered track skirting the east side to the parking area on the west/south shore, walk the shoreline trail to the second spur (boats launch: 47.426500, -87.734157), paddle to the island skirting its south shore, beach near the east end, and hike to the easternmost point for the campground.",
+        "notes": "Remote Baraga State Forest Area lake just west of High Rock Bay with very few visitors. Adam noted two stashed rowboats at the launch spur when he visited, though bringing your own inflatable/kayak/canoe guarantees access.",
+        "gearTips": "High-clearance vehicle for rooty bumpy track; bring your own paddles/PFDs (or packable boat).",
+        "secondaryCoords": "Access Road Turnoff: 47.430398, -87.730123 | Boat Launch Spur: 47.426500, -87.734157",
+        "warning": "",
+        "sourceCredit": "Adam's Adventure Guide (Michigan Upper Peninsula)",
+        "stateCode": "mi"
+      }
+    },
+    {
+      "type": "Feature",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          -87.734157,
+          47.4265
+        ]
+      },
+      "properties": {
+        "id": "mi-up-33b-schlatters-lake-boats",
+        "order": 36,
+        "title": "Schlatter's Lake Boat Launch Spur",
+        "region": "Keweenaw Peninsula",
+        "category": "CAMP_TRAIL",
+        "categoryLabel": "Boat Launch & Trail",
+        "guideSection": "General Cool Places",
+        "guidePage": "p. 36",
+        "accessLevel": "4WD / High-Clearance",
+        "highlights": "Shoreline launch point for paddling to Schlatter's Lake Island • End of the rooty forest spur",
+        "directions": "Turn right off the High Rock Bay road ~2.3 mi past the T-intersection onto the unnamed dirt access road (47.430398, -87.730123). Drive past heavy tree roots to the parking area, follow the shoreline trail south, and take the second spur down to the water.",
+        "notes": "Starting point for the short paddle across Schlatter Lake to the eastern-tip island campsite (47.431472, -87.740176). Guide historically noted two rowboats staged here, though conditions vary year to year.",
+        "gearTips": "High-clearance vehicle; personal flotation devices and canoe/kayak recommended.",
+        "secondaryCoords": "Island Campsite: 47.431472, -87.740176 | Access Turnoff: 47.430398, -87.730123",
+        "warning": "",
+        "sourceCredit": "Adam's Adventure Guide (Michigan Upper Peninsula)",
+        "stateCode": "mi"
+      }
+    },
+    {
+      "type": "Feature",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          -88.344833,
+          47.314333
+        ]
+      },
+      "properties": {
+        "id": "mi-up-34-seneca-mine",
+        "order": 37,
+        "title": "Seneca Mine",
+        "region": "Keweenaw Peninsula",
+        "category": "RESTRICTED",
+        "categoryLabel": "Extreme Hazard / Mine",
+        "guideSection": "Extreme / Restricted",
+        "guidePage": "p. 37",
+        "accessLevel": "Extreme Hazard",
+        "highlights": "Historic Seneca copper mine site • Known for large native copper specimens on surrounding piles",
+        "directions": "From Houghton, cross the lift bridge and follow US-41 north through Hancock, Calumet, and Mohawk for 20.1 mi to a clearing on your right about 1 mile northeast of Mohawk.",
+        "notes": "Historic Keweenaw copper mine just past Mohawk with substantial surface rock piles and an underground bat-gated shaft.",
+        "gearTips": "Do NOT enter bat tubes or underground shafts; verify parcel permission before surface rockhounding.",
+        "secondaryCoords": "",
+        "warning": "TRESPASSING & LETHAL MINE HAZARD: Crawling into bat tubes/shafts is illegal, disturbs protected bats, and carries extreme risk of collapse, hypoxia, or falls.",
+        "sourceCredit": "Adam's Adventure Guide (Michigan Upper Peninsula)",
+        "stateCode": "mi"
+      }
+    },
+    {
+      "type": "Feature",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          -88.25495,
+          47.291317
+        ]
+      },
+      "properties": {
+        "id": "mi-up-35-thayer-lake",
+        "order": 38,
+        "title": "Thayer Lake",
+        "region": "Keweenaw Peninsula",
+        "category": "CAMP_TRAIL",
+        "categoryLabel": "Wilderness Lake & Camp",
+        "guideSection": "General Cool Places",
+        "guidePage": "p. 38",
+        "accessLevel": "Open / Public",
+        "highlights": "Deep interior Keweenaw wilderness • Top winter camping destination • True solitude",
+        "directions": "From Houghton, cross the lift bridge and take US-41 north 18.6 mi to Mohawk. Turn right/east onto Gay-Mohawk Rd (guide says left — verify turn toward Gay from US-41) and follow 5.9 mi to Thayer's Rd, then continue 1.1 mi on Thayer's Rd to arrive at the north side of Thayer Lake.",
+        "notes": "One of the most remote inland spots in the Keweenaw Peninsula. Adam highlights it as an outstanding winter camping spot where stepping off the road puts you straight into untouched wilderness.",
+        "gearTips": "Snowshoes/pulks in winter; verify seasonal plowing (unplowed in deep winter).",
+        "secondaryCoords": "",
+        "warning": "Note: From US-41 northbound in Mohawk, Gay-Mohawk Rd heads southeast (right off US-41); follow map routing carefully.",
+        "sourceCredit": "Adam's Adventure Guide (Michigan Upper Peninsula)",
+        "stateCode": "mi"
+      }
+    },
+    {
+      "type": "Feature",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          -88.460117,
+          47.146267
+        ]
+      },
+      "properties": {
+        "id": "mi-up-36-the-dredger",
+        "order": 39,
+        "title": "Quincy Dredge No. 2 & Water Tunnels",
+        "region": "Keweenaw Peninsula",
+        "category": "RUINS_MINE",
+        "categoryLabel": "Historic Ruins & Waterfall",
+        "guideSection": "Abandoned Junk",
+        "guidePage": "p. 39",
+        "accessLevel": "Verify Land Access",
+        "highlights": "Iconic sunken copper stamp-sand dredge in Torch Lake • Abandoned Quincy Reclamation Plant ruins • Hidden creek culvert tunnel & waterfall",
+        "directions": "From Houghton, cross the lift bridge and turn right on M-26 toward Dollar Bay for 6.1 mi to the parking lot on the left near the abandoned brick reclamation buildings. For the Dredger: cross to the east side of M-26 ~0.1 mi south of the lot. For the Water Tunnels: walk ~0.1 mi north along M-26 to a small creek and follow it upstream to a large box culvert leading to a small hidden waterfall.",
+        "notes": "Quincy Dredge No. 2 sank in Torch Lake in 1956 and remains one of the Keweenaw's most photographed historic relics. Sandals recommended if wading the creek/culvert upstream to the hidden waterfall.",
+        "gearTips": "Water sandals and headlamp for the culvert creek; camera for the Torch Lake dredge.",
+        "secondaryCoords": "",
+        "warning": "Posted industrial ruins & fragile sunken steel dredge — admire from shore, do not climb unstable rusted structures, and respect private signage.",
+        "sourceCredit": "Adam's Adventure Guide (Michigan Upper Peninsula)",
+        "stateCode": "mi"
+      }
+    },
+    {
+      "type": "Feature",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          -88.452467,
+          47.343917
+        ]
+      },
+      "properties": {
+        "id": "mi-up-37-gratiot-river",
+        "order": 40,
+        "title": "Gratiot River Trailhead & Mouth",
+        "region": "Keweenaw Peninsula",
+        "category": "CAMP_TRAIL",
+        "categoryLabel": "Backcountry River & Camp",
+        "guideSection": "General Cool Places",
+        "guidePage": "p. 40",
+        "accessLevel": "Open / Public",
+        "highlights": "Remote Lake Superior river-mouth camping • Scenic two-track trail through coastal woods • Getting away from it all",
+        "directions": "From Houghton, cross the lift bridge and follow US-41 north 17.0 mi to Senter Rd in Ahmeek. Go 0.3 mi to road end, turn left on Daniell Rd for ~500 ft, then turn right on 5 Mile Point Rd. After 2.1 mi, turn left on Farmers Block Rd and continue 1.3 mi going straight at the T-intersection to the parking lot at road end. Hike the two-track trail toward the mouth of the Gratiot River on Lake Superior (note: guide says '4 miles east', though map/river mouth lies northwest toward Lake Superior).",
+        "notes": "Quiet coastal access to Gratiot River County Park / shoreline camping. The approach roads make several turns — follow Outland Maps offline routing closely and respect all active private property signs.",
+        "gearTips": "Hiking boots and insect repellent in early summer.",
+        "secondaryCoords": "",
+        "warning": "Verify public road/county park corridor vs. adjacent private parcels on Outland Maps.",
+        "sourceCredit": "Adam's Adventure Guide (Michigan Upper Peninsula)",
+        "stateCode": "mi"
+      }
+    },
+    {
+      "type": "Feature",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          -89.119933,
+          46.993933
+        ]
+      },
+      "properties": {
+        "id": "mi-up-38-14-mile-point-lighthouse",
+        "order": 41,
+        "title": "Fourteen Mile Point Lighthouse",
+        "region": "South of Houghton",
+        "category": "RESTRICTED",
+        "categoryLabel": "Historic Lighthouse (Private)",
+        "guideSection": "Extreme / Restricted",
+        "guidePage": "p. 41–42",
+        "accessLevel": "Private / Restricted",
+        "highlights": "Remote 1894 red-brick abandoned Lake Superior lighthouse • ~4-mile wild beach hike • Far off the beaten path",
+        "directions": "From Houghton, take M-26 west 23.8 mi to Twin Lakes; turn right on Polyhonen Rd and follow the winding backroads 9.7 mi (many unmarked side spurs) to Camp 18 Rd. Turn left on Camp 18 Rd for 2.1 mi to a rough track heading north (or ~1 mi farther for another north two-track), bushwhack to Sleeping Bay beach, and hike west ~4 miles along the Lake Superior shoreline to 14 Mile Point.",
+        "notes": "Dramatic brick lighthouse ruin on a remote Lake Superior headland northeast of Ontonagon. Adam stresses packing a raincoat for unpredictable Lake Superior squalls and navigating the maze of logging roads with offline GPS.",
+        "gearTips": "Offline GPS mandatory for logging spurs, raincoat, and high-clearance 4WD.",
+        "secondaryCoords": "",
+        "warning": "PRIVATE PROPERTY (Hatch Family): Adam strongly emphasizes respecting the land and destroying nothing. Verify landowner permission before visiting and stay below the ordinary high-water mark if walking public Great Lakes shoreline.",
+        "sourceCredit": "Adam's Adventure Guide (Michigan Upper Peninsula)",
+        "stateCode": "mi"
+      }
+    },
+    {
+      "type": "Feature",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          -88.659333,
+          46.515183
+        ]
+      },
+      "properties": {
+        "id": "mi-up-39-abandoned-train-cars",
+        "order": 42,
+        "title": "Abandoned Train Cars (Sidnaw / Ottawa NF)",
+        "region": "South of Houghton",
+        "category": "RUINS_MINE",
+        "categoryLabel": "Historic Ruins & Camp",
+        "guideSection": "Abandoned Junk",
+        "guidePage": "p. 43–44",
+        "accessLevel": "Verify Land Access",
+        "highlights": "String of weathered abandoned boxcars deep in Ottawa National Forest • Unique shelter above a river gully • 0.5-mile rail hike",
+        "directions": "From Houghton, take US-41 south/east 41.5 mi through L'Anse to M-28/US-141. Turn right on M-28 west for 10.0 mi, then left on USFS Rd 2500 and park near the railroad tracks (46.520583, -88.648933). Hike southwest ~0.5 mi along the tracks toward a deep river gully to reach the open boxcars away from the highway.",
+        "notes": "Surreal line of rusted railcars stretching across forested Ottawa NF trestle/gully terrain. Adam's camping notes: bring a broom (leaves blow inside) and a thick sleeping pad for the steel floor; never build fires inside sleeping cars due to poor ventilation.",
+        "gearTips": "Sleeping pad, broom, and headlamp.",
+        "secondaryCoords": "USFS Rd 2500 Parking: 46.520583, -88.648933 (N46 31.235 W88 38.936)",
+        "warning": "Verify railroad right-of-way status and never light fires inside enclosed metal railcars (carbon monoxide/smoke hazard).",
+        "sourceCredit": "Adam's Adventure Guide (Michigan Upper Peninsula)",
+        "stateCode": "mi"
+      }
+    },
+    {
+      "type": "Feature",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          -88.634,
+          47.062933
+        ]
+      },
+      "properties": {
+        "id": "mi-up-40-baltic-mine-stella-cheese",
+        "order": 43,
+        "title": "Baltic Mine & Stella Cheese Factory",
+        "region": "South of Houghton",
+        "category": "RUINS_MINE",
+        "categoryLabel": "Historic Ruins & Mine",
+        "guideSection": "Abandoned Junk",
+        "guidePage": "p. 45",
+        "accessLevel": "Verify Land Access",
+        "highlights": "Poor-rock piles for copper collecting • Historic abandoned Stella Cheese Factory buildings • Atmospheric ruins near South Range",
+        "directions": "From Houghton, take M-26 west 5.2 mi to downtown South Range; turn left on Trimountain Ave for 0.1 mi to road end. Turn right on Atlantic Ave (curves sharply left into Stanton Ave after 0.1 mi), go 0.2 mi, turn right on 12th St for 0.4 mi, then turn right on Cheese Factory Rd (across from an abandoned building with a large lot). The road is gated — walk 0.2 mi to the rock piles on the right and 0.3 mi to the old factory buildings.",
+        "notes": "Combines Copper Country mining history (Baltic Mine poor-rock piles) with the ruins of the historic Stella Cheese Company plant. Adam notes rumors of a capped shaft west of the buildings (do not disturb mine caps).",
+        "gearTips": "Sturdy boots and flashlight; respect gated property lines.",
+        "secondaryCoords": "",
+        "warning": "Gated property with decaying buildings and capped mine shafts — verify landowner permission and stay clear of shaft caps.",
+        "sourceCredit": "Adam's Adventure Guide (Michigan Upper Peninsula)",
+        "stateCode": "mi"
+      }
+    },
+    {
+      "type": "Feature",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          -88.63555,
+          47.229617
+        ]
+      },
+      "properties": {
+        "id": "mi-up-41-breakers",
+        "order": 44,
+        "title": "The Breakers (Portage North Entry)",
+        "region": "South of Houghton",
+        "category": "SCENIC",
+        "categoryLabel": "Beach & Camp",
+        "guideSection": "General Cool Places",
+        "guidePage": "p. 46",
+        "accessLevel": "Open / Public",
+        "highlights": "Epic Lake Superior sunsets • Classic MTU beach campfire & camping spot • Dramatic breakwall waves",
+        "directions": "From Houghton, take M-26 west 0.5 mi and turn right onto Houghton Canal Rd. Follow Canal Rd 9.5 mi, then turn left onto the SECOND-to-last road on the left (just past a white house/barn). Continue ~0.4 mi down the dirt road to the breakwall and Portage Canal north entrance.",
+        "notes": "Beloved Houghton-area sunset beach and breakwall right across the ship canal from McLain State Park.",
+        "gearTips": "Windproof jacket and firewood for beach fires (follow local fire safety).",
+        "secondaryCoords": "",
+        "warning": "Breakwall waves can sweep concrete piers suddenly during storms — stay off the wall in heavy surf.",
+        "sourceCredit": "Adam's Adventure Guide (Michigan Upper Peninsula)",
+        "stateCode": "mi"
+      }
+    },
+    {
+      "type": "Feature",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          -88.470267,
+          46.626917
+        ]
+      },
+      "properties": {
+        "id": "mi-up-42-canyon-falls",
+        "order": 45,
+        "title": "Canyon Falls ('Grand Canyon of Michigan')",
+        "region": "South of Houghton",
+        "category": "WATERFALL",
+        "categoryLabel": "Waterfall & Gorge",
+        "guideSection": "Waterfalls",
+        "guidePage": "p. 47",
+        "accessLevel": "Open / Public",
+        "highlights": "Dramatic Sturgeon River sandstone box canyon & falls • Easy 0.4-mile boardwalk/forest trail • Famous 45-ft gorge walls",
+        "directions": "From Houghton, take US-41 south/east 42.1 mi past L'Anse and turn right into the MDOT Roadside / Wayside Park at the Sturgeon River. Follow the well-worn trail ~0.4 mi to the main falls, and ~0.2 mi farther downstream along the deep sandstone gorge.",
+        "notes": "Easily accessible roadside stop leading to a stunning dark-rock waterfall and narrow 45-foot box canyon along the Sturgeon River. Adam mentions a 45-foot cliff-jumping spot ~0.2 mi past the falls but warns pinpointing safe deep water is very tricky.",
+        "gearTips": "Camera and sturdy footwear for wet canyon rock ledges.",
+        "secondaryCoords": "",
+        "warning": "CLIFF HAZARD: High 45-ft canyon walls and submerged ledges — cliff jumping carries severe injury risk; never jump blind.",
+        "sourceCredit": "Adam's Adventure Guide (Michigan Upper Peninsula)",
+        "stateCode": "mi"
+      }
+    },
+    {
+      "type": "Feature",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          -88.452733,
+          46.751467
+        ]
+      },
+      "properties": {
+        "id": "mi-up-43-falls-river",
+        "order": 46,
+        "title": "Falls River Waterfalls (L'Anse)",
+        "region": "South of Houghton",
+        "category": "WATERFALL",
+        "categoryLabel": "Waterfall Hike",
+        "guideSection": "Waterfalls",
+        "guidePage": "p. 48",
+        "accessLevel": "Open / Public",
+        "highlights": "Series of waterfalls packed into the first 1 mile upstream • Fun river-wading day hike right in L'Anse",
+        "directions": "From Houghton, take US-41 south/east 32.3 mi into L'Anse. Park on the north side of the road just past the Falls River bridge, hike down into the ravine to the river, and wade/hike upstream.",
+        "notes": "Pin marks the US-41 roadside parking spot in L'Anse; dozens of ledges and waterfalls line the first mile upstream in the Falls River gorge. Adam's top tip: WEAR SANDALS (secured water sandals) — the river moves swiftly and has deep pools you'll route around on bank trails.",
+        "gearTips": "Strapped water sandals (Teva/Chaco style) and dry bag for phone/keys.",
+        "secondaryCoords": "",
+        "warning": "Fast current and slick slate bedrock — avoid wading during spring snowmelt or heavy flood flow.",
+        "sourceCredit": "Adam's Adventure Guide (Michigan Upper Peninsula)",
+        "stateCode": "mi"
+      }
+    },
+    {
+      "type": "Feature",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          -88.81225,
+          47.139883
+        ]
+      },
+      "properties": {
+        "id": "mi-up-44-freda-ruins",
+        "order": 47,
+        "title": "Freda Stamp Mill Ruins",
+        "region": "South of Houghton",
+        "category": "RUINS_MINE",
+        "categoryLabel": "Historic Ruins",
+        "guideSection": "Abandoned Junk",
+        "guidePage": "p. 49",
+        "accessLevel": "Verify Land Access",
+        "highlights": "Massive concrete Champion Copper Stamp Mill ruins on Lake Superior • Dramatic lakeside photography",
+        "directions": "From Houghton, take M-26 west 0.5 mi, turn right on Canal Rd for 2.1 mi, then left on Coles Creek Rd for 3.7 mi (turns to dirt Covered Dr). Continue 3.1 mi on Covered Dr until it ends at Liminga Rd; turn left and go 4.0 mi through Redridge into Freda. At the split, turn right on Superior View Rd and go 400 ft to the end where the massive ruins overlook Lake Superior.",
+        "notes": "Remains of the massive Champion Mill (built 1901) right on the Lake Superior bluff — pairs easily with nearby Redridge Steel Dam on the same loop.",
+        "gearTips": "Sturdy shoes for concrete rubble; watch cliff edges above the surf.",
+        "secondaryCoords": "",
+        "warning": "Crumbling concrete ruins and exposed rebar; respect local private signage around Freda.",
+        "sourceCredit": "Adam's Adventure Guide (Michigan Upper Peninsula)",
+        "stateCode": "mi"
+      }
+    },
+    {
+      "type": "Feature",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          -87.951483,
+          46.8168
+        ]
+      },
+      "properties": {
+        "id": "mi-up-45-huron-mountain-club",
+        "order": 48,
+        "title": "Huron Mountain Club Boundary (South)",
+        "region": "South of Houghton",
+        "category": "RESTRICTED",
+        "categoryLabel": "Private / Patrolled Land",
+        "guideSection": "Extreme / Restricted",
+        "guidePage": "p. 50",
+        "accessLevel": "Private / Restricted",
+        "highlights": "Wild Huron Mountains backcountry edge • Remote forest roads north of Arvon/Skanee",
+        "directions": "From Houghton, take US-41 south/east 32.4 mi to L'Anse; left on L'Anse Ave 0.2 mi, left on E Broad St 0.4 mi, right on Main St / Skanee Rd for 19.8 mi to Erick Rd. Turn right on Erick Rd for 5.3 mi, slight left onto Northwestern Rd for 2.2 mi, right to stay on Northwestern Rd for 2.3 mi, then follow public forest roads north toward the boundary.",
+        "notes": "Pin marks the southern approach parking area outside the heavily patrolled private Huron Mountain Club preserve (Mountain Lake / Cliff River area). Surrounding public Baraga / Marquette forest land offers rugged East-Coast-like mountain scenery without crossing onto private Club holdings.",
+        "gearTips": "4WD and offline Outland parcel boundaries strictly needed to stay on public land.",
+        "secondaryCoords": "",
+        "warning": "STRICTLY PRIVATE PATROLLED PROPERTY: Huron Mountain Club employs armed security patrols and prosecutes trespassers. Use Outland Maps parcel boundaries to remain strictly on public lands outside Club property.",
+        "sourceCredit": "Adam's Adventure Guide (Michigan Upper Peninsula)",
+        "stateCode": "mi"
+      }
+    },
+    {
+      "type": "Feature",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          -89.0456,
+          46.777167
+        ]
+      },
+      "properties": {
+        "id": "mi-up-46a-lake-mine-north",
+        "order": 49,
+        "title": "Lake Mine — North Mine Adit",
+        "region": "South of Houghton",
+        "category": "RESTRICTED",
+        "categoryLabel": "Historic Mine / Hazard",
+        "guideSection": "Extreme / Restricted",
+        "guidePage": "p. 51–52",
+        "accessLevel": "Extreme Hazard",
+        "highlights": "Historic Lake Copper Mine tunnels & rock slopes • Off the Bill Nicholls Trail near M-38",
+        "directions": "From Houghton, take M-26 west 37.0 mi, turn left on M-38 for 0.3 mi, then take the second turn right onto the Bill Nicholls Trail (rubberized snowmobile crossing). Go ~0.3 mi until a large concrete block appears on the right; a tiny 1-car pullout sits just past it on the left. Hike across the trail through marshy ground to the concrete wall and rock slope behind it leading toward the historic mine workings.",
+        "notes": "Historic early-1900s Ontonagon County copper mine site right off the Bill Nicholls Trail, near both South Lake Mine and a roadside flowing fresh-water spring.",
+        "gearTips": "Waterproof boots for marshy trail crossing; stay out of unsafe underground mine tunnels.",
+        "secondaryCoords": "South Lake Mine: 46.774150, -89.053417 | Fresh Water Spring: 46.776033, -89.045167",
+        "warning": "EXTREME MINE HAZARD: Unstabilized underground mine labyrinths carry severe risks of rockfall, deep shafts, foul air, and hypothermia. Verify access/closures and never enter mines alone or unequipped.",
+        "sourceCredit": "Adam's Adventure Guide (Michigan Upper Peninsula)",
+        "stateCode": "mi"
+      }
+    },
+    {
+      "type": "Feature",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          -89.053417,
+          46.77415
+        ]
+      },
+      "properties": {
+        "id": "mi-up-46b-lake-mine-south",
+        "order": 50,
+        "title": "Lake Mine — South Mine Adit",
+        "region": "South of Houghton",
+        "category": "RESTRICTED",
+        "categoryLabel": "Historic Mine / Hazard",
+        "guideSection": "Extreme / Restricted",
+        "guidePage": "p. 51–52",
+        "accessLevel": "Extreme Hazard",
+        "highlights": "South Lake Copper Mine poor-rock pile & hillside adit • Paired with North Lake Mine & spring",
+        "directions": "From Houghton, take M-26 west 37.0 mi and turn left on M-38 for 0.3 mi. Take the first left turn onto a small two-track; park at the base of the large rock pile immediately on your left and hike up the slope veering slightly east.",
+        "notes": "Smaller historic adit and copper poor-rock slope across M-38 from the North Lake Mine complex.",
+        "gearTips": "Sturdy boots for loose mine rock slopes.",
+        "secondaryCoords": "North Lake Mine: 46.777167, -89.045600 | Fresh Water Spring: 46.776033, -89.045167",
+        "warning": "UNDERGROUND MINE HAZARD: Loose rock and unmonitored mine openings — observe closures and avoid underground entry.",
+        "sourceCredit": "Adam's Adventure Guide (Michigan Upper Peninsula)",
+        "stateCode": "mi"
+      }
+    },
+    {
+      "type": "Feature",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          -89.045167,
+          46.776033
+        ]
+      },
+      "properties": {
+        "id": "mi-up-46c-lake-mine-spring",
+        "order": 51,
+        "title": "Lake Mine Fresh Water Spring",
+        "region": "South of Houghton",
+        "category": "SCENIC",
+        "categoryLabel": "Natural Spring",
+        "guideSection": "Extreme / Restricted",
+        "guidePage": "p. 51–52",
+        "accessLevel": "Open / Public",
+        "highlights": "Cold, continuously flowing artesian spring • Handy backcountry water fill off M-38",
+        "directions": "From Houghton, take M-26 west 37.0 mi, turn left on M-38 for 0.3 mi, then turn LEFT onto the Bill Nicholls Trail (opposite direction of North Lake Mine). Go ~0.1 mi down the trail; look for a PVC pipe with a garden hose next to a concrete block on the right.",
+        "notes": "Reliable cold flowing spring right off the Bill Nicholls Trail near Mass City / Greenland.",
+        "gearTips": "Bring water bottles/jugs; filter untreated natural water as desired.",
+        "secondaryCoords": "North Lake Mine: 46.777167, -89.045600 | South Lake Mine: 46.774150, -89.053417",
+        "warning": "",
+        "sourceCredit": "Adam's Adventure Guide (Michigan Upper Peninsula)",
+        "stateCode": "mi"
+      }
+    },
+    {
+      "type": "Feature",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          -89.17445,
+          46.7302
+        ]
+      },
+      "properties": {
+        "id": "mi-up-47-michigan-mine",
+        "order": 52,
+        "title": "Michigan Mine (Rockland)",
+        "region": "South of Houghton",
+        "category": "RUINS_MINE",
+        "categoryLabel": "Historic Mine",
+        "guideSection": "Abandoned Junk",
+        "guidePage": "p. 53",
+        "accessLevel": "Verify Land Access",
+        "highlights": "Prime native copper & silver rockhounding hillside • Historic mine ruins • Close to Victoria Dam",
+        "directions": "From Houghton, take M-26 west 37.9 mi (note: guide says 'East' by typo — M-26 runs west/southwest out of Houghton toward Mass City), turn left to stay on M-26 toward Mass City for 5.5 mi, then continue straight onto US-45 toward Rockland for 1.3 mi. Old mine remains appear on the left; take the road just past the small pond/lake and park at the base of the bluff.",
+        "notes": "Famous historic Ontonagon County copper-and-silver producer outside Rockland. Adam's rockhounding tip: copper is scattered across the wooded hillside — pick an undisturbed treed spot on the waste rock slope and start digging.",
+        "gearTips": "Rock pick, gloves, safety glasses, and check parcel permission before digging.",
+        "secondaryCoords": "",
+        "warning": "Verify private vs. public mine property boundaries on Outland Maps before collecting.",
+        "sourceCredit": "Adam's Adventure Guide (Michigan Upper Peninsula)",
+        "stateCode": "mi"
+      }
+    },
+    {
+      "type": "Feature",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          -88.155933,
+          46.7555
+        ]
+      },
+      "properties": {
+        "id": "mi-up-48-mt-arvon",
+        "order": 53,
+        "title": "Mount Arvon (Michigan's Highest Point)",
+        "region": "South of Houghton",
+        "category": "OVERLOOK",
+        "categoryLabel": "State Highpoint",
+        "guideSection": "General Cool Places",
+        "guidePage": "p. 54–55",
+        "accessLevel": "Open / Public",
+        "highlights": "Highest natural point in Michigan (1,979.238 ft) • Iconic blue summit highpoint sign • Scenic forest drive",
+        "directions": "From Houghton, take US-41 south/east 32.4 mi to L'Anse; left on L'Anse Ave 0.2 mi, left on E Broad St 0.4 mi, right on Main St / Skanee Rd for 16.1 mi to Roland Lake Rd (Zion Lutheran Church on SE corner). Turn right on Roland Lake Rd 2.9 mi to Ravine River Rd and reset odometer, following blue summit signs: 0.7 mi straight; 1.8 mi through gravel pit; 2.0 mi straight; 3.0 mi bear left; 3.4 mi bear right; 4.0/4.5/4.7 mi straight; 6.1 mi T-intersection turn right (south); 6.3 mi left; 6.4 mi steep incline bear right; 6.8 mi right; 7.2 mi right to parking lot, then ~0.5 mi walk to summit.",
+        "notes": "Official Michigan state highpoint at 1,979.238 ft with summit register mailbox and famous blue highpoint sign. Many logging side roads branch off Ravine River Rd — rely on both blue signs and Outland offline GPS.",
+        "gearTips": "Higher-clearance vehicle helpful on seasonal logging roads (unplowed in winter).",
+        "secondaryCoords": "",
+        "warning": "Active logging trucks on forest roads — stay right on blind curves and check winter road closure.",
+        "sourceCredit": "Adam's Adventure Guide (Michigan Upper Peninsula)",
+        "stateCode": "mi"
+      }
+    },
+    {
+      "type": "Feature",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          -89.17545,
+          46.6466
+        ]
+      },
+      "properties": {
+        "id": "mi-up-49-north-country-trail",
+        "order": 54,
+        "title": "North Country Trail — O-Kun-De-Kun Trailhead",
+        "region": "South of Houghton",
+        "category": "CAMP_TRAIL",
+        "categoryLabel": "Backpacking Trailhead",
+        "guideSection": "General Cool Places",
+        "guidePage": "p. 56",
+        "accessLevel": "Open / Public",
+        "highlights": "Premier UP backpacking & winter camping segment • Suspension bridge • Connects O-Kun-De-Kun Falls, Silver Mtn & Sturgeon River Gorge",
+        "directions": "From Houghton, take M-26 west 37.9 mi, turn left to stay on M-26 toward Mass City for 5.5 mi, then turn left on US-45 south toward Bruce Crossing for 6.1 mi. A sign on the right appears ~0.1 mi before the North Country Trail (NCT) parking lot.",
+        "notes": "Adam's favorite multi-day UP backpacking route (Peter Wolfe Chapter of the NCT): Day 1 hike east 17.2 mi to Bob Lake; Day 2 hike 16.2 mi to Sturgeon River Falls. Extra credit: stage a bicycle at Sturgeon River Gorge to ride ~50 mi back to your vehicle at the O-Kun-De-Kun Falls trailhead.",
+        "gearTips": "Backpacking/winter camping kit; offline maps from Outland + Peter Wolfe NCT chapter data.",
+        "secondaryCoords": "O-Kun-De-Kun Falls (1.3 mi east on NCT): 46.651317, -89.152433",
+        "warning": "",
+        "sourceCredit": "Adam's Adventure Guide (Michigan Upper Peninsula)",
+        "stateCode": "mi"
+      }
+    },
+    {
+      "type": "Feature",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          -89.152433,
+          46.651317
+        ]
+      },
+      "properties": {
+        "id": "mi-up-50-o-kun-de-kun-falls",
+        "order": 55,
+        "title": "O-Kun-De-Kun Falls",
+        "region": "South of Houghton",
+        "category": "WATERFALL",
+        "categoryLabel": "Waterfall & Ice Cave",
+        "guideSection": "Waterfalls",
+        "guidePage": "p. 57–58",
+        "accessLevel": "Open / Public",
+        "highlights": "Adam's #1 Personal Favorite spot in the entire UP • Walk behind the waterfall • Incredible winter ice cave (~25°F inside) • Swimming & suspension bridge",
+        "directions": "From Houghton, take M-26 west 37.9 mi, left to stay on M-26 toward Mass City 5.5 mi, then left on US-45 south toward Bruce Crossing 6.1 mi to the signed NCT parking lot (46.646600, -89.175450). Hike ~1.3 mi east along the North Country Trail across the suspension bridge to the falls on the Baltimore River.",
+        "notes": "Spectacular ~30-foot curtain waterfall in Ottawa National Forest where you can walk completely behind the cascade through a sandstone alcove. Great summer swimming hole and unmatched winter camping: frozen spray builds a natural ice cave behind the falls big enough for two that stays ~25°F (40°F+ warmer than subzero outside air).",
+        "gearTips": "Microspikes/snowshoes in winter; swimsuit & water shoes in summer.",
+        "secondaryCoords": "NCT Trailhead Parking: 46.646600, -89.175450 (N46 38.796 W89 10.527)",
+        "warning": "Watch for falling icicles and slick ice shelves if visiting the winter curtain.",
+        "sourceCredit": "Adam's Adventure Guide (Michigan Upper Peninsula)",
+        "stateCode": "mi"
+      }
+    },
+    {
+      "type": "Feature",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          -88.685117,
+          46.87405
+        ]
+      },
+      "properties": {
+        "id": "mi-up-51-otter-river-cabin",
+        "order": 56,
+        "title": "Otter River Cabin (MTU Forestry)",
+        "region": "South of Houghton",
+        "category": "CAMP_TRAIL",
+        "categoryLabel": "Backcountry Cabin",
+        "guideSection": "General Cool Places",
+        "guidePage": "p. 59",
+        "accessLevel": "Private / Restricted",
+        "highlights": "Rustic secluded backcountry forestry cabin • No tent required • Quiet Otter River woods",
+        "directions": "From Houghton, take Bridge St 0.3 mi to Military Rd (0.3 mi), cross Sharon Ave onto Superior Rd (1.9 mi), turn left to stay on Superior Rd (4.8 mi). Turn right on Chassell-Painesdale Rd for 9.1 mi, right on Askel Rd 0.5 mi, first left onto Otter Lake-Tapiola Rd for 1.5 mi, then turn right on Fish Hatchery Rd and drive 2.3 mi to the end at the cabin.",
+        "notes": "Owned and managed by the Michigan Tech (MTU) Forestry Department. Advance reservations are required (especially early for fall weekends) and restricted to eligible MTU forestry program affiliates.",
+        "gearTips": "Reservation required through MTU Forestry before use.",
+        "secondaryCoords": "",
+        "warning": "RESTRICTED ACCESS: MTU Forestry Department facility — authorized reservations required.",
+        "sourceCredit": "Adam's Adventure Guide (Michigan Upper Peninsula)",
+        "stateCode": "mi"
+      }
+    },
+    {
+      "type": "Feature",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          -88.693683,
+          46.964833
+        ]
+      },
+      "properties": {
+        "id": "mi-up-52-pauls-falls",
+        "order": 57,
+        "title": "Paul's Falls",
+        "region": "South of Houghton",
+        "category": "WATERFALL",
+        "categoryLabel": "Bushwhack Waterfall",
+        "guideSection": "Waterfalls",
+        "guidePage": "p. 60–61",
+        "accessLevel": "4WD / High-Clearance",
+        "highlights": "True hidden bushwhack sandstone waterfall • Zero formal trail • Off-road mud-pit adventure",
+        "directions": "From Houghton, take M-26 west 1.6 mi and turn left past the mall onto Green Acres Rd for 5.5 mi; slight left onto Superior Rd 0.5 mi, then right on Chassell-Painesdale Rd for 8.4 mi. Turn right on Donken-Tapiola Rd 2.8 mi, follow sharp right turn 0.6 mi to dead-end intersection; turn right and immediately (~170 ft) left onto dirt track. Follow 0.6 mi -> right at fork -> 0.6 mi -> slight left at fork -> 0.3 mi -> right at fork. Drive as far as vehicle allows, walk until the track turns east, then bushwhack off-trail (including a river crossing) straight to the GPS coordinates.",
+        "notes": "Secluded tiered sandstone waterfall northwest of Otter Lake that few visitors ever reach. There is NO maintained trail and you must ford a stream — offline GPS is mandatory.",
+        "gearTips": "4WD truck for deep mud pits, offline GPS, waterproof boots/river sandals, and compass.",
+        "secondaryCoords": "",
+        "warning": "No marked trail and deep road mud pits; verify parcel access lines before bushwhacking.",
+        "sourceCredit": "Adam's Adventure Guide (Michigan Upper Peninsula)",
+        "stateCode": "mi"
+      }
+    },
+    {
+      "type": "Feature",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          -88.130883,
+          46.962067
+        ]
+      },
+      "properties": {
+        "id": "mi-up-53-point-abbaye",
+        "order": 58,
+        "title": "Point Abbaye",
+        "region": "South of Houghton",
+        "category": "CAMP_TRAIL",
+        "categoryLabel": "Peninsula & Camp",
+        "guideSection": "General Cool Places",
+        "guidePage": "p. 62",
+        "accessLevel": "Open / Public",
+        "highlights": "Spectacular Lake Superior peninsula point • Dispersed rustic camping • Sweeping views across Keweenaw Bay & Huron Islands",
+        "directions": "From Houghton, take US-41 south/east 32.4 mi to L'Anse; left on L'Anse Ave 0.2 mi, left on E Broad St 0.4 mi, right on Main St / Skanee Rd for 9.3 mi. Turn left on Townline Rd for 4.6 mi to Point Abbaye Rd; turn right and drive 11.1 mi to the parking lot at the end (take a slight left at the T-intersection on Point Abbaye Rd; the right fork fizzles out).",
+        "notes": "Rugged sandstone point jutting into Lake Superior between Keweenaw Bay and Huron Bay. Popular spot for dispersed camping and MTU Fall Campers from Alberta; sweeping views across the water toward the Keweenaw Peninsula and Huron Mountains.",
+        "gearTips": "Higher-clearance vehicle helpful on the final gravel miles; pack out all waste.",
+        "secondaryCoords": "",
+        "warning": "",
+        "sourceCredit": "Adam's Adventure Guide (Michigan Upper Peninsula)",
+        "stateCode": "mi"
+      }
+    },
+    {
+      "type": "Feature",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          -88.444367,
+          46.737033
+        ]
+      },
+      "properties": {
+        "id": "mi-up-54-powerhouse-falls",
+        "order": 59,
+        "title": "Powerhouse Falls (L'Anse)",
+        "region": "South of Houghton",
+        "category": "WATERFALL",
+        "categoryLabel": "Waterfall & Picnic",
+        "guideSection": "Waterfalls",
+        "guidePage": "p. 63",
+        "accessLevel": "Open / Public",
+        "highlights": "Scenic waterfall right near L'Anse • Historic powerhouse relics • Picnic shelter & tables",
+        "directions": "From Houghton, take US-41 south/east 33.5 mi through L'Anse and turn left on Dam Rd. Follow Dam Rd 0.7 mi to the small brown 'Power House Falls Ahead' sign on the right; go ~0.1 mi, bear right at the fork, and drive 0.2 mi to the dead-end parking area.",
+        "notes": "Easy, relaxing waterfall stop with a shaded picnic shelter and tables alongside old hydroelectric remnants.",
+        "gearTips": "Great lunch stop when exploring L'Anse / Falls River / Mt. Arvon.",
+        "secondaryCoords": "",
+        "warning": "",
+        "sourceCredit": "Adam's Adventure Guide (Michigan Upper Peninsula)",
+        "stateCode": "mi"
+      }
+    },
+    {
+      "type": "Feature",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          -88.669017,
+          46.724917
+        ]
+      },
+      "properties": {
+        "id": "mi-up-55-prickett-lake-dam",
+        "order": 60,
+        "title": "Prickett Lake Dam",
+        "region": "South of Houghton",
+        "category": "SCENIC",
+        "categoryLabel": "Historic Dam & Hike",
+        "guideSection": "General Cool Places",
+        "guidePage": "p. 64",
+        "accessLevel": "Open / Public",
+        "highlights": "Historic hydroelectric dam in Ottawa National Forest • Scenic Sturgeon River reservoir & day hike",
+        "directions": "From Houghton, take US-41 south/east 28.1 mi to M-38 (Baraga). Turn right on M-38 west for 9.5 mi to Prickett Lake Dam Rd; turn left and drive 2.7 mi to the end of the road at the dam.",
+        "notes": "Scenic wooded hydroelectric dam impounding Prickett Lake on the Sturgeon River inside Ottawa National Forest — pairs well with Silver Mountain and Sturgeon River Gorge.",
+        "gearTips": "Camera and walking shoes; watch dam safety buoys and discharge warnings.",
+        "secondaryCoords": "",
+        "warning": "Stay clear of active dam spillways and fast tailrace discharges.",
+        "sourceCredit": "Adam's Adventure Guide (Michigan Upper Peninsula)",
+        "stateCode": "mi"
+      }
+    },
+    {
+      "type": "Feature",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          -88.7642,
+          47.149217
+        ]
+      },
+      "properties": {
+        "id": "mi-up-56a-redridge-steel-dam",
+        "order": 61,
+        "title": "Redridge Steel Dam",
+        "region": "South of Houghton",
+        "category": "RUINS_MINE",
+        "categoryLabel": "Historic Steel Dam",
+        "guideSection": "Abandoned Junk",
+        "guidePage": "p. 65–66",
+        "accessLevel": "Open / Public",
+        "highlights": "One of only 3 steel dams ever built in the USA (1901) • Iconic Copper Country engineering marvel • Short two-track walk",
+        "directions": "From Houghton, take M-26 west 0.5 mi, right on Canal Rd 2.1 mi, left on Coles Creek Rd 3.7 mi (becomes dirt Covered Dr), continue 3.1 mi to Liminga Rd. Turn left on Liminga Rd for 0.8 mi into Redridge, then continue ~0.2 mi farther until you spot the dam on the south side; park at the next pullover and hike the short two-track to the dam.",
+        "notes": "Built in 1901 alongside the older timber crib dam to supply water to the Baltic and Atlantic stamp mills. You can hike around the canyon rim and view the towering riveted steel face up close (Adam jokes walking the top takes 'nerves of steel').",
+        "gearTips": "Sturdy boots and camera; pair with the nearby Redridge Ruins & Shoreline hike.",
+        "secondaryCoords": "Redridge Ruins & Shoreline Trailhead: 47.150300, -88.775817 (N47 09.018 W88 46.549)",
+        "warning": "High drop-offs and aged steel — stay off the top beam of the dam.",
+        "sourceCredit": "Adam's Adventure Guide (Michigan Upper Peninsula)",
+        "stateCode": "mi"
+      }
+    },
+    {
+      "type": "Feature",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          -88.775817,
+          47.1503
+        ]
+      },
+      "properties": {
+        "id": "mi-up-56b-redridge-ruins-shoreline",
+        "order": 62,
+        "title": "Redridge Mill Ruins & Cliff Shoreline Hike",
+        "region": "South of Houghton",
+        "category": "RUINS_MINE",
+        "categoryLabel": "Ruins & Extreme Hike",
+        "guideSection": "Abandoned Junk & Extreme",
+        "guidePage": "p. 65–66",
+        "accessLevel": "Open / Public",
+        "highlights": "Historic Redridge stamp-mill ruins & hidden tunnels • Exhilarating Lake Superior cliff-wading shoreline hike • Dramatic sandstone ledges",
+        "directions": "From Liminga Rd in Redridge (see Redridge Steel Dam approach), turn right on 1st St and follow to the end. Continue on foot down the road and across the abandoned railroad trestle bridge, then veer right to the Lake Superior shoreline and hike west to the ruins.",
+        "notes": "Extensive ruined foundations sit just south of the beach. Continuing west past the beach, sandstone cliffs plunge directly into Lake Superior where wading/swimming through chest-deep water (up to ~5 ft) along the wave-washed rock ledges is the only way forward — exhilarating on calm summer days.",
+        "gearTips": "Water shoes/sandals, dry bag, and swimsuit if attempting the shoreline segment; ONLY attempt on calm, warm-water Lake Superior days.",
+        "secondaryCoords": "Redridge Steel Dam: 47.149217, -88.764200 (N47 08.953 W88 45.852)",
+        "warning": "WAVE & COLD-WATER HAZARD: Lake Superior surf against sheer cliffs can trap or sweep hikers. Never attempt the shoreline wade in high waves or cold water.",
+        "sourceCredit": "Adam's Adventure Guide (Michigan Upper Peninsula)",
+        "stateCode": "mi"
+      }
+    },
+    {
+      "type": "Feature",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          -88.740433,
+          46.666917
+        ]
+      },
+      "properties": {
+        "id": "mi-up-57-silver-mountain",
+        "order": 63,
+        "title": "Silver Mountain",
+        "region": "South of Houghton",
+        "category": "OVERLOOK",
+        "categoryLabel": "Peak, Climbing & Camp",
+        "guideSection": "General Cool Places",
+        "guidePage": "p. 67",
+        "accessLevel": "Open / Public",
+        "highlights": "360-degree Ottawa NF forest panorama • 100+ ft rock climbing cliff with 10-ft overhang • Great hilltop camping & historic mine adit",
+        "directions": "From Houghton, take US-41 south/east 28.1 mi to M-38; turn right on M-38 west for 13.6 mi. Turn left on S Laird Rd for 5.7 mi, left on USFS Rd 2276 for 1.8 mi, then right on USFS Rd 2270 for 0.4 mi to road end. Climb the wooden staircase to the summit bald; massive climbing cliffs lie due east from the parking area.",
+        "notes": "Dramatic isolated basalt dome rising out of Ottawa National Forest along the North Country Trail corridor. Features a 100+ ft climbing cliff with a sheer 10-foot roof overhang halfway up (experienced technical climbers only) and unforgettable sunset camping.",
+        "gearTips": "Technical trad/sport climbing gear if climbing; headlamp for sunset descent down the stairs.",
+        "secondaryCoords": "",
+        "warning": "Sheer 100+ ft unfenced summit cliffs.",
+        "sourceCredit": "Adam's Adventure Guide (Michigan Upper Peninsula)",
+        "stateCode": "mi"
+      }
+    },
+    {
+      "type": "Feature",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          -88.336117,
+          46.793833
+        ]
+      },
+      "properties": {
+        "id": "mi-up-58-silver-river-falls",
+        "order": 64,
+        "title": "Silver River Falls",
+        "region": "South of Houghton",
+        "category": "WATERFALL",
+        "categoryLabel": "Waterfall",
+        "guideSection": "Waterfalls",
+        "guidePage": "p. 68",
+        "accessLevel": "Open / Public",
+        "highlights": "Two scenic slate-rock waterfalls • Easy Baraga State Forest day trip • Short trail from roadside parking",
+        "directions": "From Houghton, take US-41 south/east 32.4 mi to L'Anse; left on L'Anse Ave 0.2 mi, left on E Broad St 0.4 mi, right on Main St / Skanee Rd for 7.1 mi. Turn right on Silver Falls Rd and drive 0.7 mi to the parking area.",
+        "notes": "Features two cascades on the Silver River: a smaller drop right beside the parking area and a larger, multi-tiered cascade north of the lot down a short forest trail.",
+        "gearTips": "Easy add-on stop when driving out to Point Abbaye, Slate River, or Mt. Arvon.",
+        "secondaryCoords": "",
+        "warning": "",
+        "sourceCredit": "Adam's Adventure Guide (Michigan Upper Peninsula)",
+        "stateCode": "mi"
+      }
+    },
+    {
+      "type": "Feature",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          -88.249417,
+          46.778467
+        ]
+      },
+      "properties": {
+        "id": "mi-up-59-slate-mine",
+        "order": 65,
+        "title": "Arvon Slate Quarry (Slate Mine)",
+        "region": "South of Houghton",
+        "category": "RUINS_MINE",
+        "categoryLabel": "Historic Quarry & Camp",
+        "guideSection": "General Cool Places",
+        "guidePage": "p. 69",
+        "accessLevel": "4WD / High-Clearance",
+        "highlights": "Otherworldly moon-like mounds of giant dark slate slabs • Clear quarry lakes • Awesome secluded bonfire & camping spot",
+        "directions": "From Houghton, take US-41 south/east 32.4 mi to L'Anse; left on L'Anse Ave 0.2 mi, left on E Broad St 0.4 mi, right on Main St / Skanee Rd for 11.4 mi. Turn right on Arvon Rd just before the Slate River bridge and go 3.6 mi to a sharp right bend; continue STRAIGHT onto the dirt track for 0.3 mi to a split. Take the right fork through two deep mud puddles next to a swamp on the left, continuing 0.4 mi to the quarry on the left. The main camping area sits on the far side of the first quarry pond.",
+        "notes": "1870s–1880s Arvon roofing-slate quarry filled with towering piles of fractured slate ('looks like the moon') and flooded slate pits. Great secluded camping and photography destination.",
+        "gearTips": "4WD/high-clearance for the two swamp-side mud puddles; sturdy boots for razor-sharp slate.",
+        "secondaryCoords": "",
+        "warning": "Sharp loose slate piles and deep cold water-filled quarry pits; follow all state forest fire/safety regulations.",
+        "sourceCredit": "Adam's Adventure Guide (Michigan Upper Peninsula)",
+        "stateCode": "mi"
+      }
+    },
+    {
+      "type": "Feature",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          -88.25575,
+          46.83325
+        ]
+      },
+      "properties": {
+        "id": "mi-up-60-slate-river-lower",
+        "order": 66,
+        "title": "Slate River Falls (Lower) & Natural Waterslide",
+        "region": "South of Houghton",
+        "category": "WATERFALL",
+        "categoryLabel": "Waterfall & Waterslide",
+        "guideSection": "Waterfalls",
+        "guidePage": "p. 70",
+        "accessLevel": "Open / Public",
+        "highlights": "Endless slate-ledge waterfalls for 2 miles upriver • Natural rock waterslide dropping into a 7-ft deep pothole • Awesome peninsula camping",
+        "directions": "From Houghton, take US-41 south/east 32.4 mi to L'Anse; left on L'Anse Ave 0.2 mi, left on E Broad St 0.4 mi, right on Main St / Skanee Rd for 11.6 mi. Turn right onto a two-track just past the Slate River bridge (big mud puddle right at the turn — park anywhere along this track). Walk down to the river and wade/hike upstream ~2 miles (~1.3 mi upriver to the natural waterslide).",
+        "notes": "Pin marks the two-track parking area by the Slate River bridge. One of the UP's best river-walking adventures: endless terraced slate waterfalls lead ~1.3 mi upstream to a smooth natural rock waterslide ending in a 7-foot-deep plunge pothole. An upper two-track trail runs along the north hilltop (fast shortcut to the slide, but skips the lower falls). Great dispersed camping everywhere, especially on the peninsula formed by a sharp river bend ~1 mile upstream.",
+        "gearTips": "PACK STRAPPED WATER SANDALS! Dry bag and swimsuit strongly recommended.",
+        "secondaryCoords": "",
+        "warning": "Check plunge-pool depth for submerged branches/rocks before sliding; slick slate in high water.",
+        "sourceCredit": "Adam's Adventure Guide (Michigan Upper Peninsula)",
+        "stateCode": "mi"
+      }
+    },
+    {
+      "type": "Feature",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          -88.240683,
+          46.784717
+        ]
+      },
+      "properties": {
+        "id": "mi-up-61-slate-river-upper",
+        "order": 67,
+        "title": "Slate River Falls (Upper)",
+        "region": "South of Houghton",
+        "category": "WATERFALL",
+        "categoryLabel": "Waterfall & Camp",
+        "guideSection": "Waterfalls",
+        "guidePage": "p. 71",
+        "accessLevel": "Open / Public",
+        "highlights": "Scenic Slate Falls & popular riverside camp downstream • Rugged slate-bedrock creek wading • Off-the-beaten-path woods camping",
+        "directions": "From Houghton, take US-41 south/east 32.4 mi to L'Anse; left on L'Anse Ave 0.2 mi, left on E Broad St 0.4 mi, right on Main St / Skanee Rd for 11.4 mi. Turn right on Arvon Rd just before the Slate River bridge and drive 3.4 mi to the 'Slate Falls' arrow sign pointing left. Turn left and drive to the bridge; park there. Hike downstream for the main falls and riverside camp, or upstream for similar slate-gorge wading.",
+        "notes": "Pin marks the bridge parking area on the quiet upper reach of the Slate River just minutes from the Slate Quarry; hike downstream for the main falls and camp. For quieter dispersed camping: cross past the bridge, turn right on the first spur for ~0.5 mi, park, and walk west through the woods to the river.",
+        "gearTips": "PACK STRAPPED WATER SANDALS for wading the slate riverbed.",
+        "secondaryCoords": "",
+        "warning": "",
+        "sourceCredit": "Adam's Adventure Guide (Michigan Upper Peninsula)",
+        "stateCode": "mi"
+      }
+    },
+    {
+      "type": "Feature",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          -88.6899,
+          46.641967
+        ]
+      },
+      "properties": {
+        "id": "mi-up-62-sturgeon-river-gorge",
+        "order": 68,
+        "title": "Sturgeon River Gorge & Falls",
+        "region": "South of Houghton",
+        "category": "WATERFALL",
+        "categoryLabel": "Wilderness Gorge & Falls",
+        "guideSection": "Waterfalls",
+        "guidePage": "p. 72",
+        "accessLevel": "Open / Public",
+        "highlights": "Wilderness canyon waterfall inside Sturgeon River Gorge Wilderness • Amazing dark-sky stargazing • 1.4-mile day hike & camping",
+        "directions": "From Houghton, take US-41 south/east 28.1 mi to M-38; turn right on M-38 west for 3.1 mi. Turn left on Baraga Plains Rd for 3.1 mi, right on Clear Creek Rd for 10.8 mi to Forest Rd 193, then right on FR 193 for 0.6 mi to the parking area on the right. Walk back to the road for the Sturgeon River Falls trail sign and hike ~1.4 mi to the falls.",
+        "notes": "Deep forested canyon ('Grand Canyon of the Midwest') inside Ottawa National Forest's designated Sturgeon River Gorge Wilderness. Exceptional stargazing due to near-zero light pollution — Adam recommends staying past dark to catch shooting stars.",
+        "gearTips": "Sturdy boots for the steep switchback descent into the gorge; wilderness non-motorized rules apply.",
+        "secondaryCoords": "",
+        "warning": "",
+        "sourceCredit": "Adam's Adventure Guide (Michigan Upper Peninsula)",
+        "stateCode": "mi"
+      }
+    },
+    {
+      "type": "Feature",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          -88.675983,
+          47.070233
+        ]
+      },
+      "properties": {
+        "id": "mi-up-63-trimountain-hill",
+        "order": 69,
+        "title": "Trimountain Hill (Whealkate Bluff)",
+        "region": "South of Houghton",
+        "category": "OVERLOOK",
+        "categoryLabel": "4WD Overlook",
+        "guideSection": "General Cool Places",
+        "guidePage": "p. 73",
+        "accessLevel": "4WD / High-Clearance",
+        "highlights": "Elevated overlook of Houghton & Hancock • Challenging Jeep/4x4 rock-crawling hill • Quick evening campfire spot",
+        "directions": "From Houghton, take M-26 west 5.0 mi to downtown South Range and turn right on 4th St for 0.4 mi to road end. Turn right on Whealkate Ave (curves sharply left after 0.3 mi), go another 0.3 mi to a hilltop T-intersection, then take the left track ~0.3 mi to the summit.",
+        "notes": "Rough hilltop track above South Range prized by 4x4/Jeep drivers testing traction and suspension, with broad views back toward Houghton and Hancock. Note: Some basemaps show roads continuing past the hilltop — Adam notes those roads do not actually exist.",
+        "gearTips": "Capable 4WD/Jeep or hike up the final rough stretch on foot.",
+        "secondaryCoords": "",
+        "warning": "Very rough eroded track; verify private vs. public parcels at the summit.",
+        "sourceCredit": "Adam's Adventure Guide (Michigan Upper Peninsula)",
+        "stateCode": "mi"
+      }
+    },
+    {
+      "type": "Feature",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          -89.22945,
+          46.68785
+        ]
+      },
+      "properties": {
+        "id": "mi-up-64-victoria-dam",
+        "order": 70,
+        "title": "Victoria Dam (Ontonagon River)",
+        "region": "South of Houghton",
+        "category": "SCENIC",
+        "categoryLabel": "Historic Dam & Canyon",
+        "guideSection": "General Cool Places",
+        "guidePage": "p. 74–75",
+        "accessLevel": "Open / Public",
+        "highlights": "Towering dramatic concrete arch dam wedged in a red sandstone gorge • Riverbed rock scrambling below the canyon • Easy day trip",
+        "directions": "From Houghton, take M-26 west 37.9 mi, left to stay on M-26 toward Mass City 5.5 mi, straight onto US-45 through Rockland for 1.9 mi. Turn left on Elm St in Rockland and follow straight onto Victoria Dam Rd for 4.3 mi to the dam.",
+        "notes": "Adam calls it 'one of the coolest dams you will ever see' — a monumental curved dam towering between sheer red sandstone walls of the West Branch Ontonagon River. You can reach the dramatic boulder-strewn riverbed below by routing slightly downriver to bypass the steep cliffs.",
+        "gearTips": "Grippy footwear for mossy river boulders; pair with nearby Victoria Sauna & Historic Old Victoria.",
+        "secondaryCoords": "",
+        "warning": "HYDROELECTRIC SPILLWAY HAZARD: Water releases can flood the canyon riverbed rapidly without much warning — heed all utility sirens/signs.",
+        "sourceCredit": "Adam's Adventure Guide (Michigan Upper Peninsula)",
+        "stateCode": "mi"
+      }
+    },
+    {
+      "type": "Feature",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          -89.228083,
+          46.702933
+        ]
+      },
+      "properties": {
+        "id": "mi-up-65-victoria-sauna-shelter",
+        "order": 71,
+        "title": "Victoria Backcountry Sauna & NCT Shelter",
+        "region": "South of Houghton",
+        "category": "CAMP_TRAIL",
+        "categoryLabel": "Sauna & Trail Shelter",
+        "guideSection": "General Cool Places",
+        "guidePage": "p. 76",
+        "accessLevel": "Open / Public",
+        "highlights": "Authentic out-of-the-way backcountry wood-fired sauna • Rustic North Country Trail camping shelter • Nearby flowing roadside spring",
+        "directions": "From Houghton, take M-26 west 37.9 mi, left toward Mass City 5.5 mi, straight on US-45 for 1.9 mi, then left on Elm St in Rockland onto Victoria Dam Rd for 3.3 mi to the buildings on the west side of the road. Sauna: follow NCT west ~100 yd (last building on the left). Shelter: follow NCT north ~300 yd (on the right side of the trail).",
+        "notes": "Legendary UP North Country Trail hideaway just 1 mile north of Victoria Dam. Pack your own firewood and/or an axe (wood supply on site is hit-or-miss). Bonus: ~0.5 mi north along Victoria Dam Rd is signed 'Victoria Flowing Springs' pouring from a rusted pipe on the north side of the road.",
+        "gearTips": "Bring seasoned firewood, axe/hatchet, matches, towel, and water jugs for Victoria Flowing Springs.",
+        "secondaryCoords": "",
+        "warning": "Practice strict stove/fire safety and leave the sauna and shelter cleaner than you found them.",
+        "sourceCredit": "Adam's Adventure Guide (Michigan Upper Peninsula)",
+        "stateCode": "mi"
+      }
+    },
+    {
+      "type": "Feature",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          -86.626933,
+          46.415817
+        ]
+      },
+      "properties": {
+        "id": "mi-up-66a-tannery-falls",
+        "order": 72,
+        "title": "Tannery Falls",
+        "region": "Munising Area",
+        "category": "WATERFALL",
+        "categoryLabel": "Waterfall",
+        "guideSection": "Munising Area",
+        "guidePage": "p. 77–78",
+        "accessLevel": "Open / Public",
+        "highlights": "40-ft sandstone amphitheater waterfall you can walk behind • Tiny natural sandstone arch • Stunning frozen winter ice curtains",
+        "directions": "From the 3-way intersection in Munising, drive east on E Munising Ave (H-58) for 1.3 mi and turn left onto Washington St. Park along Washington St as close to E Munising Ave as legal, walk back to E Munising Ave, and walk north ~200 ft to the trailhead entering the woods on the east side. Follow the trail up the canyon to reach both Tannery Falls and Memorial Falls.",
+        "notes": "Tucked inside a hollowed-out yellow sandstone bowl right above Munising — you can stand directly behind the curtain of water. Make sure to visit twin Memorial Falls just 0.1 mi north along the same bluff; both transform into dramatic ice columns in winter.",
+        "gearTips": "Grippy boots (steep sandy/muddy canyon trail) and microspikes in winter.",
+        "secondaryCoords": "Memorial Falls (0.1 mi north): 46.417517, -86.627267 (N46 25.051 W86 37.636)",
+        "warning": "Steep wet sandstone steps and hanging winter ice.",
+        "sourceCredit": "Adam's Adventure Guide (Michigan Upper Peninsula)",
+        "stateCode": "mi"
+      }
+    },
+    {
+      "type": "Feature",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          -86.627267,
+          46.417517
+        ]
+      },
+      "properties": {
+        "id": "mi-up-66b-memorial-falls",
+        "order": 73,
+        "title": "Memorial Falls",
+        "region": "Munising Area",
+        "category": "WATERFALL",
+        "categoryLabel": "Waterfall",
+        "guideSection": "Munising Area",
+        "guidePage": "p. 77–78",
+        "accessLevel": "Open / Public",
+        "highlights": "Twin sandstone canyon waterfall just north of Tannery Falls • Walk-behind overhang • Spectacular winter ice formations",
+        "directions": "Park on Washington St near E Munising Ave (1.3 mi east of the 3-way intersection in Munising), walk ~200 ft north on E Munising Ave, and take the east-side wooded trail serving both Tannery Falls and Memorial Falls.",
+        "notes": "Paired with nearby Tannery Falls inside the Michigan Nature Association preserve above Munising — equally rewarding in summer green or frozen winter.",
+        "gearTips": "Sturdy hiking shoes; traction cleats recommended in winter.",
+        "secondaryCoords": "Tannery Falls (0.1 mi south): 46.415817, -86.626933 (N46 24.949 W86 37.616)",
+        "warning": "",
+        "sourceCredit": "Adam's Adventure Guide (Michigan Upper Peninsula)",
+        "stateCode": "mi"
+      }
+    },
+    {
+      "type": "Feature",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          -86.606417,
+          46.442433
+        ]
+      },
+      "properties": {
+        "id": "mi-up-67-sand-point-ice-caves",
+        "order": 74,
+        "title": "Sand Point Ice Caves (Munising Bluff)",
+        "region": "Munising Area",
+        "category": "SCENIC",
+        "categoryLabel": "Winter Ice Caves",
+        "guideSection": "Munising Area",
+        "guidePage": "p. 79–80",
+        "accessLevel": "Open / Public",
+        "highlights": "Glowing electric-blue winter ice curtains & caves • Sandstone bluff seepage frozen into towering ice walls • Pictured Rocks winter gem",
+        "directions": "From the 3-way intersection in Munising, drive east on E Munising Ave for 1.3 mi, turn left on Washington St for 0.5 mi, then turn right onto Sand Point Rd for 1.7 mi. The ice caves form along the sandstone bluff on the right (east) side of the road; park safely along the road and follow footprints into the woods below the bluff (GPS is approximate).",
+        "notes": "Seasonal winter wonder inside Pictured Rocks National Lakeshore where groundwater seeping from sandstone cliffs freezes into translucent glowing blue curtains and walk-behind caves. Adam's gear tip: bring crampons and an ice axe to move safely across steep blue ice aprons.",
+        "gearTips": "Crampons / microspikes, helmet, warm layers, and ice axe/trekking poles in winter.",
+        "secondaryCoords": "",
+        "warning": "WINTER ICE HAZARD: Overhead icicles and thawing curtains can shear off without warning, especially in late winter or warm spells.",
+        "sourceCredit": "Adam's Adventure Guide (Michigan Upper Peninsula)",
+        "stateCode": "mi"
+      }
+    }
+  ]
+}

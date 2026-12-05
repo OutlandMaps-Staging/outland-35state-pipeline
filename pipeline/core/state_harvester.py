@@ -1132,6 +1132,15 @@ async def _harvest_public_hunt(
             )
         temp_layer_paths[lname] = gj_path
 
+    # Optional state-specific curated overlay layers baked into `{st}_public_hunt.pmtiles`
+    # (remains OFF by default in the app until the user purposely selects it in Michigan Core Pack).
+    static_overlay_layers: dict[str, Path] = {}
+    if state_code == "mi":
+        mi_guide_path = Path(__file__).resolve().parents[2] / "catalog" / "mi_adventure_guide.json"
+        if mi_guide_path.exists():
+            temp_layer_paths["mi_adventure_guide"] = mi_guide_path
+            static_overlay_layers["mi_adventure_guide"] = mi_guide_path
+
     out_pmtiles = ready_dir / f"{state_code}_public_hunt.pmtiles"
     compile_info: dict[str, Any] = {}
     if build_pmtiles:
@@ -1143,8 +1152,9 @@ async def _harvest_public_hunt(
         )
 
     if cleanup_temp:
-        for tp in temp_layer_paths.values():
-            tp.unlink(missing_ok=True)
+        for lname, tp in temp_layer_paths.items():
+            if lname not in static_overlay_layers:
+                tp.unlink(missing_ok=True)
 
     return {
         "pmtiles_path": out_pmtiles if build_pmtiles else None,
@@ -1646,7 +1656,7 @@ async def build_state_core_async(
                 zoom_range={"minZoom": hdr["min_zoom"], "maxZoom": hdr["max_zoom"]},
                 tile_count=hdr["addressed_tiles"],
                 feature_count=sum(public_hunt_info["layer_counts"].values()),
-                vector_layers=list(PUBLIC_HUNT_LAYERS),
+                vector_layers=list(public_hunt_info["compile_info"].get("layers") or PUBLIC_HUNT_LAYERS),
                 pmtiles_verified=public_hunt_info["compile_info"].get("pmtiles_verified"),
             )
 
