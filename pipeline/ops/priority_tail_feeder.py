@@ -218,6 +218,7 @@ def get_pool_state(now: float) -> tuple[dict[str, int], dict[str, int], set[tupl
     """Return (pool_active_running, pool_total_committed, active_sat_parts, active_lidar_states)."""
     pool_running: dict[str, int] = {}
     pool_committed: dict[str, int] = {}
+    repo_has_queued_plan: dict[str, bool] = {}
     active_parts: set[tuple[str, str, int]] = set()
     active_lidar: set[str] = set()
 
@@ -226,6 +227,7 @@ def get_pool_state(now: float) -> tuple[dict[str, int], dict[str, int], set[tupl
         runs = [r for r in data.get("workflow_runs", []) if r.get("status") != "completed"]
         running_cnt = 0
         committed_cnt = 0
+        has_q_plan = False
 
         for r in runs:
             rid = int(r["id"])
@@ -242,6 +244,8 @@ def get_pool_state(now: float) -> tuple[dict[str, int], dict[str, int], set[tupl
 
             inp = 0
             que = 0
+            if not jobs:
+                has_q_plan = True
             for j in jobs:
                 jst = j.get("status")
                 if jst == "in_progress":
@@ -250,6 +254,8 @@ def get_pool_state(now: float) -> tuple[dict[str, int], dict[str, int], set[tupl
                     que += 1
                 if jst != "completed":
                     jn = str(j.get("name") or "")
+                    if jn == "plan":
+                        has_q_plan = True
                     if st_code:
                         m = PART_JOB_RE.search(jn)
                         if m:
@@ -266,17 +272,21 @@ def get_pool_state(now: float) -> tuple[dict[str, int], dict[str, int], set[tupl
             running_cnt += inp
             committed_cnt += (inp + que)
 
-        # Also account for very recently dispatched parts whose `plan` job hasn't spawned matrix jobs yet (4 min grace)
-        recent_for_repo = 0
-        for part_key, (ts, r_repo) in list(_RECENT_PARTS.items()):
-            if now - ts > 240:
-                del _RECENT_PARTS[part_key]
-                continue
-            if part_key not in active_parts and r_repo == repo:
-                recent_for_repo += 1
-
+        repo_has_queued_plan[repo] = has_q_plan
         pool_running[repo] = running_cnt
-        pool_committed[repo] = committed_cnt + recent_for_repo
+        pool_committed[repo] = committed_cnt
+
+    # Expire _RECENT_PARTS only once observed in active_parts, or after 20m if a plan is queued (4m otherwise)
+    for part_key, (ts, r_repo) in list(_RECENT_PARTS.items()):
+        if part_key in active_parts:
+            del _RECENT_PARTS[part_key]
+            continue
+        ttl = 1200 if repo_has_queued_plan.get(r_repo, False) else 240
+        if now - ts > ttl:
+            del _RECENT_PARTS[part_key]
+            continue
+        if r_repo in pool_committed:
+            pool_committed[r_repo] += 1
 
     return pool_running, pool_committed, active_parts, active_lidar
 
