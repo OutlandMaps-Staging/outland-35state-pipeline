@@ -15,24 +15,32 @@ Implements locked `docs/ARCHITECTURE.md` §3.3 & `catalog/sat_lidar_sources.json
 from __future__ import annotations
 
 import dataclasses
+import datetime
+import json
 import math
+import os
 import random
 import re
 import threading
 import time
+import urllib.parse
 from typing import Any
 
 import requests
 
 from pipeline.sat.guards import (
+    STAGING_BUCKET,
     assert_allowed_imagery_source,
     redact_secrets,
     validate_state_code,
 )
 
 MPC_STAC_SEARCH_URL = "https://planetarycomputer.microsoft.com/api/stac/v1/search"
-MPC_NAIP_SAS_URL = "https://planetarycomputer.microsoft.com/api/sas/v1/token/naip"
+# Direct Azure container endpoint returns 45-min SAS tokens (vs 15-min on /token/naip) and avoids STAC hop 502s.
+MPC_NAIP_SAS_URL = "https://planetarycomputer.microsoft.com/api/sas/v1/token/naipeuwest/naip"
+MPC_NAIP_SAS_FALLBACK_URL = "https://planetarycomputer.microsoft.com/api/sas/v1/token/naip"
 MPC_S2_SAS_URL = "https://planetarycomputer.microsoft.com/api/sas/v1/token/sentinel-2-l2a"
+MPC_SAS_R2_CACHE_PREFIX = "tmp/mpc_sas_cache"
 EARTH_SEARCH_STAC_URL = "https://earth-search.aws.element84.com/v1/search"
 USGS_IMAGERY_ONLY_TILE_URL = (
     "https://basemap.nationalmap.gov/arcgis/rest/services/USGSImageryOnly/MapServer/tile/{z}/{y}/{x}"
@@ -115,42 +123,133 @@ class ImageryRoute:
     notes: str | None = None
 
 
-class SasTokenManager:
-    """Thread-safe Microsoft Planetary Computer anonymous SAS token manager (zero API key)."""
+def _parse_sas_expiry_epoch(token: str) -> float:
+    """Extract Azure SAS `se=` UTC expiry timestamp (epoch seconds), or 0.0 if unparseable."""
+    try:
+        qs = urllib.parse.parse_qs(token.lstrip("?"))
+        se_list = qs.get("se")
+        if not se_list:
+            return 0.0
+        raw = se_list[0].strip()
+        if raw.endswith("Z"):
+            raw = raw[:-1] + "+00:00"
+        return datetime.datetime.fromisoformat(raw).timestamp()
+    except Exception:
+        return 0.0
 
-    def __init__(self, sas_url: str = MPC_NAIP_SAS_URL, refresh_sec: int = 1500) -> None:
+
+class SasTokenManager:
+    """Thread-safe Microsoft Planetary Computer anonymous SAS token manager (zero API key).
+
+    Uses the 45-minute container endpoint (`/token/naipeuwest/naip`) with automatic fallback to
+    `/token/naip` plus best-effort cross-runner token sharing via R2 `tmp/mpc_sas_cache/` so
+    40 concurrent GitHub runners never trigger MPC SAS rate-limit / HTTP 502 storms.
+    """
+
+    def __init__(self, sas_url: str = MPC_NAIP_SAS_URL, refresh_sec: int = 1800) -> None:
         self._sas_url = assert_allowed_imagery_source(sas_url)
+        self._fallback_urls: list[str] = [self._sas_url]
+        if "naip" in self._sas_url.lower():
+            for cand in (MPC_NAIP_SAS_URL, MPC_NAIP_SAS_FALLBACK_URL):
+                c_ok = assert_allowed_imagery_source(cand)
+                if c_ok not in self._fallback_urls:
+                    self._fallback_urls.append(c_ok)
+            self._r2_cache_key: str | None = f"{MPC_SAS_R2_CACHE_PREFIX}/naip.json"
+        else:
+            self._r2_cache_key = None
         self._refresh_sec = refresh_sec
         self._lock = threading.Lock()
         self._token = ""
         self._fetched_at = 0.0
+        self._expires_at = 0.0
+
+    def _is_token_fresh(self, now: float, min_remaining: float = 480.0) -> bool:
+        if not self._token:
+            return False
+        if self._expires_at > 0.0:
+            return (self._expires_at - now) >= min_remaining
+        return (now - self._fetched_at) < self._refresh_sec
+
+    def _try_load_r2_cache(self, now: float) -> str | None:
+        if not self._r2_cache_key or not os.environ.get("R2_ACCOUNT_ID"):
+            return None
+        try:
+            from pipeline.orchestrator import r2_sync
+
+            s3 = r2_sync.get_r2_client()
+            raw = s3.get_object(Bucket=STAGING_BUCKET, Key=self._r2_cache_key)["Body"].read()
+            payload = json.loads(raw.decode("utf-8"))
+            tok = str(payload.get("token") or "").lstrip("?")
+            exp = float(payload.get("expires_at") or _parse_sas_expiry_epoch(tok))
+            if tok and (exp - now) >= 600.0:
+                self._token = tok
+                self._fetched_at = now
+                self._expires_at = exp
+                return tok
+        except Exception:
+            pass
+        return None
+
+    def _try_save_r2_cache(self, tok: str, exp: float) -> None:
+        if not self._r2_cache_key or not os.environ.get("R2_ACCOUNT_ID"):
+            return
+        if exp <= 0.0 or (exp - time.time()) < 900.0:
+            return
+        try:
+            from pipeline.orchestrator import r2_sync
+
+            s3 = r2_sync.get_r2_client()
+            body = json.dumps({"token": tok, "expires_at": exp, "updated_at": time.time()}).encode("utf-8")
+            s3.put_object(
+                Bucket=STAGING_BUCKET,
+                Key=self._r2_cache_key,
+                Body=body,
+                ContentType="application/json",
+            )
+        except Exception:
+            pass
 
     def get_token(self, force: bool = False) -> str:
         with self._lock:
             now = time.time()
-            if not force and self._token and (now - self._fetched_at) < self._refresh_sec:
+            if not force and self._is_token_fresh(now):
                 return self._token
+
+            # Fast path: reuse freshly cached 45-min anonymous NAIP token from R2 (20ms, zero MPC load)
+            cached = self._try_load_r2_cache(now)
+            if cached and (not force or cached != self._token):
+                return cached
+
             last_err: Exception | None = None
             for attempt in range(30):
+                # Re-check R2 cache on retries in case another runner or feeder just refreshed it!
+                if attempt > 0 and (attempt % 2 == 0):
+                    cached = self._try_load_r2_cache(time.time())
+                    if cached:
+                        return cached
+                url = self._fallback_urls[attempt % len(self._fallback_urls)]
                 try:
                     resp = requests.get(
-                        self._sas_url,
+                        url,
                         headers={"User-Agent": USER_AGENT},
                         timeout=25,
                     )
                     if resp.status_code == 200:
                         tok = str(resp.json()["token"]).lstrip("?")
+                        exp = _parse_sas_expiry_epoch(tok)
                         self._token = tok
                         self._fetched_at = time.time()
+                        self._expires_at = exp
+                        self._try_save_r2_cache(tok, exp)
                         return tok
                     last_err = RuntimeError(f"HTTP {resp.status_code}")
                     ra = resp.headers.get("Retry-After")
                     if ra and ra.isdigit():
-                        time.sleep(min(60.0, float(ra)) + random.uniform(0.5, 4.0))
+                        time.sleep(min(45.0, float(ra)) + random.uniform(0.5, 3.0))
                         continue
                 except Exception as exc:
                     last_err = exc
-                backoff = min(45.0, 2.5 * (1.45 ** attempt)) + random.uniform(0.5, 5.0)
+                backoff = min(35.0, 2.0 * (1.4 ** attempt)) + random.uniform(0.5, 4.0)
                 time.sleep(backoff)
             raise RuntimeError(
                 f"Failed to obtain Planetary Computer SAS token from {self._sas_url}: "

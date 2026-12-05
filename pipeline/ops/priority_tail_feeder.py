@@ -16,6 +16,7 @@ Guarantees BOTH:
 """
 from __future__ import annotations
 
+import json
 import re
 import subprocess
 import sys
@@ -30,6 +31,7 @@ ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT))
 from pipeline.orchestrator import r2_sync
 from pipeline.sat import plan_state_sat
+from pipeline.sat.sources import MPC_NAIP_SAS_URL, _parse_sas_expiry_epoch
 from pipeline.lidar.engine import plan_state_lidar
 
 BUCKET = "outland-35state-staging"
@@ -58,6 +60,8 @@ TMP_GEO.mkdir(parents=True, exist_ok=True)
 
 _GH_TOKEN: str | None = None
 _PLAN_CACHE: dict[str, tuple[list[tuple[str, int, str]], list[str]]] = {}
+_PLAN_CACHE_FILE = TMP_GEO / "plan_cache_v1.json"
+_LAST_SAS_WARM: float = 0.0
 # Track recently dispatched parts while GitHub's ~45s `plan` job boots so we never double-dispatch:
 # (state, region, part_index) -> (dispatch_ts, repo)
 _RECENT_PARTS: dict[tuple[str, str, int], tuple[float, str]] = {}
@@ -65,6 +69,25 @@ _RECENT_LIDAR: dict[str, float] = {}
 _LIDAR_RETRIES: dict[str, int] = {}
 
 PART_JOB_RE = re.compile(r"stage-sat-part\s*\(\s*([^,\s]+)\s*,\s*(\d+)\s*,")
+
+
+def keep_mpc_naip_sas_warm(s3, now: float) -> None:
+    """Refresh 45-min public anonymous NAIP SAS token in R2 every 15 min from clean residential IP."""
+    global _LAST_SAS_WARM
+    if now - _LAST_SAS_WARM < 900.0:
+        return
+    try:
+        resp = requests.get(MPC_NAIP_SAS_URL, headers={"User-Agent": "OutlandMaps-35StateSatPipeline/1.0"}, timeout=15)
+        if resp.status_code == 200:
+            tok = str(resp.json()["token"]).lstrip("?")
+            exp = _parse_sas_expiry_epoch(tok)
+            body = json.dumps({"token": tok, "expires_at": exp, "updated_at": now}).encode("utf-8")
+            s3.put_object(Bucket=BUCKET, Key="tmp/mpc_sas_cache/naip.json", Body=body, ContentType="application/json")
+            _LAST_SAS_WARM = now
+            rem_min = max(0.0, (exp - now) / 60.0)
+            log(f"SAS-CACHE refreshed 45m NAIP token in R2 ({rem_min:.1f}m TTL) — 40 runners protected from HTTP 502!")
+    except Exception as exc:
+        log(f"WARN SAS-CACHE refresh failed: {exc}")
 
 
 def log(msg: str) -> None:
@@ -107,6 +130,13 @@ def gh_dispatch(repo: str, workflow: str, inputs: dict[str, str]) -> None:
 
 
 def get_state_plan(s3, st: str) -> tuple[list[tuple[str, int, str]], list[str]]:
+    if not _PLAN_CACHE and _PLAN_CACHE_FILE.exists():
+        try:
+            raw = json.loads(_PLAN_CACHE_FILE.read_text(encoding="utf-8"))
+            for k, v in raw.items():
+                _PLAN_CACHE[k] = ([(r, int(p), ly) for r, p, ly in v["sat"]], list(v["lid"]))
+        except Exception:
+            pass
     if st in _PLAN_CACHE:
         return _PLAN_CACHE[st]
 
@@ -148,6 +178,11 @@ def get_state_plan(s3, st: str) -> tuple[list[tuple[str, int, str]], list[str]]:
         if (b.get("output_filename") or b.get("filename") or b.get("name") or b.get("artifact"))
     ]
     _PLAN_CACHE[st] = (sat_parts, lblocks)
+    try:
+        dump = {k: {"sat": v[0], "lid": v[1]} for k, v in _PLAN_CACHE.items()}
+        _PLAN_CACHE_FILE.write_text(json.dumps(dump), encoding="utf-8")
+    except Exception:
+        pass
     return _PLAN_CACHE[st]
 
 
@@ -248,6 +283,7 @@ def get_pool_state(now: float) -> tuple[dict[str, int], dict[str, int], set[tupl
 
 def run_once(s3) -> bool:
     now = time.time()
+    keep_mpc_naip_sas_warm(s3, now)
     pool_running, pool_committed, active_parts, active_lidar = get_pool_state(now)
 
     # Effective in-flight set = live GitHub jobs + <4min recently dispatched parts
