@@ -819,8 +819,19 @@ class _SpatialCogIndex:
                     if c.id not in seen and bbox_intersects(bbox_ll, c.bbox):
                         seen.add(c.id)
                         hits.append(c)
-        # Prefer lowest cloud score (for S2), newest year (for NAIP partial-year compositing), lowest GSD.
-        hits.sort(key=lambda c: (c.cloud_cover, -c.year, c.gsd, c.id))
+        # Prefer lowest cloud score (for S2), newest year (for NAIP), finest GSD, and HIGHEST
+        # overlap area with this super-tile so full-coverage quads always run BEFORE 300m edge collars!
+        tw = max(1e-9, e - w)
+        th = max(1e-9, n - s)
+        tile_area = tw * th
+
+        def _overlap_frac(c: CogAsset) -> float:
+            cw, cs, ce, cn = c.bbox
+            ow = max(0.0, min(e, ce) - max(w, cw))
+            oh = max(0.0, min(n, cn) - max(s, cs))
+            return (ow * oh) / tile_area
+
+        hits.sort(key=lambda c: (c.cloud_cover, -c.year, c.gsd, -round(_overlap_frac(c), 3), c.id))
         return hits
 
 
@@ -915,9 +926,9 @@ def _render_supertile_canvas(
         if write_mask.any():
             canvas[write_mask] = rgb[write_mask]
             filled |= write_mask
-        # Avoid downloading a 2nd/3rd/4th COG just to fill isolated dark shadow pixels (0,0,0)
-        # when the primary newest COG already covers 100% of the super-tile extent!
-        if full_cover and float(filled.mean()) >= 0.995:
+        # Avoid downloading extra prior-cycle COGs just to fill isolated dark shadow pixels (0,0,0)
+        # once >=99.5% of the super-tile is already populated (whether from 1 full quad or 2 seam quads)!
+        if float(filled.mean()) >= 0.995:
             break
 
     return canvas, filled, had_transient_err
