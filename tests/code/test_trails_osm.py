@@ -1,0 +1,543 @@
+"""Unit and end-to-end PBF integration tests for Pure-ODbL OSM Trails ETL (`osm_builder.py`)."""
+
+from __future__ import annotations
+
+import json
+import sqlite3
+import tempfile
+import unittest
+from pathlib import Path
+
+import osmium
+from shapely.geometry import LineString, Polygon, mapping, shape
+
+from pipeline.trails_rec.common_trails import (
+    CANONICAL_MTB_DIFFICULTIES,
+    CANONICAL_VEHICLE_CLASSES,
+    r2_target_for_state,
+)
+from pipeline.trails_rec.osm_builder import (
+    apply_spatial_masks,
+    build_osm_search_rows,
+    build_state_osm_pack,
+    classify_mtb_way,
+    classify_ohv_way,
+    classify_poi_tags,
+    enrich_and_dedupe_pois,
+    extract_osm_from_pbf,
+    is_osm_nps_tags,
+    is_osm_wilderness_tags,
+    parse_mtb_difficulty,
+)
+from tests.code.validators import validate_pmtiles
+
+
+class TestMtbClassificationAndHardExclusions(unittest.TestCase):
+    def test_hard_exclusions_dropped(self) -> None:
+        banned_cases = [
+            # Golf cart paths / courses (even if bicycle=yes or mtb:scale:imba set!)
+            {"highway": "path", "golf": "cartpath", "bicycle": "yes", "surface": "dirt"},
+            {"highway": "path", "leisure": "golf_course", "mtb:scale:imba": "1", "surface": "dirt"},
+            {"highway": "path", "golf_cart": "yes", "bicycle": "designated", "surface": "gravel"},
+            # Paved surfaces
+            {"highway": "path", "bicycle": "designated", "surface": "asphalt"},
+            {"highway": "path", "bicycle": "yes", "surface": "concrete"},
+            {"highway": "path", "mtb:scale:imba": "0", "surface": "paved"},
+            {"highway": "path", "mtb:scale": "1", "surface": "paving_stones"},
+            {"highway": "track", "mtb": "designated", "surface": "cobblestone"},
+            # Informal / social rogue paths
+            {"highway": "path", "bicycle": "yes", "informal": "yes", "surface": "dirt"},
+            {"highway": "path", "mtb:scale:imba": "2", "informal": "yes", "surface": "dirt"},
+            {"highway": "path", "bicycle": "designated", "trail_visibility": "bad", "surface": "dirt"},
+            # Bike banned / dismount / private
+            {"highway": "path", "bicycle": "no", "surface": "dirt"},
+            {"highway": "path", "bicycle": "dismount", "surface": "dirt"},
+            {"highway": "path", "bicycle": "private", "surface": "dirt"},
+            {"highway": "path", "mtb": "no", "mtb:scale:imba": "1", "surface": "dirt"},
+            # Restricted / private access
+            {"highway": "path", "bicycle": "yes", "access": "private", "surface": "dirt"},
+            {"highway": "path", "mtb:scale:imba": "1", "access": "no", "surface": "dirt"},
+            {"highway": "path", "bicycle": "designated", "access": "customers", "surface": "dirt"},
+            {"highway": "path", "bicycle": "designated", "access": "permissive_private", "surface": "dirt"},
+            # Urban footways / sidewalks / cycleways without mtb:scale* or route=mtb
+            {"highway": "footway", "bicycle": "yes", "surface": "dirt"},
+            {"highway": "sidewalk", "bicycle": "designated", "surface": "gravel"},
+            {"highway": "cycleway", "bicycle": "designated", "surface": "gravel"},
+            # Untagged path (no bicycle=yes/designated, no mtb, no scale, no rel)
+            {"highway": "path", "surface": "dirt", "name": "Deer Track"},
+            # Unreviewed TIGER track without explicit MTB scale
+            {"highway": "track", "bicycle": "yes", "tiger:reviewed": "no", "surface": "dirt"},
+        ]
+        for tags in banned_cases:
+            with self.subTest(tags=tags):
+                self.assertIsNone(classify_mtb_way(tags, state_code="co"))
+
+    def test_cycleway_with_explicit_mtb_scale_and_unpaved_kept(self) -> None:
+        ok = classify_mtb_way(
+            {"highway": "cycleway", "mtb:scale:imba": "1", "surface": "dirt", "name": "Dirt Flow"},
+            state_code="co",
+        )
+        self.assertIsNotNone(ok)
+        assert ok is not None
+        self.assertEqual(ok["difficulty"], "blue")
+        self.assertEqual(ok["difficultySource"], "osm_imba")
+        self.assertEqual(ok["sourceLicense"], "ODbL 1.0")
+        self.assertEqual(ok["source"], "osm")
+        self.assertEqual(ok["agency"], "OpenStreetMap")
+
+        # Same cycleway with paved surface MUST be dropped!
+        self.assertIsNone(
+            classify_mtb_way(
+                {"highway": "cycleway", "mtb:scale:imba": "1", "surface": "asphalt"},
+                state_code="co",
+            )
+        )
+
+    def test_imba_and_sts_difficulty_mapping_and_zero_fabrication(self) -> None:
+        # Exact IMBA mapping per contract #226
+        self.assertEqual(parse_mtb_difficulty({"mtb:scale:imba": "0"}), ("green", "osm_imba"))
+        self.assertEqual(parse_mtb_difficulty({"mtb:scale:imba": "1"}), ("blue", "osm_imba"))
+        self.assertEqual(parse_mtb_difficulty({"mtb:scale:imba": "2"}), ("black", "osm_imba"))
+        self.assertEqual(parse_mtb_difficulty({"mtb:scale:imba": "3"}), ("double_black", "osm_imba"))
+        self.assertEqual(parse_mtb_difficulty({"mtb:scale:imba": "4"}), ("double_black", "osm_imba"))
+
+        # Exact STS fallback mapping
+        self.assertEqual(parse_mtb_difficulty({"mtb:scale": "0"}), ("green", "osm_scale"))
+        self.assertEqual(parse_mtb_difficulty({"mtb:scale": "1+"}), ("blue", "osm_scale"))
+        self.assertEqual(parse_mtb_difficulty({"mtb:scale": "2-"}), ("black", "osm_scale"))
+        for v in ("3", "4", "5", "6"):
+            self.assertEqual(parse_mtb_difficulty({"mtb:scale": v}), ("double_black", "osm_scale"))
+
+        # Priority: IMBA overrides STS
+        self.assertEqual(
+            parse_mtb_difficulty({"mtb:scale:imba": "1", "mtb:scale": "3"}),
+            ("blue", "osm_imba"),
+        )
+
+        # ZERO fabrication: steep/scary named unrated trail stays strictly "unrated"!
+        unrated = classify_mtb_way(
+            {
+                "highway": "path",
+                "bicycle": "designated",
+                "surface": "rock",
+                "incline": "-22%",
+                "sac_scale": "demanding_mountain_hiking",
+                "name": "Double Black Extreme Chute",
+            },
+            state_code="mt",
+        )
+        self.assertIsNotNone(unrated)
+        assert unrated is not None
+        self.assertEqual(unrated["difficulty"], "unrated")
+        self.assertEqual(unrated["difficultySource"], "unrated")
+        self.assertIn(unrated["difficulty"], CANONICAL_MTB_DIFFICULTIES)
+
+    def test_direction_and_ebike_and_route_mtb_relation(self) -> None:
+        dh = classify_mtb_way(
+            {
+                "highway": "path",
+                "mtb:scale:imba": "2",
+                "oneway:bicycle": "-1",
+                "incline": "down",
+                "e-bike": "class1",
+                "surface": "dirt",
+                "name": "Jump Line",
+            },
+            rel_info={"trailSystem": "Bentonville Slaughter Pen", "imba": "", "scale": ""},
+            state_code="ar",
+        )
+        assert dh is not None
+        self.assertEqual(dh["direction"], "downhill_only")
+        self.assertTrue(dh["_reverse"])
+        self.assertTrue(dh["ebikeAllowed"])
+        self.assertEqual(dh["trailSystem"], "Bentonville Slaughter Pen")
+        self.assertEqual(dh["stateCode"], "ar")
+
+
+class TestOhvTrespassGateAndVehicleClasses(unittest.TestCase):
+    def test_zero_unfiltered_tracks_and_trespass_hard_exclusions(self) -> None:
+        banned_cases = [
+            # Unfiltered highway=track (NO explicit OHV intent) — MUST DROP!
+            {"highway": "track", "surface": "dirt", "tracktype": "grade4", "name": "Ranch Road"},
+            {"highway": "track", "surface": "gravel", "motor_vehicle": "yes"},
+            # Unreviewed 2007 TIGER line — MUST DROP even with 4wd_only / atv!
+            {"highway": "track", "4wd_only": "yes", "tiger:reviewed": "no", "surface": "dirt"},
+            {"highway": "track", "atv": "designated", "tiger:reviewed": "no", "surface": "dirt"},
+            # Private / restricted / forestry / agricultural / permissive / customers access
+            {"highway": "track", "atv": "yes", "access": "private", "surface": "dirt"},
+            {"highway": "track", "4wd_only": "yes", "access": "no", "surface": "dirt"},
+            {"highway": "track", "atv": "designated", "access": "forestry", "surface": "dirt"},
+            {"highway": "track", "4wd_only": "yes", "access": "agricultural", "surface": "dirt"},
+            {"highway": "track", "atv": "yes", "access": "permissive", "surface": "dirt"},
+            {"highway": "track", "atv": "yes", "access": "customers", "surface": "dirt"},
+            {"highway": "track", "4wd_only": "yes", "motor_vehicle": "private", "surface": "dirt"},
+            # Paved surface or highway road
+            {"highway": "track", "atv": "yes", "surface": "asphalt"},
+            {"highway": "residential", "4wd_only": "yes", "surface": "dirt"},
+            # Copyrighted/leased WV Hatfield-McCoy lines excluded
+            {"highway": "track", "atv": "designated", "name": "Hatfield-McCoy Trail 12", "surface": "dirt"},
+        ]
+        for tags in banned_cases:
+            with self.subTest(tags=tags):
+                self.assertIsNone(classify_ohv_way(tags, state_code="wv"))
+
+    def test_five_canonical_vehicle_classes(self) -> None:
+        # 1. highway_4x4
+        r1 = classify_ohv_way({"highway": "track", "4wd_only": "yes", "surface": "rock", "name": "Black Bear"}, state_code="co")
+        assert r1 is not None
+        self.assertEqual(r1["vehicleClass"], "highway_4x4")
+        self.assertEqual(r1["routeType"], "road")
+
+        # 2. all_vehicles
+        r2 = classify_ohv_way(
+            {"highway": "track", "motor_vehicle": "designated", "surface": "dirt", "name": "Forest Spur"},
+            state_code="mt",
+        )
+        assert r2 is not None
+        self.assertEqual(r2["vehicleClass"], "all_vehicles")
+
+        # 3. utv_sxs
+        r3 = classify_ohv_way(
+            {"highway": "track", "atv": "designated", "maxwidth": '64"', "surface": "dirt", "name": "Side-by-Side Loop"},
+            state_code="ut",
+        )
+        assert r3 is not None
+        self.assertEqual(r3["vehicleClass"], "utv_sxs")
+
+        # 4. atv_50
+        r4 = classify_ohv_way(
+            {"highway": "path", "atv": "designated", "maxwidth": '50"', "surface": "dirt", "name": "Pipestone 50"},
+            state_code="mt",
+        )
+        assert r4 is not None
+        self.assertEqual(r4["vehicleClass"], "atv_50")
+        self.assertEqual(r4["routeType"], "trail")
+
+        # 5. moto_singletrack
+        r5 = classify_ohv_way(
+            {"highway": "path", "motorcycle": "designated", "atv": "no", "surface": "dirt", "name": "Singletrack 42"},
+            state_code="id",
+        )
+        assert r5 is not None
+        self.assertEqual(r5["vehicleClass"], "moto_singletrack")
+        self.assertEqual(r5["routeType"], "trail")
+
+        for rec in (r1, r2, r3, r4, r5):
+            self.assertIn(rec["vehicleClass"], CANONICAL_VEHICLE_CLASSES)
+            self.assertEqual(rec["source"], "osm")
+            self.assertEqual(rec["agency"], "OpenStreetMap")
+            self.assertEqual(rec["sourceLicense"], "ODbL 1.0")
+
+
+class TestPoiExclusionsAndSpatialMasks(unittest.TestCase):
+    def test_hazard_mines_and_private_pois_hard_excluded(self) -> None:
+        banned = [
+            {"man_made": "adit", "name": "Old Silver Adit", "tourism": "viewpoint"},
+            {"man_made": "mineshaft", "name": "Deep Shaft", "highway": "trailhead"},
+            {"historic": "mine", "name": "Copper Mine", "tourism": "viewpoint"},
+            {"tourism": "viewpoint", "name": "Collapsed Mill", "abandoned": "yes"},
+            {"tourism": "viewpoint", "name": "Stone Ruins", "ruins": "yes"},
+            {"tourism": "camp_site", "name": "Backyard Tent", "access": "private"},
+            {"tourism": "camp_site", "name": "Members Only", "access": "customers"},
+            {"natural": "hot_spring", "name": "Private Resort Pool", "access": "no"},
+            {"tourism": "camp_pitch", "name": "Site 14"},
+            {"amenity": "bench", "name": "Park Bench"},
+        ]
+        for tags in banned:
+            with self.subTest(tags=tags):
+                self.assertIsNone(classify_poi_tags(tags, state_code="mt"))
+
+    def test_valid_natural_pois_and_categories(self) -> None:
+        wf = classify_poi_tags({"waterway": "waterfall", "name": "Morrell Falls"}, state_code="mt")
+        assert wf is not None
+        self.assertEqual(wf["category"], "waterfall")
+        self.assertEqual(wf["accessType"], "public_free")
+        self.assertEqual(wf["sourceLicense"], "ODbL 1.0")
+
+        hs = classify_poi_tags({"natural": "hot_spring", "name": "Jerry Johnson Hot Springs"}, state_code="id")
+        assert hs is not None
+        self.assertEqual(hs["category"], "hot_spring")
+        self.assertTrue(len(hs["description"]) > 10)
+
+        cg = classify_poi_tags(
+            {"tourism": "camp_site", "name": "Pine Creek Campground", "fee": "yes", "caravans": "yes"},
+            state_code="co",
+        )
+        assert cg is not None
+        self.assertEqual(cg["category"], "campground")
+        self.assertEqual(cg["accessType"], "public_fee")
+        self.assertTrue(cg["trailerParking"])
+        self.assertTrue(cg["camping"])
+
+    def test_wilderness_and_nps_spatial_clipping(self) -> None:
+        wild_poly = Polygon([(-114.0, 47.0), (-113.8, 47.0), (-113.8, 47.2), (-114.0, 47.2)])
+        nps_poly = Polygon([(-113.5, 47.0), (-113.3, 47.0), (-113.3, 47.2), (-113.5, 47.2)])
+
+        # Tag detectors
+        self.assertTrue(is_osm_wilderness_tags({"boundary": "protected_area", "protect_class": "1b"}))
+        self.assertTrue(is_osm_wilderness_tags({"leisure": "nature_reserve", "name": "Bob Marshall Wilderness"}))
+        self.assertFalse(is_osm_wilderness_tags({"leisure": "nature_reserve", "name": "Knoxville Urban Wilderness"}))
+        self.assertTrue(is_osm_nps_tags({"boundary": "national_park", "name": "Glacier National Park"}))
+        self.assertFalse(is_osm_nps_tags({"boundary": "national_park", "name": "Brown County State Park"}))
+
+        mtb_in = [
+            # Completely inside Wilderness -> MUST DROP
+            {
+                "type": "Feature",
+                "geometry": mapping(LineString([(-113.95, 47.05), (-113.85, 47.15)])),
+                "properties": classify_mtb_way({"highway": "path", "mtb:scale:imba": "1", "surface": "dirt"}, state_code="mt"),
+            },
+            # Crossing Wilderness border -> MUST CLIP strictly outside Wilderness
+            {
+                "type": "Feature",
+                "geometry": mapping(LineString([(-114.10, 47.10), (-113.90, 47.10)])),
+                "properties": classify_mtb_way({"highway": "path", "bicycle": "yes", "surface": "dirt", "name": "Border Trail"}, state_code="mt"),
+            },
+            # Inside NPS with ONLY bicycle=yes (not designated, no mtb:scale*) -> MUST DROP
+            {
+                "type": "Feature",
+                "geometry": mapping(LineString([(-113.45, 47.05), (-113.35, 47.15)])),
+                "properties": classify_mtb_way({"highway": "path", "bicycle": "yes", "surface": "dirt", "name": "NPS Footpath"}, state_code="mt"),
+            },
+            # Inside NPS with explicit bicycle=designated -> KEPT
+            {
+                "type": "Feature",
+                "geometry": mapping(LineString([(-113.45, 47.06), (-113.35, 47.16)])),
+                "properties": classify_mtb_way({"highway": "path", "bicycle": "designated", "surface": "gravel", "name": "NPS Designated Bike"}, state_code="mt"),
+            },
+        ]
+        ohv_in = [
+            # Unlicensed ATV inside NPS -> MUST DROP
+            {
+                "type": "Feature",
+                "geometry": mapping(LineString([(-113.45, 47.05), (-113.35, 47.15)])),
+                "properties": classify_ohv_way({"highway": "path", "atv": "designated", "surface": "dirt"}, state_code="mt"),
+            },
+            # Street-legal 4WD road inside NPS -> KEPT
+            {
+                "type": "Feature",
+                "geometry": mapping(LineString([(-113.45, 47.07), (-113.35, 47.17)])),
+                "properties": classify_ohv_way({"highway": "track", "4wd_only": "yes", "surface": "dirt", "name": "White Rim"}, state_code="ut"),
+            },
+        ]
+
+        c_mtb, c_ohv, _ = apply_spatial_masks(
+            mtb_in, ohv_in, [], wilderness_polys=[wild_poly], nps_polys=[nps_poly]
+        )
+        names_mtb = [f["properties"]["name"] for f in c_mtb]
+        self.assertEqual(names_mtb, ["Border Trail", "NPS Designated Bike"])
+        # Clipped Border Trail must have ZERO interior overlap with Wilderness
+        clipped_geom = shape(c_mtb[0]["geometry"])
+        self.assertLess(clipped_geom.intersection(wild_poly).length, 1e-6)
+        # Internal keys stripped
+        for f in c_mtb:
+            self.assertFalse(any(k.startswith("_") for k in f["properties"]))
+
+        names_ohv = [f["properties"]["name"] for f in c_ohv]
+        self.assertEqual(names_ohv, ["White Rim"])
+
+
+class TestEndToEndSyntheticPbfAndArtifacts(unittest.TestCase):
+    def test_synthetic_pbf_to_pmtiles_and_fts5_search_db(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            tdir = Path(tmp)
+            pbf = tdir / "synthetic.osm.pbf"
+
+            # Build a real synthetic .osm.pbf with valid & banned features
+            writer = osmium.SimpleWriter(str(pbf))
+            nodes = [
+                # Valid MTB IMBA Blue singletrack (outside Wilderness)
+                (1, -114.05, 46.85), (2, -114.04, 46.86),
+                # Unrated bike-legal dirt path
+                (3, -114.03, 46.85), (4, -114.02, 46.86),
+                # Golf cart path (MUST DROP)
+                (5, -114.06, 46.85), (6, -114.06, 46.86),
+                # Paved greenway (MUST DROP)
+                (7, -114.07, 46.85), (8, -114.07, 46.86),
+                # Unfiltered highway=track (MUST DROP)
+                (9, -114.08, 46.85), (10, -114.08, 46.86),
+                # TIGER unreviewed 4wd_only (MUST DROP)
+                (11, -114.09, 46.85), (12, -114.09, 46.86),
+                # Valid 50" ATV trail
+                (13, -114.01, 46.85), (14, -114.00, 46.86),
+                # OSM Wilderness polygon ring (46.90..46.95, -114.10..-114.00)
+                (20, -114.10, 46.90), (21, -114.00, 46.90), (22, -114.00, 46.95), (23, -114.10, 46.95),
+                # Trail INSIDE Wilderness (MUST DROP)
+                (24, -114.06, 46.91), (25, -114.04, 46.94),
+            ]
+            for nid, lon, lat in nodes:
+                writer.add_node(osmium.osm.mutable.Node(id=nid, location=(lon, lat)))
+
+            # Valid & banned POI nodes
+            writer.add_node(
+                osmium.osm.mutable.Node(
+                    id=100, location=(-114.05, 46.85),
+                    tags={"highway": "trailhead", "name": "Rattlesnake Trailhead"},
+                )
+            )
+            writer.add_node(
+                osmium.osm.mutable.Node(
+                    id=101, location=(-114.02, 46.87),
+                    tags={"waterway": "waterfall", "name": "Lolo Falls"},
+                )
+            )
+            writer.add_node(
+                osmium.osm.mutable.Node(
+                    id=102, location=(-114.03, 46.87),
+                    tags={"man_made": "adit", "tourism": "viewpoint", "name": "Hazard Mine Adit"},
+                )
+            )
+            writer.add_node(
+                osmium.osm.mutable.Node(
+                    id=103, location=(-114.04, 46.87),
+                    tags={"tourism": "camp_site", "access": "private", "name": "Private Backyard Camp"},
+                )
+            )
+
+            # Ways
+            writer.add_way(
+                osmium.osm.mutable.Way(
+                    id=201, nodes=[1, 2],
+                    tags={"highway": "path", "mtb:scale:imba": "1", "surface": "dirt", "name": "Woods Gulch"},
+                )
+            )
+            writer.add_way(
+                osmium.osm.mutable.Way(
+                    id=202, nodes=[3, 4],
+                    tags={"highway": "path", "bicycle": "yes", "surface": "dirt", "name": "Unrated Ridge"},
+                )
+            )
+            writer.add_way(
+                osmium.osm.mutable.Way(
+                    id=203, nodes=[5, 6],
+                    tags={"highway": "path", "golf": "cartpath", "bicycle": "yes", "name": "Hole 9 Cartpath"},
+                )
+            )
+            writer.add_way(
+                osmium.osm.mutable.Way(
+                    id=204, nodes=[7, 8],
+                    tags={"highway": "path", "bicycle": "designated", "surface": "asphalt", "name": "Paved Path"},
+                )
+            )
+            writer.add_way(
+                osmium.osm.mutable.Way(
+                    id=205, nodes=[9, 10],
+                    tags={"highway": "track", "surface": "dirt", "name": "Unfiltered Track"},
+                )
+            )
+            writer.add_way(
+                osmium.osm.mutable.Way(
+                    id=206, nodes=[11, 12],
+                    tags={"highway": "track", "4wd_only": "yes", "tiger:reviewed": "no", "name": "TIGER Track"},
+                )
+            )
+            writer.add_way(
+                osmium.osm.mutable.Way(
+                    id=207, nodes=[13, 14],
+                    tags={"highway": "path", "atv": "designated", "maxwidth": '50"', "surface": "dirt", "name": "ATV Loop 50"},
+                )
+            )
+            writer.add_way(
+                osmium.osm.mutable.Way(
+                    id=208, nodes=[20, 21, 22, 23, 20],
+                    tags={"boundary": "protected_area", "protect_class": "1b", "name": "Test Wilderness"},
+                )
+            )
+            writer.add_way(
+                osmium.osm.mutable.Way(
+                    id=209, nodes=[24, 25],
+                    tags={"highway": "path", "mtb:scale:imba": "2", "surface": "dirt", "name": "Illegal Wilderness Trail"},
+                )
+            )
+            writer.close()
+
+            extracted = extract_osm_from_pbf(pbf, state_code="mt")
+            out_dir = tdir / "out"
+            stats_dir = tdir / "stats"
+            stats = build_state_osm_pack(
+                "mt",
+                extracted["mtb_trails"],
+                extracted["ohv_trails"],
+                extracted["riding_destinations"],
+                wilderness_polys=extracted["osm_wilderness_polys"],
+                nps_polys=extracted["osm_nps_polys"],
+                out_dir=out_dir,
+                stats_dir=stats_dir,
+                upload=False,
+                delete_local_after_upload=False,
+            )
+
+            # Verify exact surviving feature counts (all banned & wilderness features eliminated!)
+            self.assertEqual(stats["state"], "mt")
+            self.assertEqual(stats["mtbSegments"], 2)
+            self.assertEqual(stats["mtbRatedSegments"], 1)  # Only Woods Gulch rated; Unrated Ridge stays unrated!
+            self.assertEqual(stats["ohvSegments"], 1)       # Only ATV Loop 50 survives!
+            self.assertEqual(stats["destinationCount"], 2)  # Trailhead + Waterfall; mine & private camp dropped!
+            self.assertIn(stats["mtbTier"], ("A", "B", "C"))
+
+            # Verify PMTiles v3 binary validity
+            pm_path = out_dir / "mt" / "mt_trails_osm.pmtiles"
+            self.assertTrue(pm_path.is_file())
+            vres = validate_pmtiles(
+                pm_path,
+                expected_tile_type="mvt",
+                require_clustered=True,
+                expected_min_zoom=7,
+                expected_max_zoom=14,
+                required_vector_layers=("mtb_trails", "ohv_trails", "riding_destinations"),
+            )
+            self.assertTrue(vres.ok, f"PMTiles validation errors: {vres.errors}")
+
+            # Verify SQLite FTS5 integrity & pure-ODbL rows
+            db_path = out_dir / "mt" / "mt_trails_osm_search.db"
+            self.assertTrue(db_path.is_file())
+            self.assertFalse(db_path.with_name(db_path.name + "-wal").exists())
+            conn = sqlite3.connect(f"file:{db_path}?mode=ro", uri=True)
+            try:
+                self.assertEqual(conn.execute("PRAGMA integrity_check;").fetchone()[0], "ok")
+                rows = conn.execute("SELECT title, kind FROM places ORDER BY title").fetchall()
+                titles = {r[0] for r in rows}
+                kinds = dict(rows)
+                self.assertIn("Woods Gulch", titles)
+                self.assertIn("Unrated Ridge", titles)
+                self.assertIn("ATV Loop 50", titles)
+                self.assertIn("Lolo Falls", titles)
+                self.assertIn("Rattlesnake Trailhead", titles)
+                # Trailhead next to Woods Gulch auto-upgraded to MTB_TRAILHEAD!
+                self.assertEqual(kinds["Rattlesnake Trailhead"], "MTB_TRAILHEAD")
+                self.assertEqual(kinds["Lolo Falls"], "WATERFALL")
+                self.assertEqual(kinds["Woods Gulch"], "MTB_TRAIL")
+                self.assertEqual(kinds["ATV Loop 50"], "OHV_TRAIL")
+                # Banned items strictly absent
+                for forbidden in ("Hole 9 Cartpath", "Paved Path", "Unfiltered Track", "TIGER Track", "Illegal Wilderness Trail", "Hazard Mine Adit", "Private Backyard Camp"):
+                    self.assertNotIn(forbidden, titles)
+                # FTS5 MATCH works
+                fts_hits = conn.execute(
+                    "SELECT p.title FROM places p JOIN places_fts f ON p.id = f.rowid WHERE places_fts MATCH 'Woods'"
+                ).fetchall()
+                self.assertEqual([h[0] for h in fts_hits], ["Woods Gulch"])
+            finally:
+                conn.close()
+
+            # Verify stats JSON contract
+            stats_path = stats_dir / "mt_osm.json"
+            self.assertTrue(stats_path.is_file())
+            loaded = json.loads(stats_path.read_text(encoding="utf-8"))
+            for key in ("state", "pmtiles", "searchDb", "mtbSegments", "mtbRatedSegments", "ohvSegments", "destinationCount", "mtbTier"):
+                self.assertIn(key, loaded)
+            self.assertEqual(loaded["pmtiles"]["name"], "mt_trails_osm.pmtiles")
+            self.assertEqual(loaded["searchDb"]["name"], "mt_trails_osm_search.db")
+            self.assertEqual(len(loaded["pmtiles"]["sha256"]), 64)
+            self.assertEqual(len(loaded["searchDb"]["sha256"]), 64)
+
+    def test_r2_routing_matches_worker_contract(self) -> None:
+        self.assertEqual(r2_target_for_state("mt", "mt_trails_osm.pmtiles"), ("outland-mt-packs", "mt_trails_osm.pmtiles"))
+        self.assertEqual(r2_target_for_state("co", "co_trails_osm_search.db"), ("outland-co-packs", "co_trails_osm_search.db"))
+        self.assertEqual(
+            r2_target_for_state("ca", "ca_trails_osm.pmtiles"),
+            ("outland-35state-staging", "states/ca/ready/ca_trails_osm.pmtiles"),
+        )
+
+
+if __name__ == "__main__":
+    unittest.main()

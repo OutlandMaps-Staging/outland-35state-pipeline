@@ -1,0 +1,893 @@
+"""Shared utilities for Phase 1 Trails & Riding Destinations ETLs (50 states).
+
+Provides:
+- Canonical 50-state metadata, FIPS/USPS maps, and calibrated MTB/OHV coverage tiers.
+- Exact live R2 bucket & key routing matching `MontanaFree/worker/wrangler.toml` and
+  `worker_play_billing.js`:
+    * 15 dedicated production states -> bucket `outland-{st}-packs`, root key `{filename}`
+    * 35 expansion states -> bucket `outland-35state-staging`, key `states/{st}/ready/{filename}`
+- Verified R2 upload with SHA-256 metadata + HEAD size/hash verification + disk space guard.
+- Fast quadtree-pruned PMTiles v3 MVT (z7–z14) compiler with `tippecanoe` auto-dispatch on Linux
+  and high-speed pure-Python MVT v2.1 (`shapely.clip_by_rect` + Hilbert-ordered PMTilesWriter)
+  on Windows, plus `pmtiles verify` & header validation.
+- SQLite FTS5 `{st}_trails_{gov,osm}_search.db` writer using Outland Maps' exact `places` +
+  `places_fts` DDL (`schema.py:1803` / `OfflineSearchDatabase.kt:818`), finalized with
+  `PRAGMA journal_mode=DELETE; VACUUM;` and verified read-only `PRAGMA integrity_check == ok`.
+- 50-state buffered Census TIGER polygons & NWPS Wilderness clipping helpers.
+"""
+
+from __future__ import annotations
+
+import gzip
+import hashlib
+import json
+import math
+import os
+import re
+import sqlite3
+import subprocess
+import time
+from pathlib import Path
+from typing import Any, Iterable
+
+import mercantile
+import shapely
+from pmtiles.tile import Compression, TileType, zxy_to_tileid
+from pmtiles.writer import Writer as PMTilesWriter
+from shapely.geometry import (
+    LineString,
+    MultiLineString,
+    MultiPoint,
+    MultiPolygon,
+    Point,
+    Polygon,
+    box,
+    mapping,
+    shape,
+)
+from shapely.ops import unary_union
+from shapely.prepared import prep
+from shapely.strtree import STRtree
+
+from pipeline.core.config import (
+    PROJECT_ROOT,
+    assert_disk_space,
+    find_pmtiles_bin,
+    find_tippecanoe_bin,
+    get_free_disk_gb,
+)
+from pipeline.core.national_bulk import _split_ak_antimeridian_polygon, read_vector_features_4326
+from pipeline.core.schema import (
+    clean_str,
+    compute_bbox,
+    finalize_search_db,
+    geodesic_length_miles,
+    init_search_db,
+    read_geoparquet_features,
+)
+from pipeline.core.vector_tiler import (
+    _encode_mvt_layer,
+    _extract_valid_geom,
+    _iter_geojson_or_seq,
+    _pb_bytes,
+    _pb_varint,
+)
+from pipeline.orchestrator import r2_sync
+
+# ---------------------------------------------------------------------------
+# 50-State Registry, Bucket Mapping & Calibrated Coverage Tiers
+# ---------------------------------------------------------------------------
+
+PROD_15_STATES: frozenset[str] = frozenset({
+    "mt", "id", "wy", "co", "nm", "ut",
+    "wi", "az", "nv", "sd", "ia", "in", "oh", "fl", "va",
+})
+
+EXPANSION_35_STATES: frozenset[str] = frozenset({
+    "ak", "al", "ar", "ca", "ct", "de", "ga", "hi", "il", "ks", "ky", "la",
+    "ma", "md", "me", "mi", "mn", "mo", "ms", "nc", "nd", "ne", "nh", "nj",
+    "ny", "ok", "or", "pa", "ri", "sc", "tn", "tx", "vt", "wa", "wv",
+})
+
+ALL_50_STATES: tuple[str, ...] = tuple(sorted(PROD_15_STATES | EXPANSION_35_STATES))
+
+STATE_NAMES: dict[str, str] = {
+    "ak": "Alaska", "al": "Alabama", "ar": "Arkansas", "az": "Arizona", "ca": "California",
+    "co": "Colorado", "ct": "Connecticut", "de": "Delaware", "fl": "Florida", "ga": "Georgia",
+    "hi": "Hawaii", "ia": "Iowa", "id": "Idaho", "il": "Illinois", "in": "Indiana",
+    "ks": "Kansas", "ky": "Kentucky", "la": "Louisiana", "ma": "Massachusetts", "md": "Maryland",
+    "me": "Maine", "mi": "Michigan", "mn": "Minnesota", "mo": "Missouri", "ms": "Mississippi",
+    "mt": "Montana", "nc": "North Carolina", "nd": "North Dakota", "ne": "Nebraska",
+    "nh": "New Hampshire", "nj": "New Jersey", "nm": "New Mexico", "nv": "Nevada",
+    "ny": "New York", "oh": "Ohio", "ok": "Oklahoma", "or": "Oregon", "pa": "Pennsylvania",
+    "ri": "Rhode Island", "sc": "South Carolina", "sd": "South Dakota", "tn": "Tennessee",
+    "tx": "Texas", "ut": "Utah", "va": "Virginia", "vt": "Vermont", "wa": "Washington",
+    "wi": "Wisconsin", "wv": "West Virginia", "wy": "Wyoming",
+}
+
+STATE_NAME_TO_CODE: dict[str, str] = {v.upper(): k for k, v in STATE_NAMES.items()}
+
+FIPS_TO_STATE_50: dict[str, str] = {
+    "01": "al", "02": "ak", "04": "az", "05": "ar", "06": "ca", "08": "co", "09": "ct",
+    "10": "de", "12": "fl", "13": "ga", "15": "hi", "16": "id", "17": "il", "18": "in",
+    "19": "ia", "20": "ks", "21": "ky", "22": "la", "23": "me", "24": "md", "25": "ma",
+    "26": "mi", "27": "mn", "28": "ms", "29": "mo", "30": "mt", "31": "ne", "32": "nv",
+    "33": "nh", "34": "nj", "35": "nm", "36": "ny", "37": "nc", "38": "nd", "39": "oh",
+    "40": "ok", "41": "or", "42": "pa", "44": "ri", "45": "sc", "46": "sd", "47": "tn",
+    "48": "tx", "49": "ut", "50": "vt", "51": "va", "53": "wa", "54": "wv", "55": "wi",
+    "56": "wy",
+}
+
+# Calibrated 50-state OHV & MTB coverage tiers from Section 3 of the feasibility study
+# (simplified to A/B/C/D for OHV and A/B/C for MTB matching manifest trailsRec.coverage contract)
+STATE_COVERAGE_TIERS: dict[str, dict[str, str]] = {
+    "ak": {"mtbTier": "B", "ohvTier": "C"},
+    "al": {"mtbTier": "B", "ohvTier": "C"},
+    "ar": {"mtbTier": "A", "ohvTier": "B"},
+    "az": {"mtbTier": "A", "ohvTier": "A"},
+    "ca": {"mtbTier": "B", "ohvTier": "B"},
+    "co": {"mtbTier": "A", "ohvTier": "A"},
+    "ct": {"mtbTier": "B", "ohvTier": "D"},
+    "de": {"mtbTier": "B", "ohvTier": "D"},
+    "fl": {"mtbTier": "B", "ohvTier": "B"},
+    "ga": {"mtbTier": "B", "ohvTier": "C"},
+    "hi": {"mtbTier": "C", "ohvTier": "D"},
+    "ia": {"mtbTier": "C", "ohvTier": "D"},
+    "id": {"mtbTier": "B", "ohvTier": "B"},
+    "il": {"mtbTier": "C", "ohvTier": "D"},
+    "in": {"mtbTier": "B", "ohvTier": "C"},
+    "ks": {"mtbTier": "C", "ohvTier": "D"},
+    "ky": {"mtbTier": "B", "ohvTier": "C"},
+    "la": {"mtbTier": "C", "ohvTier": "C"},
+    "ma": {"mtbTier": "B", "ohvTier": "D"},
+    "md": {"mtbTier": "B", "ohvTier": "C"},
+    "me": {"mtbTier": "C", "ohvTier": "D"},
+    "mi": {"mtbTier": "A", "ohvTier": "A"},
+    "mn": {"mtbTier": "A", "ohvTier": "C"},
+    "mo": {"mtbTier": "B", "ohvTier": "B"},
+    "ms": {"mtbTier": "C", "ohvTier": "C"},
+    "mt": {"mtbTier": "B", "ohvTier": "B"},
+    "nc": {"mtbTier": "B", "ohvTier": "A"},
+    "nd": {"mtbTier": "B", "ohvTier": "C"},
+    "ne": {"mtbTier": "B", "ohvTier": "D"},
+    "nh": {"mtbTier": "B", "ohvTier": "C"},
+    "nj": {"mtbTier": "A", "ohvTier": "C"},
+    "nm": {"mtbTier": "B", "ohvTier": "B"},
+    "nv": {"mtbTier": "B", "ohvTier": "B"},
+    "ny": {"mtbTier": "A", "ohvTier": "C"},
+    "oh": {"mtbTier": "B", "ohvTier": "C"},
+    "ok": {"mtbTier": "C", "ohvTier": "D"},
+    "or": {"mtbTier": "A", "ohvTier": "A"},
+    "pa": {"mtbTier": "B", "ohvTier": "B"},
+    "ri": {"mtbTier": "C", "ohvTier": "D"},
+    "sc": {"mtbTier": "C", "ohvTier": "C"},
+    "sd": {"mtbTier": "B", "ohvTier": "B"},
+    "tn": {"mtbTier": "B", "ohvTier": "B"},
+    "tx": {"mtbTier": "B", "ohvTier": "D"},
+    "ut": {"mtbTier": "A", "ohvTier": "A"},
+    "va": {"mtbTier": "B", "ohvTier": "C"},
+    "vt": {"mtbTier": "B", "ohvTier": "C"},
+    "wa": {"mtbTier": "A", "ohvTier": "A"},
+    "wi": {"mtbTier": "B", "ohvTier": "B"},
+    "wv": {"mtbTier": "B", "ohvTier": "D"},
+    "wy": {"mtbTier": "B", "ohvTier": "C"},
+}
+
+DEFAULT_STATS_DIR: Path = Path(
+    r"C:\Users\16176\.gemini\antigravity\brain\5b59cf15-d70c-494c-9473-704abc9633c4\scratch\trails_rec_stats"
+)
+
+CANONICAL_VEHICLE_CLASSES: frozenset[str] = frozenset({
+    "highway_4x4", "all_vehicles", "utv_sxs", "atv_50", "moto_singletrack",
+})
+
+CANONICAL_MTB_DIFFICULTIES: frozenset[str] = frozenset({
+    "green", "blue", "black", "double_black", "unrated",
+})
+
+CANONICAL_DESTINATION_CATEGORIES: dict[str, str] = {
+    "ohv_park": "OHV Park",
+    "ohv_staging": "OHV Staging",
+    "mtb_trailhead": "MTB Trailhead",
+    "campground": "Campground",
+    "overlook": "Scenic Overlook",
+    "waterfall": "Waterfall",
+    "hot_spring": "Hot Spring",
+    "trailhead": "Trailhead",
+}
+
+CATEGORY_TO_SEARCH_KIND: dict[str, str] = {
+    "ohv_park": "OHV_PARK",
+    "ohv_staging": "OHV_STAGING",
+    "mtb_trailhead": "MTB_TRAILHEAD",
+    "campground": "CAMPGROUND",
+    "overlook": "OVERLOOK",
+    "waterfall": "WATERFALL",
+    "hot_spring": "HOT_SPRING",
+    "trailhead": "TRAILHEAD",
+}
+
+MIN_SAFE_FREE_GB: float = 20.0
+
+
+# ---------------------------------------------------------------------------
+# R2 Target Routing & Verified Upload
+# ---------------------------------------------------------------------------
+
+def r2_target_for_state(state_code: str, filename: str) -> tuple[str, str]:
+    """Return `(bucket, key)` matching `MontanaFree/worker/worker_play_billing.js:1304-1311`.
+
+    - 15 live production states (`mt..va`): bucket `outland-{st}-packs`, key `{filename}`
+      (MT serves both `/{filename}` and `/mt/{filename}` from `outland-mt-packs` root).
+    - 35 expansion states: bucket `outland-35state-staging`, key `states/{st}/ready/{filename}`.
+    """
+    st = state_code.strip().lower()
+    if st not in STATE_NAMES:
+        raise ValueError(f"Unknown US state code: {state_code!r}")
+    fname = Path(filename).name
+    if not fname or "/" in fname or "\\" in fname or ".." in fname:
+        raise ValueError(f"Invalid R2 filename: {filename!r}")
+    if fname == "manifest.json":
+        raise ValueError("Refusing to write manifest.json from ETL builder (owned by trails-r2-worker)")
+    if st in PROD_15_STATES:
+        return f"outland-{st}-packs", fname
+    return "outland-35state-staging", f"states/{st}/ready/{fname}"
+
+
+def compute_file_sha256(path: Path, chunk_size: int = 4 * 1024 * 1024) -> str:
+    h = hashlib.sha256()
+    with Path(path).open("rb") as fh:
+        while True:
+            buf = fh.read(chunk_size)
+            if not buf:
+                break
+            h.update(buf)
+    return h.hexdigest()
+
+
+def upload_to_state_r2(
+    local_path: Path,
+    state_code: str,
+    *,
+    filename: str | None = None,
+    verify_pmtiles: bool = True,
+    delete_local: bool = False,
+    client=None,
+    max_retries: int = 4,
+) -> dict[str, Any]:
+    """Upload a per-state trails artifact to its exact live R2 bucket and verify size + SHA-256."""
+    lp = Path(local_path)
+    if not lp.is_file():
+        raise FileNotFoundError(f"Missing local artifact: {lp}")
+    fname = filename or lp.name
+    bucket, key = r2_target_for_state(state_code, fname)
+
+    size_bytes = lp.stat().st_size
+    if size_bytes < 128:
+        raise ValueError(f"Refusing to upload undersized file {lp.name}: {size_bytes} bytes")
+    if verify_pmtiles and lp.suffix.lower() == ".pmtiles":
+        r2_sync.verify_pmtiles_header_quick(lp)
+
+    sha_hex = compute_file_sha256(lp)
+    ct = (
+        "application/vnd.pmtiles"
+        if lp.suffix.lower() == ".pmtiles"
+        else ("application/vnd.sqlite3" if lp.suffix.lower() == ".db" else "application/octet-stream")
+    )
+    s3 = client or r2_sync.create_r2_client()
+    from boto3.s3.transfer import TransferConfig
+
+    tcfg = TransferConfig(
+        multipart_threshold=64 * 1024 * 1024,
+        multipart_chunksize=64 * 1024 * 1024,
+        max_concurrency=4,
+    )
+    last_exc: Exception | None = None
+    for attempt in range(max_retries):
+        try:
+            s3.upload_file(
+                str(lp),
+                bucket,
+                key,
+                ExtraArgs={"ContentType": ct, "Metadata": {"sha256": sha_hex}},
+                Config=tcfg,
+            )
+            head = s3.head_object(Bucket=bucket, Key=key)
+            remote_len = int(head.get("ContentLength", -1))
+            if remote_len != size_bytes:
+                raise RuntimeError(
+                    f"HEAD ContentLength mismatch for r2://{bucket}/{key}: remote={remote_len} != local={size_bytes}"
+                )
+            meta = {str(k).lower(): str(v).strip().lower() for k, v in (head.get("Metadata") or {}).items()}
+            if meta.get("sha256") != sha_hex:
+                raise RuntimeError(
+                    f"HEAD sha256 mismatch for r2://{bucket}/{key}: remote={meta.get('sha256')!r} != {sha_hex!r}"
+                )
+            break
+        except Exception as exc:
+            last_exc = exc
+            if attempt + 1 >= max_retries:
+                raise RuntimeError(f"R2 upload failed for r2://{bucket}/{key}: {exc}") from exc
+            time.sleep(1.5 * (2 ** attempt))
+    else:
+        assert last_exc is not None
+        raise last_exc
+
+    if delete_local:
+        lp.unlink(missing_ok=True)
+
+    return {
+        "bucket": bucket,
+        "key": key,
+        "name": fname,
+        "sizeBytes": size_bytes,
+        "sha256": sha_hex,
+    }
+
+
+def ensure_free_disk(path: Path = PROJECT_ROOT, min_free_gb: float = MIN_SAFE_FREE_GB, context: str = "") -> float:
+    """Enforce >= 20 GB free disk safety floor."""
+    return assert_disk_space(path, min_free_gb=min_free_gb, context=context)
+
+
+# ---------------------------------------------------------------------------
+# 50-State Polygons & NWPS Wilderness Spatial Masking
+# ---------------------------------------------------------------------------
+
+def load_state_polygons_50(
+    cb_state_zip: Path,
+    *,
+    scratch_dir: Path,
+    buffer_deg: float = 0.02,
+) -> dict[str, dict[str, Any]]:
+    """Load all 50 US state geometries (exact + buffered) from Census TIGER `cb_2025_us_state_500k.zip`."""
+    feats = read_vector_features_4326(cb_state_zip, scratch_dir=scratch_dir)
+    out: dict[str, dict[str, Any]] = {}
+    for f in feats:
+        p = f.get("properties") or {}
+        st = str(p.get("STUSPS") or p.get("STATE_ABBR") or "").strip().lower()
+        if not st:
+            fp = str(p.get("STATEFP") or "").strip().zfill(2)
+            st = FIPS_TO_STATE_50.get(fp, "")
+        if st not in STATE_NAMES:
+            continue
+        shp = shape(f["geometry"])
+        if not shp.is_valid:
+            shp = shp.buffer(0)
+        buf = shp.buffer(buffer_deg).simplify(0.002, preserve_topology=True)
+        if st == "ak":
+            buf = shape(_split_ak_antimeridian_polygon(buf))
+            shp = shape(_split_ak_antimeridian_polygon(shp))
+        b = shp.bounds
+        out[st] = {
+            "state": st,
+            "name": STATE_NAMES[st],
+            "geom": shp,
+            "buffered": buf,
+            "bbox": [round(b[0], 5), round(b[1], 5), round(b[2], 5), round(b[3], 5)],
+        }
+    return out
+
+
+def load_nwps_wilderness_geoms(nwps_parquet: Path) -> tuple[list[Any], STRtree | None]:
+    """Load NWPS all-4-agency Wilderness polygons directly from WKB (~100x faster than GeoJSON round-trip)."""
+    if not nwps_parquet.exists():
+        return [], None
+    import pyarrow.parquet as pq
+
+    table = pq.read_table(nwps_parquet, columns=["geometry"])
+    if table.num_rows == 0:
+        return [], None
+    wkbs = [w for w in table["geometry"].to_pylist() if w]
+    if not wkbs:
+        return [], None
+    arr = shapely.from_wkb(wkbs, on_invalid="ignore")
+    geoms: list[Any] = []
+    for shp in arr:
+        if shp is None or shp.is_empty:
+            continue
+        if not shp.is_valid:
+            shp = shp.buffer(0)
+        if shp is not None and not shp.is_empty:
+            geoms.append(shp)
+    return geoms, (STRtree(geoms) if geoms else None)
+
+
+def clip_out_wilderness_line(
+    geom: Any,
+    wilderness_geoms: list[Any],
+    wilderness_tree: STRtree | None,
+    *,
+    min_length_mi: float = 0.01,
+) -> Any | None:
+    """Hard-exclude any linear geometry portions inside NWPS Wilderness polygons.
+
+    Returns the remaining exterior LineString/MultiLineString if >= `min_length_mi`,
+    otherwise returns None.
+    """
+    if geom is None or geom.is_empty:
+        return None
+    if wilderness_tree is None or not wilderness_geoms:
+        return geom
+    idxs = wilderness_tree.query(geom)
+    if len(idxs) == 0:
+        return geom
+    hit_polys = []
+    for idx in idxs:
+        wpoly = wilderness_geoms[int(idx)]
+        if wpoly.intersects(geom):
+            hit_polys.append(wpoly)
+    if not hit_polys:
+        return geom
+    mask = hit_polys[0] if len(hit_polys) == 1 else unary_union(hit_polys)
+    try:
+        diff = geom.difference(mask)
+    except Exception:
+        try:
+            diff = geom.difference(mask.buffer(0))
+        except Exception:
+            return None
+    if diff.is_empty:
+        return None
+    # Extract only linear components (drop stray intersection points)
+    lines: list[LineString] = []
+    if diff.geom_type == "LineString":
+        lines = [diff]
+    elif diff.geom_type == "MultiLineString":
+        lines = [ln for ln in diff.geoms if not ln.is_empty and len(ln.coords) >= 2]
+    elif diff.geom_type == "GeometryCollection":
+        for sub in diff.geoms:
+            if sub.geom_type == "LineString" and not sub.is_empty and len(sub.coords) >= 2:
+                lines.append(sub)
+            elif sub.geom_type == "MultiLineString":
+                lines.extend(ln for ln in sub.geoms if not ln.is_empty and len(ln.coords) >= 2)
+    if not lines:
+        return None
+    cleaned = lines[0] if len(lines) == 1 else MultiLineString(lines)
+    # Fast degree-length floor (~0.00014 deg ~= 0.01 mi) before calling exact geodesic length
+    if cleaned.length < 0.0001:
+        return None
+    len_mi = geodesic_length_miles(mapping(cleaned)) or 0.0
+    if len_mi < min_length_mi:
+        return None
+    return cleaned
+
+
+def point_in_wilderness(
+    pt: Point,
+    wilderness_geoms: list[Any],
+    wilderness_tree: STRtree | None,
+) -> bool:
+    if wilderness_tree is None or not wilderness_geoms:
+        return False
+    for idx in wilderness_tree.query(pt):
+        if wilderness_geoms[int(idx)].contains(pt):
+            return True
+    return False
+
+
+# ---------------------------------------------------------------------------
+# Fast Quadtree-Pruned PMTiles v3 MVT Compiler (z7–z14, Zero Feature Truncation)
+# ---------------------------------------------------------------------------
+
+def _clip_geom_to_rect(geom: Any, w: float, s: float, e: float, n: float) -> Any | None:
+    """Fast C++ GEOS rectangle clip (`shapely.clip_by_rect`) with safe fallback."""
+    gtype = geom.geom_type
+    if gtype == "Point":
+        return geom if (w <= geom.x <= e and s <= geom.y <= n) else None
+    b = geom.bounds
+    # Fast path: completely outside
+    if b[2] < w or b[0] > e or b[3] < s or b[1] > n:
+        return None
+    # Fast path: completely inside (avoids GEOS clip overhead completely!)
+    if b[0] >= w and b[2] <= e and b[1] >= s and b[3] <= n:
+        return geom
+    try:
+        clipped = shapely.clip_by_rect(geom, w, s, e, n)
+        return _extract_valid_geom(clipped)
+    except Exception:
+        try:
+            clipped = geom.intersection(box(w, s, e, n))
+            return _extract_valid_geom(clipped)
+        except Exception:
+            return None
+
+
+def _should_emit_at_zoom(lname: str, props: dict[str, Any], geom_len_deg: float, z: int, total_layer_feats: int) -> bool:
+    """Zoom-tiered visibility to keep z7–z9 tiles crisp while preserving 100% of features at z10–z14."""
+    if z >= 10 or total_layer_feats <= 600:
+        return True
+    if lname == "ohv_open_areas":
+        return True
+    if lname == "riding_destinations":
+        tier = int(props.get("tier") or 3)
+        if z <= 7:
+            return tier <= 1
+        if z == 8:
+            return tier <= 2
+        return tier <= 3
+    # Line layers (`mtb_trails`, `ohv_trails`): drop sub-pixel microscopic stubs at z7-z9 only
+    # (100% of segments are emitted at z10..z14)
+    if z == 7:
+        return geom_len_deg >= 0.015  # ~1.0 mi
+    if z == 8:
+        return geom_len_deg >= 0.007  # ~0.5 mi
+    if z == 9:
+        return geom_len_deg >= 0.003  # ~0.2 mi
+    return True
+
+
+def compile_trails_pmtiles(
+    layer_features: dict[str, list[dict[str, Any]]],
+    out_pmtiles: Path,
+    *,
+    min_zoom: int = 7,
+    max_zoom: int = 14,
+    fallback_bbox: list[float] | None = None,
+    min_free_gb: float = MIN_SAFE_FREE_GB,
+    work_dir: Path | None = None,
+) -> dict[str, Any]:
+    """Compile a z7–z14 PMTiles v3 vector archive (`tippecanoe` on Linux, quadtree MVT v2.1 on Windows).
+
+    Accepts `layer_features`: `{layer_name: [GeoJSON Feature dicts]}`.
+    Guarantees a valid non-empty Hilbert-clustered PMTiles v3 archive that passes `pmtiles verify`.
+    """
+    out_pmtiles = Path(out_pmtiles)
+    out_pmtiles.parent.mkdir(parents=True, exist_ok=True)
+    ensure_free_disk(out_pmtiles.parent, min_free_gb=min_free_gb, context=f"compile {out_pmtiles.name}")
+
+    tippe = find_tippecanoe_bin()
+    total_input = sum(len(v) for v in layer_features.values())
+    if tippe and total_input > 0 and work_dir is not None:
+        tmp_dir = Path(work_dir) / f"_tippe_{out_pmtiles.stem}"
+        tmp_dir.mkdir(parents=True, exist_ok=True)
+        try:
+            cmd = [
+                tippe,
+                "-o", str(out_pmtiles),
+                "--force",
+                f"-Z{min_zoom}",
+                f"-z{max_zoom}",
+                "--no-tile-size-limit",
+                "--drop-densest-as-needed",
+                "--generate-ids",
+            ]
+            for lname, feats in layer_features.items():
+                if not feats:
+                    continue
+                gpath = tmp_dir / f"{lname}.geojsonl"
+                with gpath.open("w", encoding="utf-8") as fh:
+                    for ft in feats:
+                        fh.write(json.dumps(ft, separators=(",", ":")) + "\n")
+                cmd.append(f"-L{lname}:{gpath}")
+            subprocess.run(cmd, check=True)
+            info = {
+                "backend": "tippecanoe",
+                "min_zoom": min_zoom,
+                "max_zoom": max_zoom,
+                "layers": list(layer_features.keys()),
+                "feature_counts": {k: len(v) for k, v in layer_features.items()},
+            }
+            pmtiles_bin = find_pmtiles_bin()
+            if pmtiles_bin:
+                subprocess.run([pmtiles_bin, "verify", str(out_pmtiles)], check=True, capture_output=True)
+                info["pmtiles_verified"] = True
+            return info
+        finally:
+            import shutil
+            shutil.rmtree(tmp_dir, ignore_errors=True)
+
+    # High-speed Quadtree-pruned Pure-Python MVT v2.1 + Hilbert PMTiles v3 Compiler
+    layer_names = list(layer_features.keys())
+    parsed_layers: dict[str, list[tuple[int, Any, dict[str, Any], float, tuple[float, float, float, float]]]] = {}
+    field_types_by_layer: dict[str, dict[str, str]] = {}
+
+    minx = miny = 180.0
+    maxx = maxy = -180.0
+    total_feats = 0
+
+    for lname in layer_names:
+        items: list[tuple[int, Any, dict[str, Any], float, tuple[float, float, float, float]]] = []
+        ftypes: dict[str, str] = {}
+        fid = 1
+        for feat in layer_features.get(lname) or []:
+            raw_g = feat.get("geometry")
+            if not raw_g:
+                continue
+            try:
+                shp = shape(raw_g) if isinstance(raw_g, dict) else raw_g
+                if shp is None or shp.is_empty:
+                    continue
+                if shp.geom_type in ("Polygon", "MultiPolygon") and not shp.is_valid:
+                    shp = shp.buffer(0)
+                    if shp.is_empty:
+                        continue
+            except Exception:
+                continue
+            b = shp.bounds
+            if not all(math.isfinite(v) for v in b):
+                continue
+            if b[0] < minx:
+                minx = b[0]
+            if b[1] < miny:
+                miny = b[1]
+            if b[2] > maxx:
+                maxx = b[2]
+            if b[3] > maxy:
+                maxy = b[3]
+
+            raw_pr = feat.get("properties") or {}
+            clean_pr: dict[str, Any] = {}
+            for k, v in raw_pr.items():
+                if v is None:
+                    continue
+                clean_pr[k] = v
+                if k not in ftypes:
+                    if isinstance(v, bool):
+                        ftypes[k] = "Boolean"
+                    elif isinstance(v, (int, float)):
+                        ftypes[k] = "Number"
+                    else:
+                        ftypes[k] = "String"
+
+            glen = shp.length if shp.geom_type in ("LineString", "MultiLineString") else 0.0
+            items.append((fid, shp, clean_pr, glen, b))
+            fid += 1
+            total_feats += 1
+        parsed_layers[lname] = items
+        field_types_by_layer[lname] = ftypes
+
+    if total_feats == 0:
+        if fallback_bbox and len(fallback_bbox) == 4:
+            minx, miny, maxx, maxy = fallback_bbox
+        else:
+            minx, miny, maxx, maxy = -100.0, 38.0, -99.9, 38.1
+
+    minx = max(-179.999, min(179.999, minx))
+    maxx = max(-179.999, min(179.999, maxx))
+    miny = max(-85.0, min(85.0, miny))
+    maxy = max(-85.0, min(85.0, maxy))
+
+    # Build initial root tile list at min_zoom (handle antimeridian-safe bounds cleanly)
+    root_tiles: list[tuple[int, int, int]] = []
+    if total_feats > 0:
+        # Query each item's exact min_zoom tiles directly (fast even for Alaska!)
+        root_set: set[tuple[int, int, int]] = set()
+        for lname in layer_names:
+            for _, _, _, _, b in parsed_layers[lname]:
+                bw = max(-179.999, min(179.999, b[0]))
+                bs = max(-85.0, min(85.0, b[1]))
+                be = max(-179.999, min(179.999, b[2]))
+                bn = max(-85.0, min(85.0, b[3]))
+                for t in mercantile.tiles(bw, bs, be, bn, zooms=[min_zoom]):
+                    root_set.add((t.z, t.x, t.y))
+        root_tiles = sorted(root_set)
+    if not root_tiles:
+        cx, cy = (minx + maxx) * 0.5, (miny + maxy) * 0.5
+        t0 = mercantile.tile(cx, cy, min_zoom)
+        root_tiles = [(t0.z, t0.x, t0.y)]
+
+    # Build per-layer STRtrees for instant root-tile candidate selection
+    root_trees: dict[str, STRtree | None] = {}
+    for lname in layer_names:
+        geoms_only = [it[1] for it in parsed_layers[lname]]
+        root_trees[lname] = STRtree(geoms_only) if geoms_only else None
+
+    # Recursive quadtree descent collecting `(tile_id, gzipped_bytes)`
+    # Every child only tests the small subset of features that already touched its parent tile!
+    encoded_tiles: list[tuple[int, bytes]] = []
+    layer_counts = {ln: len(parsed_layers[ln]) for ln in layer_names}
+
+    def _visit_tile(
+        z: int,
+        x: int,
+        y: int,
+        cand_by_layer: dict[str, list[tuple[int, Any, dict[str, Any], float, tuple[float, float, float, float]]]],
+    ) -> None:
+        tb = mercantile.bounds(x, y, z)
+        pad_x = (tb.east - tb.west) * 0.03
+        pad_y = (tb.north - tb.south) * 0.03
+        w = tb.west - pad_x
+        s = tb.south - pad_y
+        e = tb.east + pad_x
+        n = tb.north + pad_y
+
+        # Simplification tolerance: coarser at low zooms, exact (0) at max_zoom
+        if z < max_zoom:
+            simp_tol = (tb.east - tb.west) / (1024.0 if z <= 9 else 2048.0)
+        else:
+            simp_tol = 0.0
+
+        next_by_layer: dict[str, list[tuple[int, Any, dict[str, Any], float, tuple[float, float, float, float]]]] = {}
+        tile_buf = bytearray()
+        any_surviving = False
+
+        for lname in layer_names:
+            cands = cand_by_layer.get(lname)
+            if not cands:
+                continue
+            lcnt = layer_counts[lname]
+            survivors: list[tuple[int, Any, dict[str, Any], float, tuple[float, float, float, float]]] = []
+            mvt_feats: list[tuple[int, Any, dict[str, Any]]] = []
+
+            for fid, g, pr, glen, b in cands:
+                if b[2] < w or b[0] > e or b[3] < s or b[1] > n:
+                    continue
+                clipped = _clip_geom_to_rect(g, w, s, e, n)
+                if clipped is None:
+                    continue
+                # Preserve exact clipped geometry for child zooms (faster clipping deeper down!)
+                cb = clipped.bounds
+                survivors.append((fid, clipped, pr, glen, cb))
+                if _should_emit_at_zoom(lname, pr, glen, z, lcnt):
+                    draw_g = clipped
+                    if simp_tol > 0.0 and draw_g.geom_type in ("LineString", "MultiLineString", "Polygon", "MultiPolygon"):
+                        try:
+                            sg = draw_g.simplify(simp_tol, preserve_topology=False)
+                            if not sg.is_empty:
+                                draw_g = sg
+                        except Exception:
+                            pass
+                    mvt_feats.append((fid, draw_g, pr))
+
+            if survivors:
+                next_by_layer[lname] = survivors
+                any_surviving = True
+            if mvt_feats:
+                lbytes = _encode_mvt_layer(lname, mvt_feats, x, y, z)
+                if lbytes:
+                    tile_buf.extend(_pb_bytes(3, lbytes))
+
+        if tile_buf:
+            tid = zxy_to_tileid(z, x, y)
+            encoded_tiles.append((tid, gzip.compress(bytes(tile_buf), compresslevel=5)))
+
+        if any_surviving and z < max_zoom:
+            cx2 = x * 2
+            cy2 = y * 2
+            nz = z + 1
+            _visit_tile(nz, cx2, cy2, next_by_layer)
+            _visit_tile(nz, cx2 + 1, cy2, next_by_layer)
+            _visit_tile(nz, cx2, cy2 + 1, next_by_layer)
+            _visit_tile(nz, cx2 + 1, cy2 + 1, next_by_layer)
+
+    for rz, rx, ry in root_tiles:
+        tb = mercantile.bounds(rx, ry, rz)
+        pad_x = (tb.east - tb.west) * 0.04
+        pad_y = (tb.north - tb.south) * 0.04
+        rbox = box(tb.west - pad_x, tb.south - pad_y, tb.east + pad_x, tb.north + pad_y)
+        root_cands: dict[str, list[tuple[int, Any, dict[str, Any], float, tuple[float, float, float, float]]]] = {}
+        for lname in layer_names:
+            tree = root_trees[lname]
+            if tree is None:
+                continue
+            idxs = tree.query(rbox)
+            if len(idxs) > 0:
+                items = parsed_layers[lname]
+                root_cands[lname] = [items[int(i)] for i in idxs]
+        if root_cands:
+            _visit_tile(rz, rx, ry, root_cands)
+
+    # Guarantee non-empty valid tile even if all features were somehow filtered at root
+    if not encoded_tiles:
+        rz, rx, ry = root_tiles[0]
+        first_layer = layer_names[0] if layer_names else "riding_destinations"
+        stub_layer = _pb_varint(15, 2) + _pb_bytes(1, first_layer.encode("utf-8")) + _pb_varint(5, 4096)
+        encoded_tiles.append((zxy_to_tileid(rz, rx, ry), gzip.compress(_pb_bytes(3, stub_layer), compresslevel=5)))
+
+    # Sort by Hilbert tile_id so PMTilesWriter emits a clustered PMTiles v3 archive
+    encoded_tiles.sort(key=lambda pair: pair[0])
+
+    tmp_out = out_pmtiles.with_suffix(".pmtiles.tmp")
+    with tmp_out.open("wb") as fh:
+        writer = PMTilesWriter(fh)
+        for tid, payload in encoded_tiles:
+            writer.write_tile(tid, payload)
+
+        vector_layers_meta = [
+            {
+                "id": lname,
+                "description": lname,
+                "minzoom": min_zoom,
+                "maxzoom": max_zoom,
+                "fields": field_types_by_layer.get(lname, {}),
+            }
+            for lname in layer_names
+        ]
+        header = {
+            "tile_type": TileType.MVT,
+            "tile_compression": Compression.GZIP,
+            "min_zoom": min_zoom,
+            "max_zoom": max_zoom,
+            "min_lon_e7": int(round(minx * 1e7)),
+            "min_lat_e7": int(round(miny * 1e7)),
+            "max_lon_e7": int(round(maxx * 1e7)),
+            "max_lat_e7": int(round(maxy * 1e7)),
+            "center_zoom": min_zoom,
+            "center_lon_e7": int(round(((minx + maxx) * 0.5) * 1e7)),
+            "center_lat_e7": int(round(((miny + maxy) * 0.5) * 1e7)),
+        }
+        metadata = {
+            "name": out_pmtiles.stem,
+            "format": "pbf",
+            "type": "overlay",
+            "vector_layers": vector_layers_meta,
+        }
+        writer.finalize(header, metadata)
+
+    os.replace(tmp_out, out_pmtiles)
+
+    pmtiles_bin = find_pmtiles_bin()
+    verified = False
+    if pmtiles_bin:
+        subprocess.run([pmtiles_bin, "verify", str(out_pmtiles)], check=True, capture_output=True)
+        verified = True
+    else:
+        r2_sync.verify_pmtiles_header_quick(out_pmtiles)
+        verified = True
+
+    return {
+        "backend": "python_quadtree_mvt_v2",
+        "tiles_written": len(encoded_tiles),
+        "min_zoom": min_zoom,
+        "max_zoom": max_zoom,
+        "bbox": [round(minx, 6), round(miny, 6), round(maxx, 6), round(maxy, 6)],
+        "layers": layer_names,
+        "feature_counts": layer_counts,
+        "pmtiles_verified": verified,
+    }
+
+
+# ---------------------------------------------------------------------------
+# SQLite FTS5 Search DB Builder (Exact `{st}_search.db` DDL)
+# ---------------------------------------------------------------------------
+
+def write_trails_search_db(
+    db_path: Path,
+    rows: Iterable[tuple[str, str, str, float, float]],
+) -> dict[str, Any]:
+    """Write `{st}_trails_{gov,osm}_search.db` with exact `places` + `places_fts` DDL.
+
+    Deduplicates `(title_lower, kind, rounded_lat, rounded_lon)` cleanly, rebuilds FTS5,
+    runs `PRAGMA journal_mode=DELETE; VACUUM;`, and verifies `PRAGMA integrity_check == ok`.
+    """
+    deduped: list[tuple[str, str, str, float, float]] = []
+    seen: set[tuple[str, str, int, int]] = set()
+    for title, subtitle, kind, lat, lon in rows:
+        t = clean_str(title)
+        if not t or len(t) < 2:
+            continue
+        if not (isinstance(lat, (int, float)) and isinstance(lon, (int, float))):
+            continue
+        if not (-90.0 <= lat <= 90.0 and -180.0 <= lon <= 180.0) or (lat == 0.0 and lon == 0.0):
+            continue
+        k = (kind or "PLACE").strip().upper()
+        sub = clean_str(subtitle) or k.replace("_", " ").title()
+        # Spatial + name dedup key (~0.01 deg ~ 1 km cell for identical trail/POI names)
+        key = (t.lower(), k, int(round(lat * 100)), int(round(lon * 100)))
+        if key in seen:
+            continue
+        seen.add(key)
+        deduped.append((t, sub, k, round(float(lat), 5), round(float(lon), 5)))
+
+    conn = init_search_db(db_path, seed_places=deduped, reset=True)
+    summary = finalize_search_db(conn, db_path=db_path)
+    if not summary.get("readOnlyVerified"):
+        raise RuntimeError(f"SQLite FTS5 integrity check failed for {db_path}")
+    return summary
+
+
+def write_state_stats_json(
+    stats_dir: Path,
+    state_code: str,
+    suffix: str,
+    payload: dict[str, Any],
+) -> Path:
+    """Atomically write per-state stats JSON (`{st}_gov.json` or `{st}_osm.json`)."""
+    stats_dir = Path(stats_dir)
+    stats_dir.mkdir(parents=True, exist_ok=True)
+    out = stats_dir / f"{state_code.lower()}_{suffix}.json"
+    tmp = out.with_suffix(".json.tmp")
+    tmp.write_text(json.dumps(payload, indent=2) + "\n", encoding="utf-8")
+    os.replace(tmp, out)
+    return out

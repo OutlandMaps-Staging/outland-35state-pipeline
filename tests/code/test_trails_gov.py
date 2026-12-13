@@ -1,0 +1,467 @@
+"""Unit & integration tests for Phase 1 Public-Domain Trails & Riding Destinations ETL (`gov_builder`).
+
+Verifies:
+1. Shared data contract for all 4 layers (`mtb_trails`, `ohv_trails`, `ohv_open_areas`, `riding_destinations`).
+2. Zero ODbL / OpenStreetMap contamination.
+3. Zero banned agencies/datasets (CA CSP, MN DNR, ID IDPR, VA DCR, CO CPW, WV HMT lines, OKDOT,
+   IA ISU GISF, MA DCR ORV, NY MAPPWD, MD STATUS=5, AK RS 2477, mine shafts/adits).
+4. Zero fabricated IMBA difficulty ratings on federal trails.
+5. NWPS Wilderness spatial clipping (inside dropped, partial exterior clipped cleanly).
+6. Curated 50-state `ohv_parks_directory.json` completeness & private-park access/fee tagging.
+7. End-to-end PMTiles v3 (z7–z14) validation + SQLite FTS5 `places`/`places_fts` integrity & queries.
+8. Exact 50-state R2 bucket/key routing & manifest protection.
+"""
+
+from __future__ import annotations
+
+import json
+import sqlite3
+import tempfile
+import unittest
+from pathlib import Path
+
+from shapely.geometry import Polygon, shape
+from shapely.strtree import STRtree
+
+from pipeline.trails_rec.common_trails import (
+    ALL_50_STATES,
+    CANONICAL_VEHICLE_CLASSES,
+    EXPANSION_35_STATES,
+    PROD_15_STATES,
+    r2_target_for_state,
+)
+from pipeline.trails_rec.gov_builder import (
+    DEFAULT_OHV_DIRECTORY_PATH,
+    compile_single_state_gov,
+    deduplicate_destinations,
+    is_banned_gov_feature,
+    load_curated_ohv_destinations,
+    normalize_blm_mtb_feature,
+    normalize_blm_ohv_feature,
+    normalize_blm_open_area_feature,
+    normalize_nps_mtb_feature,
+    normalize_usfs_mtb_feature,
+    normalize_usfs_ohv_feature,
+    normalize_usfs_rec_site,
+    parse_usfs_grade_pct,
+    strip_clean_text,
+)
+from tests.code.validators import validate_pmtiles
+
+
+class TestTrailsGovETL(unittest.TestCase):
+    def setUp(self) -> None:
+        # Synthetic NWPS Wilderness square: [-114.0, 46.0] to [-113.5, 46.5]
+        self.wilderness_poly = Polygon([
+            (-114.0, 46.0),
+            (-113.5, 46.0),
+            (-113.5, 46.5),
+            (-114.0, 46.5),
+            (-114.0, 46.0),
+        ])
+        self.w_geoms = [self.wilderness_poly]
+        self.w_tree = STRtree(self.w_geoms)
+
+    def test_usfs_mtb_filters_non_terra_and_clips_wilderness(self) -> None:
+        # 1. Snow trail MUST be dropped
+        snow_feat = {
+            "type": "Feature",
+            "geometry": {"type": "LineString", "coordinates": [[-114.5, 46.2], [-114.4, 46.2]]},
+            "properties": {
+                "TRAIL_NAME": "Snowmobile Loop",
+                "TRAIL_TYPE": "SNOW",
+                "ALLOWED_TERRA_USE": "321",
+                "TRAIL_SURFACE": "SNOW",
+            },
+        }
+        self.assertIsNone(
+            normalize_usfs_mtb_feature(snow_feat, state_code="mt", wilderness_geoms=self.w_geoms, wilderness_tree=self.w_tree)
+        )
+
+        # 2. Hiker-only trail (no bike code '3') MUST be dropped
+        hike_only = {
+            "type": "Feature",
+            "geometry": {"type": "LineString", "coordinates": [[-114.5, 46.2], [-114.4, 46.2]]},
+            "properties": {
+                "TRAIL_NAME": "Hiker Only Ridge",
+                "TRAIL_TYPE": "TERRA",
+                "ALLOWED_TERRA_USE": "21",
+                "TRAIL_SURFACE": "NAT",
+            },
+        }
+        self.assertIsNone(
+            normalize_usfs_mtb_feature(hike_only, state_code="mt", wilderness_geoms=self.w_geoms, wilderness_tree=self.w_tree)
+        )
+
+        # 3. Trail completely inside NWPS Wilderness MUST be dropped even if bike-tagged
+        inside_wild = {
+            "type": "Feature",
+            "geometry": {"type": "LineString", "coordinates": [[-113.9, 46.2], [-113.6, 46.2]]},
+            "properties": {
+                "TRAIL_NAME": "Illegal Wilderness Bike",
+                "TRAIL_TYPE": "TERRA",
+                "ALLOWED_TERRA_USE": "321",
+                "BICYCLE_MANAGED": "01/01-12/31",
+                "TRAIL_SURFACE": "NAT",
+            },
+        }
+        self.assertIsNone(
+            normalize_usfs_mtb_feature(inside_wild, state_code="mt", wilderness_geoms=self.w_geoms, wilderness_tree=self.w_tree)
+        )
+
+        # 4. Trail crossing Wilderness boundary MUST be clipped strictly outside Wilderness
+        crossing = {
+            "type": "Feature",
+            "geometry": {"type": "LineString", "coordinates": [[-114.3, 46.25], [-113.7, 46.25]]},
+            "properties": {
+                "TRAIL_NAME": "Rattlesnake Singletrack",
+                "TRAIL_TYPE": "TERRA",
+                "ALLOWED_TERRA_USE": "321",
+                "BICYCLE_MANAGED": "05/15-11/15",
+                "TRAIL_SURFACE": "NAT",
+                "TYPICAL_TRAIL_GRADE": "TG04 - 8-12%",
+                "E_BIKE_CLASS1_MANAGED": "05/15-11/15",
+                "ADMIN_ORG": "011603",
+            },
+        }
+        res = normalize_usfs_mtb_feature(
+            crossing,
+            state_code="mt",
+            forest_name_map={"0116": "Lolo National Forest"},
+            wilderness_geoms=self.w_geoms,
+            wilderness_tree=self.w_tree,
+        )
+        self.assertIsNotNone(res)
+        assert res is not None
+        clipped_shp = shape(res["geometry"])
+        # Clipped geometry must not penetrate interior of Wilderness
+        self.assertEqual(clipped_shp.intersection(self.wilderness_poly).length, 0.0)
+        p = res["properties"]
+        self.assertEqual(p["name"], "Rattlesnake Singletrack")
+        self.assertEqual(p["trailSystem"], "Lolo National Forest")
+        self.assertEqual(p["difficulty"], "unrated")
+        self.assertEqual(p["difficultySource"], "unrated")
+        self.assertTrue(p["ebikeAllowed"])
+        self.assertEqual(p["maxGradePct"], 12.0)
+        self.assertEqual(p["agency"], "USFS")
+        self.assertEqual(p["source"], "usfs")
+        self.assertEqual(p["sourceLicense"], "Public Domain")
+        self.assertEqual(p["stateCode"], "mt")
+
+    def test_blm_and_nps_mtb_exclusions_and_unrated_honesty(self) -> None:
+        # BLM non-mechanized MUST be dropped
+        blm_nonmech = {
+            "type": "Feature",
+            "geometry": {"type": "LineString", "coordinates": [[-109.5, 38.6], [-109.4, 38.6]]},
+            "properties": {
+                "ROUTE_PRMRY_NM": "Foot Only Arch",
+                "PLAN_ASSET_CLASS": "Transportation System - Trail",
+                "PLAN_MODE_TRNSPRT": "Non-Mechanized",
+                "PLAN_OHV_ROUTE_DSGNTN": "LIMITED",
+            },
+        }
+        self.assertIsNone(normalize_blm_mtb_feature(blm_nonmech, state_code="ut"))
+
+        # BLM valid bike-legal L4 trail
+        blm_bike = {
+            "type": "Feature",
+            "geometry": {"type": "LineString", "coordinates": [[-109.5, 38.6], [-109.45, 38.62]]},
+            "properties": {
+                "ROUTE_PRMRY_NM": "Navajo Rocks Loop",
+                "PLAN_ASSET_CLASS": "Transportation System - Trail",
+                "PLAN_MODE_TRNSPRT": "Non-Motorized",
+                "PLAN_ALLOW_MODE_TRNSPRT": "MECH_BIKE",
+                "OBSRVE_SRFCE_TYPE": "NATURAL",
+                "OHV_DSGNTN_LIM_EXPLAIN": "See https://www.mtbproject.com/trail/12345 for details",
+            },
+        }
+        res_blm = normalize_blm_mtb_feature(blm_bike, state_code="ut")
+        self.assertIsNotNone(res_blm)
+        assert res_blm is not None
+        self.assertEqual(res_blm["properties"]["difficulty"], "unrated")
+        self.assertEqual(res_blm["properties"]["sourceLicense"], "Public Domain")
+        self.assertNotIn("mtbproject.com", res_blm["properties"]["legalNote"].lower())
+
+        # NPS bike-legal unpaved vs paved/non-bike
+        nps_hike = {
+            "type": "Feature",
+            "geometry": {"type": "LineString", "coordinates": [[-81.08, 38.06], [-81.07, 38.07]]},
+            "properties": {"TRLNAME": "Footpath", "TRLUSE": "Hiker/Pedestrian", "TRLSURFACE": "Native"},
+        }
+        self.assertIsNone(normalize_nps_mtb_feature(nps_hike, state_code="wv"))
+
+        nps_paved = {
+            "type": "Feature",
+            "geometry": {"type": "LineString", "coordinates": [[-81.08, 38.06], [-81.07, 38.07]]},
+            "properties": {"TRLNAME": "Visitor Sidewalk", "TRLUSE": "Bicycle; Hiker", "TRLSURFACE": "Asphalt"},
+        }
+        self.assertIsNone(normalize_nps_mtb_feature(nps_paved, state_code="wv"))
+
+        nps_ok = {
+            "type": "Feature",
+            "geometry": {"type": "LineString", "coordinates": [[-81.08, 38.06], [-81.07, 38.07]]},
+            "properties": {
+                "TRLNAME": "Arrowhead Trail",
+                "TRLUSE": "Bicycle; Hiker/Pedestrian",
+                "TRLSURFACE": "Native Material",
+                "TRLSTATUS": "Maintained",
+                "UNITNAME": "New River Gorge National Park",
+            },
+        }
+        res_nps = normalize_nps_mtb_feature(nps_ok, state_code="wv")
+        self.assertIsNotNone(res_nps)
+        assert res_nps is not None
+        self.assertEqual(res_nps["properties"]["agency"], "NPS")
+        self.assertEqual(res_nps["properties"]["difficulty"], "unrated")
+
+    def test_usfs_mvum_and_blm_gtlf_five_vehicle_classes(self) -> None:
+        # USFS MVUM 50" ATV Trail (must NOT be named "FR ..." and MUST preserve datesOpen)
+        usfs_atv = {
+            "type": "Feature",
+            "geometry": {"type": "LineString", "coordinates": [[-114.5, 46.8], [-114.45, 46.82]]},
+            "properties": {
+                "ID": "214B",
+                "NAME": "NO NAME",
+                "SYMBOL": "8",
+                "MVUM_SYMBOL_NAME": 'Trails open to vehicles 50" or less in width, Seasonal',
+                "ATV": "open",
+                "ATV_DATESOPEN": "06/15-10/15",
+                "MOTORCYCLE": "open",
+                "MOTORCYCLE_DATESOPEN": "06/15-10/15",
+                "FORESTNAME": "Lolo National Forest",
+                "ADMINORG": "011603",
+            },
+        }
+        r_atv = normalize_usfs_ohv_feature(
+            usfs_atv,
+            route_type="trail",
+            state_code="mt",
+            trail_enrich_map={("214B", "0116"): {"surface": "NAT", "maxGradePct": 15.0}},
+            wilderness_geoms=self.w_geoms,
+            wilderness_tree=self.w_tree,
+        )
+        self.assertIsNotNone(r_atv)
+        assert r_atv is not None
+        p = r_atv["properties"]
+        self.assertEqual(p["vehicleClass"], "atv_50")
+        self.assertEqual(p["routeType"], "trail")
+        self.assertFalse(p["name"].startswith("FR "))
+        self.assertEqual(p["datesOpen"], "06/15-10/15")
+        self.assertTrue(p["seasonal"])
+        self.assertEqual(p["surface"], "Native Dirt")
+        self.assertEqual(p["maxGradePct"], 15.0)
+        self.assertEqual(p["source"], "usfs_mvum")
+        self.assertEqual(p["sourceLicense"], "Public Domain")
+
+        # BLM GTLF across all 5 classes + typo fix + closed exclusion
+        blm_cases = [
+            ("MTC_ONLY", "MOTORIZED SINGLE TRACK", "trail", "moto_singletrack"),
+            ("MTC_ATV_ONLY", "ATV", "trail", "atv_50"),
+            ("MTC_ATV_UTV_ONLY", "UTV", "trail", "utv_sxs"),
+            ("STRT_LGL_VEH", "4WD HIGH CLEARANCE / SPECIALIZED", "road", "highway_4x4"),
+            ("ALL_MOTO_VEH", "4WD LOW", "road", "all_vehicles"),
+        ]
+        for allow_mode, use_cls, rtype, expected_vc in blm_cases:
+            feat = {
+                "type": "Feature",
+                "geometry": {"type": "LineString", "coordinates": [[-109.6, 38.5], [-109.55, 38.52]]},
+                "properties": {
+                    "ROUTE_PRMRY_NM": f"Route {expected_vc}",
+                    "PLAN_ASSET_CLASS": "Transportation System - Trail" if rtype == "trail" else "Transportation System - Primitive Road",
+                    "PLAN_OHV_ROUTE_DSGNTN": "LIMITED",
+                    "OHV_ROUTE_DSGNTN_LIM": "LIMITED BY TYPE OF VEHICL AND SEASON",
+                    "OHV_DSGNTN_LIM_EXPLAIN": "Open May 1 - Nov 30",
+                    "PLAN_ALLOW_MODE_TRNSPRT": allow_mode,
+                    "OBSRVE_ROUTE_USE_CLASS": use_cls,
+                    "PLAN_SEASON_RSTRCT_CODE": "YES",
+                    "OBSRVE_SRFCE_TYPE": "NATURAL",
+                },
+            }
+            out = normalize_blm_ohv_feature(feat, default_route_type=rtype, is_limited=True, state_code="ut")
+            self.assertIsNotNone(out)
+            assert out is not None
+            op = out["properties"]
+            self.assertEqual(op["vehicleClass"], expected_vc)
+            self.assertIn(op["vehicleClass"], CANONICAL_VEHICLE_CLASSES)
+            self.assertIn("Vehicle", op["designation"])
+            self.assertNotIn("VEHICL ", op["designation"])
+            self.assertTrue(op["seasonal"])
+            self.assertEqual(op["source"], "blm_gtlf")
+            self.assertEqual(op["sourceLicense"], "Public Domain")
+
+        # BLM CLOSED & Linear Disturbance & Impassable MUST be dropped
+        for bad_props in (
+            {"PLAN_OHV_ROUTE_DSGNTN": "CLOSED", "PLAN_ASSET_CLASS": "Transportation System - Road"},
+            {"PLAN_OHV_ROUTE_DSGNTN": "OPEN", "PLAN_ASSET_CLASS": "Linear Disturbance"},
+            {"PLAN_OHV_ROUTE_DSGNTN": "OPEN", "PLAN_ASSET_CLASS": "Not Assessed"},
+            {"PLAN_OHV_ROUTE_DSGNTN": "OPEN", "OBSRVE_ROUTE_USE_CLASS": "IMPASSABLE"},
+        ):
+            bad_feat = {
+                "type": "Feature",
+                "geometry": {"type": "LineString", "coordinates": [[-109.6, 38.5], [-109.55, 38.52]]},
+                "properties": bad_props,
+            }
+            self.assertIsNone(normalize_blm_ohv_feature(bad_feat, default_route_type="road", is_limited=False, state_code="ut"))
+
+    def test_zero_odbl_and_banned_agencies_and_mine_hazards(self) -> None:
+        # ODbL contamination must fail guard
+        self.assertTrue(is_banned_gov_feature("mtb_trails", {"source": "osm", "sourceLicense": "ODbL 1.0", "name": "Trail"}))
+        self.assertTrue(is_banned_gov_feature("riding_destinations", {"source": "OpenStreetMap", "sourceLicense": "ODbL", "name": "Peak"}))
+
+        # Banned agencies on trail line layers must fail guard
+        banned_samples = [
+            {"agency": "CA State Parks", "source": "ca_csp", "name": "SVRA Loop"},
+            {"agency": "Minnesota DNR", "source": "trans_ohv_trails_mn", "name": "Soo Line"},
+            {"agency": "IDPR", "source": "idaho_recreation_trails", "name": "IDPR Route"},
+            {"agency": "Virginia DCR", "source": "vdcr", "name": "SP Trail"},
+            {"agency": "Colorado Parks and Wildlife", "source": "cotrex", "name": "COTREX Trail"},
+            {"agency": "Hatfield-McCoy", "source": "trailsheaven", "name": "Bearwallow Trail 12"},
+            {"agency": "OKDOT", "source": "okdot", "name": "OK Trail"},
+            {"agency": "ISU GISF", "source": "isu gisf", "name": "IA Trail"},
+            {"agency": "MA DCR ORV", "source": "ma dcr orv", "name": "Fire Road"},
+            {"agency": "NYSDEC", "source": "mappwd", "name": "MAPPWD Access"},
+            {"agency": "MD DNR", "status": "5", "name": "Illegal Social Trail"},
+            {"agency": "AK DNR", "source": "rs 2477", "name": "Disputed Track"},
+        ]
+        for props in banned_samples:
+            self.assertTrue(is_banned_gov_feature("ohv_trails", props), f"Should reject banned sample: {props}")
+            self.assertTrue(is_banned_gov_feature("mtb_trails", props), f"Should reject banned sample: {props}")
+
+        # Mine shafts / adits MUST be blocked on ALL layers
+        self.assertTrue(is_banned_gov_feature("riding_destinations", {"name": "Old Silver Mine Shaft", "sourceLicense": "Public Domain"}))
+        self.assertTrue(is_banned_gov_feature("riding_destinations", {"name": "Canyon Adit", "sourceLicense": "Public Domain"}))
+
+        # Valid Federal Public Domain passes cleanly
+        self.assertFalse(is_banned_gov_feature("ohv_trails", {"name": "Pipestone Trail 12", "agency": "USFS", "source": "usfs_mvum", "sourceLicense": "Public Domain"}))
+
+    def test_curated_ohv_directory_covers_all_50_states(self) -> None:
+        self.assertTrue(DEFAULT_OHV_DIRECTORY_PATH.is_file())
+        by_state = load_curated_ohv_destinations(DEFAULT_OHV_DIRECTORY_PATH)
+        self.assertEqual(set(by_state.keys()), set(ALL_50_STATES))
+        total = sum(len(v) for v in by_state.values())
+        self.assertGreaterEqual(total, 200, f"Expected >=200 curated POIs across 50 states, got {total}")
+
+        private_count = 0
+        for st, feats in by_state.items():
+            self.assertGreaterEqual(len(feats), 3, f"State {st} has fewer than 3 curated POIs")
+            for f in feats:
+                self.assertEqual(f["geometry"]["type"], "Point")
+                p = f["properties"]
+                self.assertIn(p["accessType"], ("public_free", "public_fee", "private_commercial"))
+                self.assertTrue(p["feeNote"])
+                self.assertFalse(is_banned_gov_feature("riding_destinations", p))
+                if p["accessType"] == "private_commercial":
+                    private_count += 1
+        self.assertGreaterEqual(private_count, 35)
+
+    def test_r2_routing_and_manifest_guard(self) -> None:
+        for st in PROD_15_STATES:
+            b, k = r2_target_for_state(st, f"{st}_trails_gov.pmtiles")
+            self.assertEqual(b, f"outland-{st}-packs")
+            self.assertEqual(k, f"{st}_trails_gov.pmtiles")
+        for st in EXPANSION_35_STATES:
+            b, k = r2_target_for_state(st, f"{st}_trails_gov.pmtiles")
+            self.assertEqual(b, "outland-35state-staging")
+            self.assertEqual(k, f"states/{st}/ready/{st}_trails_gov.pmtiles")
+        with self.assertRaises(ValueError):
+            r2_target_for_state("mt", "manifest.json")
+
+    def test_end_to_end_pmtiles_and_sqlite_fts5_integrity(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            by_st = root / "by_state" / "ut"
+            by_st.mkdir(parents=True)
+            out_dir = root / "out"
+
+            mtb_feat = normalize_blm_mtb_feature(
+                {
+                    "type": "Feature",
+                    "geometry": {"type": "LineString", "coordinates": [[-109.55, 38.60], [-109.50, 38.63]]},
+                    "properties": {"ROUTE_PRMRY_NM": "Slickrock Practice Loop", "PLAN_ASSET_CLASS": "Transportation System - Trail", "PLAN_MODE_TRNSPRT": "Non-Motorized"},
+                },
+                state_code="ut",
+            )
+            ohv_feat = normalize_blm_ohv_feature(
+                {
+                    "type": "Feature",
+                    "geometry": {"type": "LineString", "coordinates": [[-109.54, 38.57], [-109.49, 38.59]]},
+                    "properties": {"ROUTE_PRMRY_NM": "Hells Revenge", "PLAN_ASSET_CLASS": "Transportation System - Primitive Road", "PLAN_OHV_ROUTE_DSGNTN": "OPEN", "PLAN_ALLOW_MODE_TRNSPRT": "ALL_MOTO_VEH", "OBSRVE_ROUTE_USE_CLASS": "4WD HIGH CLEARANCE / SPECIALIZED"},
+                },
+                default_route_type="road",
+                is_limited=False,
+                state_code="ut",
+            )
+            oa_feat = normalize_blm_open_area_feature(
+                {
+                    "type": "Feature",
+                    "geometry": {"type": "Polygon", "coordinates": [[[-112.35, 39.70], [-112.28, 39.70], [-112.28, 39.75], [-112.35, 39.75], [-112.35, 39.70]]]},
+                    "properties": {"FET_NAME": "Little Sahara Recreation Site", "FET_SUBTYPE": "OHV Designated Area", "GIS_ACRES": 60000.0},
+                },
+                state_code="ut",
+            )
+            dests = deduplicate_destinations(load_curated_ohv_destinations()["ut"])
+
+            for lname, items in (
+                ("mtb_trails", [mtb_feat]),
+                ("ohv_trails", [ohv_feat]),
+                ("ohv_open_areas", [oa_feat]),
+                ("riding_destinations", dests),
+            ):
+                with (by_st / f"{lname}.geojsonl").open("w", encoding="utf-8") as fh:
+                    for it in items:
+                        assert it is not None
+                        fh.write(json.dumps(it) + "\n")
+
+            info = compile_single_state_gov("ut", root / "by_state", out_dir, fallback_bbox=[-114.0, 37.0, -109.0, 42.0])
+            pm_path = Path(info["pmtiles_path"])
+            db_path = Path(info["search_db_path"])
+            self.assertTrue(pm_path.is_file())
+            self.assertTrue(db_path.is_file())
+
+            # Validate PMTiles v3 archive
+            vr = validate_pmtiles(
+                pm_path,
+                expected_tile_type="mvt",
+                expected_min_zoom=7,
+                expected_max_zoom=14,
+                require_clustered=True,
+                required_vector_layers=("mtb_trails", "ohv_trails", "ohv_open_areas", "riding_destinations"),
+            )
+            self.assertTrue(vr.ok, f"PMTiles validation failed: {vr.errors}")
+
+            # Validate SQLite FTS5 exact DDL, integrity_check, and live MATCH queries
+            conn = sqlite3.connect(f"file:{db_path}?mode=ro", uri=True)
+            try:
+                ic = conn.execute("PRAGMA integrity_check;").fetchone()
+                self.assertEqual(ic[0], "ok")
+                jm = conn.execute("PRAGMA journal_mode;").fetchone()
+                self.assertEqual(str(jm[0]).lower(), "delete")
+                cols = [r[1] for r in conn.execute("PRAGMA table_info(places);").fetchall()]
+                self.assertEqual(cols, ["id", "title", "subtitle", "kind", "lat", "lon"])
+
+                # FTS5 MATCH queries across all indexed entity types
+                for q, expected_kind in (
+                    ('"Slickrock"*', "MTB_TRAIL"),
+                    ('"Hells"*', "OHV_TRAIL"),
+                    ('"Sahara"*', "OHV_OPEN_AREA"),
+                    ('"Paiute"*', "OHV_STAGING"),
+                ):
+                    hits = conn.execute(
+                        "SELECT p.title, p.kind FROM places_fts f JOIN places p ON p.id = f.rowid WHERE places_fts MATCH ?",
+                        (q,),
+                    ).fetchall()
+                    self.assertTrue(any(k == expected_kind for _, k in hits), f"Query {q} missing kind {expected_kind}; got {hits}")
+            finally:
+                conn.close()
+
+    def test_helper_parsers(self) -> None:
+        self.assertEqual(parse_usfs_grade_pct("TG04 - 8-12%"), 12.0)
+        self.assertEqual(parse_usfs_grade_pct("TG05 - +12-20%"), 20.0)
+        self.assertEqual(parse_usfs_grade_pct("TG06 - >20%"), 25.0)
+        self.assertIsNone(parse_usfs_grade_pct(""))
+        self.assertNotIn("<b>", strip_clean_text("<b>Hello</b> https://www.mtbproject.com/trail/1"))
+        self.assertNotIn("mtbproject", strip_clean_text("See https://www.mtbproject.com/trail/1 for info"))
+
+
+if __name__ == "__main__":
+    unittest.main()
