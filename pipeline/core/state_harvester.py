@@ -118,17 +118,34 @@ PUBLIC_HUNT_PARQUET_SCHEMAS: dict[str, list[tuple[str, pa.DataType]]] = {
         ("trailName", pa.string()),
         ("trailNumber", pa.string()),
         ("trailClass", pa.string()),
+        ("trailType", pa.string()),
         ("motorized", pa.bool_()),
         ("lengthMiles", pa.float64()),
+        ("allowedTerraUse", pa.string()),
+        ("allowedUse", pa.string()),
+        ("bikeLegal", pa.bool_()),
+        ("bicycleAllowed", pa.string()),
+        ("surface", pa.string()),
+        ("treadWidth", pa.string()),
+        ("trailWidth", pa.string()),
+        ("trailGrade", pa.string()),
+        ("ebike", pa.string()),
+        ("ebikeAllowed", pa.bool_()),
     ],
     "usfs_mvum": [
         ("roadId", pa.string()),
         ("roadName", pa.string()),
         ("designation", pa.string()),
+        ("routeType", pa.string()),
+        ("vehicleClass", pa.string()),
+        ("allowedVehicles", pa.string()),
         ("seasonal", pa.bool_()),
+        ("datesOpen", pa.string()),
         ("seasonalNote", pa.string()),
         ("surface", pa.string()),
         ("maintLevel", pa.string()),
+        ("trailWidth", pa.string()),
+        ("ebikeAllowed", pa.bool_()),
     ],
     "mt_burns": [
         ("fireName", pa.string()),
@@ -1085,11 +1102,11 @@ async def _harvest_public_hunt(
                 layers_data["usfs_trails"].append(nf)
         provenance_urls.append(f"r2://{STAGING_BUCKET}/national/usfs/edw_trails.parquet")
 
-    for mvum_name in ("edw_mvum_roads.parquet", "edw_mvum_trails.parquet"):
+    for mvum_name, default_rt in (("edw_mvum_roads.parquet", "road"), ("edw_mvum_trails.parquet", "trail")):
         mpq = national_dir / "usfs" / mvum_name
         if mpq.exists():
             for ft in clip_geoparquet_to_geometry(mpq, state_clip_geom, bbox_4=eff_bbox):
-                nf = normalize_mvum_feature(ft)
+                nf = normalize_mvum_feature(ft, route_type=default_rt)
                 if nf:
                     layers_data["usfs_mvum"].append(nf)
             provenance_urls.append(f"r2://{STAGING_BUCKET}/national/usfs/{mvum_name}")

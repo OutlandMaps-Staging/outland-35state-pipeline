@@ -96,6 +96,230 @@ class TestEngCoreStaticAndSafety(unittest.TestCase):
         self.assertIsNotNone(w)
         self.assertEqual(w["properties"]["wildernessname"], "Three Sisters Wilderness")
 
+    def test_usfs_mvum_road_and_trail_schema_normalization(self):
+        line_geom = {"type": "LineString", "coordinates": [[-114.0, 46.8], [-113.98, 46.82]]}
+
+        # 1. Real USFS Trans_MVUM_Road: highway-legal seasonal road
+        road_hwy = schema.normalize_mvum_feature({
+            "type": "Feature",
+            "geometry": line_geom,
+            "properties": {
+                "ID": "2148020",
+                "NAME": "NO NAME",
+                "SYMBOL": "4",
+                "MVUM_SYMBOL_NAME": "Roads open to highway legal vehicles only, Seasonal",
+                "SEASONAL": "seasonal",
+                "OPERATIONALMAINTLEVEL": "2 - HIGH CLEARANCE VEHICLES",
+                "SURFACETYPE": "NAT - NATIVE MATERIAL",
+                "SYSTEM": "NFSR - NATIONAL FOREST SYSTEM ROAD",
+                "PASSENGERVEHICLE": "open",
+                "PASSENGERVEHICLE_DATESOPEN": "04/01-11/30",
+                "HIGHCLEARANCEVEHICLE": "open",
+                "HIGHCLEARANCEVEHICLE_DATESOPEN": "04/01-11/30",
+                "TRUCK": "open",
+                "TRUCK_DATESOPEN": "04/01-11/30",
+                "BUS": "open",
+                "BUS_DATESOPEN": "04/01-11/30",
+                "MOTORHOME": "open",
+                "MOTORHOME_DATESOPEN": "04/01-11/30",
+                "E_BIKE_CLASS1": "open",
+            },
+        })
+        self.assertIsNotNone(road_hwy)
+        rp = road_hwy["properties"]
+        self.assertEqual(rp["roadName"], "FR 2148020")
+        self.assertEqual(rp["routeType"], "road")
+        self.assertEqual(rp["designation"], "Roads open to highway legal vehicles only, Seasonal")
+        self.assertEqual(rp["vehicleClass"], "highway_4x4")
+        self.assertTrue(rp["seasonal"])
+        self.assertEqual(rp["datesOpen"], "04/01-11/30")
+        self.assertEqual(rp["seasonalNote"], "04/01-11/30")
+        self.assertEqual(rp["maintLevel"], "2 - HIGH CLEARANCE VEHICLES")
+        self.assertEqual(rp["surface"], "NAT - NATIVE MATERIAL")
+        self.assertIn("High Clearance", rp["allowedVehicles"])
+        self.assertTrue(rp["ebikeAllowed"])
+        # Idempotent on re-normalization from Parquet
+        self.assertEqual(schema.normalize_mvum_feature(road_hwy), road_hwy)
+
+        # 2. Real USFS Trans_MVUM_Trail: unnamed 50" ATV trail MUST NEVER be prefixed "FR {id}"!
+        atv_trail = schema.normalize_mvum_feature({
+            "type": "Feature",
+            "geometry": line_geom,
+            "properties": {
+                "ID": "731",
+                "SYMBOL": "8",
+                "MVUM_SYMBOL_NAME": 'Trails open to vehicles 50" or less in width, Seasonal',
+                "SEASONAL": "seasonal",
+                "TRAILSYSTEM": "NFST - NATIONAL FOREST SYSTEM TRAIL",
+                "ATV": "open",
+                "ATV_DATESOPEN": "05/15-11/30",
+                "MOTORCYCLE": "open",
+                "MOTORCYCLE_DATESOPEN": "05/15-11/30",
+                "OTHERWHEELED_OHV": "open",
+                "OTHERWHEELED_OHV_DATESOPEN": "05/15-11/30",
+            },
+        })
+        self.assertIsNotNone(atv_trail)
+        ap = atv_trail["properties"]
+        self.assertEqual(ap["routeType"], "trail")
+        self.assertEqual(ap["roadName"], "Trail 731")
+        self.assertFalse(ap["roadName"].startswith("FR "))
+        self.assertEqual(ap["vehicleClass"], "atv_50")
+        self.assertEqual(ap["trailWidth"], '<=50"')
+        self.assertEqual(ap["designation"], 'Trails open to vehicles 50" or less in width, Seasonal')
+        self.assertTrue(ap["seasonal"])
+        self.assertEqual(ap["datesOpen"], "05/15-11/30")
+        self.assertEqual(schema.normalize_mvum_feature(atv_trail), atv_trail)
+
+        # 3. Real USFS Trans_MVUM_Trail: single-track motorcycle trail
+        moto_trail = schema.normalize_mvum_feature({
+            "type": "Feature",
+            "geometry": line_geom,
+            "properties": {
+                "ID": "691",
+                "SYMBOL": "10",
+                "MVUM_SYMBOL_NAME": "Trails open to motorcycles, Seasonal",
+                "SEASONAL": "seasonal",
+                "TRAILSYSTEM": "NFST - NATIONAL FOREST SYSTEM TRAIL",
+                "MOTORCYCLE": "open",
+                "MOTORCYCLE_DATESOPEN": "06/16-12/31",
+            },
+        })
+        mp = moto_trail["properties"]
+        self.assertEqual(mp["routeType"], "trail")
+        self.assertEqual(mp["roadName"], "Trail 691")
+        self.assertEqual(mp["vehicleClass"], "moto_singletrack")
+        self.assertEqual(mp["trailWidth"], "Singletrack")
+        self.assertEqual(mp["datesOpen"], "06/16-12/31")
+        self.assertTrue(mp["seasonal"])
+
+        # 4. Special Designation >50" UTV/SxS trail + split seasonal windows & alias field names
+        utv_trail = schema.normalize_mvum_feature({
+            "type": "Feature",
+            "geometry": line_geom,
+            "properties": {
+                "ID": "404",
+                "NAME": "PAIUTE CONNECTOR",
+                "SYMBOL": "12",
+                "MVUM_SYMBOL_NAME": "Special Designation, Seasonal",
+                "SEASONAL": "seasonal",
+                "TRAILSYSTEM": "NFST - NATIONAL FOREST SYSTEM TRAIL",
+                "WHEELED_OHV_GT50_DATESOPEN": "05/01-11/15",
+                "ATV_DATESOPEN": "05/01-11/15",
+                "MOTORCYCLE_DATESOPEN": "06/01-10/31",
+            },
+        })
+        up = utv_trail["properties"]
+        self.assertEqual(up["routeType"], "trail")
+        self.assertEqual(up["roadName"], "PAIUTE CONNECTOR")
+        self.assertEqual(up["vehicleClass"], "utv_sxs")
+        self.assertEqual(up["trailWidth"], '>50"')
+        self.assertIn("05/01-11/15", up["datesOpen"])
+        self.assertIn("06/01-10/31", up["datesOpen"])
+        self.assertTrue(up["seasonal"])
+
+        # 5. All-vehicles yearlong road (fallback SYMBOL_NAME & PASSENGERCAR_DATESOPEN alias)
+        all_road = schema.normalize_mvum_feature({
+            "type": "Feature",
+            "geometry": line_geom,
+            "properties": {
+                "ID": "102",
+                "NAME": "GOLD CREEK RD",
+                "SYMBOL": "1",
+                "SYMBOL_NAME": "Roads open to all Vehicles, Yearlong",
+                "SEASONAL": "yearlong",
+                "OPER_MAINT_LEVEL": "3 - SUITABLE FOR PASSENGER CARS",
+                "PASSENGERCAR_DATESOPEN": "01/01-12/31",
+                "ATV_DATESOPEN": "01/01-12/31",
+            },
+        })
+        arp = all_road["properties"]
+        self.assertEqual(arp["vehicleClass"], "all_vehicles")
+        self.assertFalse(arp["seasonal"])
+        self.assertEqual(arp["datesOpen"], "01/01-12/31")
+        self.assertEqual(arp["seasonalNote"], "Yearlong")
+        self.assertEqual(arp["maintLevel"], "3 - SUITABLE FOR PASSENGER CARS")
+
+    def test_usfs_trail_terra_filter_and_attributes(self):
+        line_geom = {"type": "LineString", "coordinates": [[-114.0, 46.8], [-113.98, 46.82]]}
+
+        # Non-TERRA snow & water trails MUST be excluded from standard hiking/biking layer
+        self.assertIsNone(schema.normalize_trail_feature({
+            "type": "Feature",
+            "geometry": line_geom,
+            "properties": {"TRAIL_NAME": "SARDINE SNOWMOBILE", "TRAIL_TYPE": "SNOW", "SNOW_MOTORIZED": "Y"},
+        }))
+        self.assertIsNone(schema.normalize_trail_feature({
+            "type": "Feature",
+            "geometry": line_geom,
+            "properties": {"TRAIL_NAME": "RIVER CANOE ROUTE", "TRAIL_TYPE": "WATER", "WATER_MOTORIZED": "N"},
+        }))
+
+        # TERRA bike-legal singletrack with e-bike restriction
+        bike_tr = schema.normalize_trail_feature({
+            "type": "Feature",
+            "geometry": line_geom,
+            "properties": {
+                "TRAIL_NAME": "BIG SPRINGS",
+                "TRAIL_NO": "610",
+                "TRAIL_TYPE": "TERRA",
+                "TRAIL_CLASS": "3",
+                "TRAIL_SURFACE": "NATIVE MATERIAL",
+                "TYPICAL_TREAD_WIDTH": "TW03 - 18-24 INCHES",
+                "TYPICAL_TRAIL_GRADE": "TG05 - +12-20%",
+                "TERRA_MOTORIZED": "N",
+                "ALLOWED_TERRA_USE": "321",
+                "BICYCLE_MANAGED": "01/01-12/31",
+                "E_BIKE_CLASS1_RESTRICTED": "01/01-12/31",
+                "SEGMENT_LENGTH": 2.45,
+            },
+        })
+        self.assertIsNotNone(bike_tr)
+        bp = bike_tr["properties"]
+        self.assertEqual(bp["trailType"], "TERRA")
+        self.assertEqual(bp["allowedTerraUse"], "321")
+        self.assertTrue(bp["bikeLegal"])
+        self.assertEqual(bp["bicycleAllowed"], "01/01-12/31")
+        self.assertEqual(bp["surface"], "NATIVE MATERIAL")
+        self.assertEqual(bp["treadWidth"], "TW03 - 18-24 INCHES")
+        self.assertEqual(bp["trailGrade"], "TG05 - +12-20%")
+        self.assertEqual(bp["ebike"], "restricted")
+        self.assertFalse(bp["ebikeAllowed"])
+        self.assertFalse(bp["motorized"])
+        self.assertEqual(bp["lengthMiles"], 2.45)
+        self.assertEqual(schema.normalize_trail_feature(bike_tr), bike_tr)
+
+        # Yearlong BICYCLE_RESTRICTED overrides to bikeLegal=False; E_BIKE_CLASS1_MANAGED -> ebikeAllowed=True
+        wild_tr = schema.normalize_trail_feature({
+            "type": "Feature",
+            "geometry": line_geom,
+            "properties": {
+                "TRAIL_NAME": "WILDERNESS FOOTPATH",
+                "TRAIL_TYPE": "TERRA",
+                "ALLOWED_TERRA_USE": "21",
+                "BICYCLE_RESTRICTED": "01/01-12/31",
+                "TERRA_MOTORIZED": "N",
+            },
+        })
+        self.assertFalse(wild_tr["properties"]["bikeLegal"])
+        self.assertEqual(wild_tr["properties"]["bicycleAllowed"], "no")
+
+        ebike_tr = schema.normalize_trail_feature({
+            "type": "Feature",
+            "geometry": line_geom,
+            "properties": {
+                "TRAIL_NAME": "EBIKE LOOP",
+                "TRAIL_TYPE": "TERRA",
+                "BICYCLE_ALLOWED": "YES",
+                "E_BIKE_CLASS1_MANAGED": "05/01-11/01",
+                "TERRA_MOTORIZED": "Y",
+            },
+        })
+        self.assertTrue(ebike_tr["properties"]["bikeLegal"])
+        self.assertTrue(ebike_tr["properties"]["ebikeAllowed"])
+        self.assertEqual(ebike_tr["properties"]["ebike"], "class1")
+        self.assertTrue(ebike_tr["properties"]["motorized"])
+
 
 class TestEngCoreContractAndBugChecks(unittest.TestCase):
     def test_r2_national_sync_includes_mvum_trails(self):

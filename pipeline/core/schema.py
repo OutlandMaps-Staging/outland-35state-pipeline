@@ -47,13 +47,15 @@ AGENCY_MAP: dict[str, str] = {
     "FWS": "USFWS", "USFWS": "USFWS", "FISH AND WILDLIFE": "USFWS",
     "U.S. FISH AND WILDLIFE SERVICE": "USFWS",
     "DOD": "DOD", "MIL": "DOD", "MILITARY": "DOD", "ARMY": "DOD", "AIR FORCE": "DOD",
-    "NAVY": "DOD", "USACE": "DOD", "CORPS OF ENGINEERS": "DOD",
+    "NAVY": "DOD", "USACE": "DOD", "CORPS OF ENGINEERS": "DOD", "DOE": "DOD",
     "BIA": "TRIBAL", "TRIBAL": "TRIBAL", "INDIAN": "TRIBAL", "NATIVE": "TRIBAL",
     "BOR": "USBR", "USBR": "USBR", "RECLAMATION": "USBR", "BUREAU OF RECLAMATION": "USBR",
     "ST": "STATE", "STAT": "STATE", "STATE": "STATE", "ASLD": "STATE", "TRUST": "STATE",
-    "SDNR": "STATE", "SFW": "STATE", "SPRK": "STATE", "SLB": "STATE", "SDOT": "STATE",
+    "SDNR": "STATE", "SFW": "STATE", "SPRK": "STATE", "SPR": "STATE", "SLB": "STATE",
+    "SDOL": "STATE", "SDOT": "STATE", "OTHS": "STATE",
     "LOCAL": "LOCAL", "LG": "LOCAL", "LOC": "LOCAL", "COUNTY": "LOCAL",
     "CNTY": "LOCAL", "CITY": "LOCAL", "REG": "LOCAL", "MUNI": "LOCAL",
+    "DIST": "LOCAL", "UNKL": "LOCAL",
     "NGO": "NGO", "TNC": "NGO", "PVT_NGO": "NGO",
 }
 
@@ -191,11 +193,12 @@ def clean_str(val: Any) -> str | None:
 def get_prop_ci(props: dict[str, Any], *keys: str) -> Any:
     if not props:
         return None
+    low: dict[str, Any] | None = None
     for k in keys:
         if k in props and props[k] is not None:
             return props[k]
-    low = {k.lower(): v for k, v in props.items()}
-    for k in keys:
+        if low is None:
+            low = {pk.lower(): pv for pk, pv in props.items()}
         lk = k.lower()
         if lk in low and low[lk] is not None:
             return low[lk]
@@ -663,24 +666,62 @@ def normalize_gmu_feature(
     if not geom:
         return None
     p = feat.get("properties") or {}
-    num = (
-        clean_str(
-            get_prop_ci(
-                p,
-                "GMU", "WMU", "WMU_ID", "DMU", "WMD", "UNIT", "UNIT_ID", "ZONE", "ZONE_ID",
-                "DISTRICT", "AREA", "SUBUNIT", "HUNT_UNIT", "DPA", "NAME", "UNIT_NAME", "OBJECTID",
-            )
+    raw_num = clean_str(
+        get_prop_ci(
+            p,
+            "SUBLABEL", "UNITSUB", "ZONE_NAM", "ZONE_LTR", "DMZ", "DISTRICT_N",
+            "DEERMANAGEMENTUNIT", "BOUNDARY", "IDENTIFIER", "UNITNAME",
+            "GISDB_DIR", "COUNTY_NAME", "COUNTY",
+            "GMU", "WMU", "WMU_ID", "DMU", "WMD", "UNIT", "UNIT_ID", "ZONE", "ZONE_ID",
+            "DISTRICT", "SUBUNIT", "HUNT_UNIT", "DPA", "NAME", "UNIT_NAME",
         )
-        or ""
-    )
+    ) or ""
+    # Strip trailing ".0" from numeric GIS IDs like "3.0"
+    if re.fullmatch(r"\d+\.0", raw_num):
+        raw_num = raw_num[:-2]
+
     raw_nm = clean_str(
-        get_prop_ci(p, "NAME", "UNIT_NAME", "DMU_NAME", "GMU_NAME", "WMU_NAME", "ZONE_NAME", "LABEL", "SUBUNIT")
+        get_prop_ci(
+            p,
+            "MANGEMENTUNITNAME", "MANAGEMENTUNITNAME", "ZONE_NAM", "UNITNAME",
+            "GISDB_DIR", "COUNTY_NAME", "COUNTY",
+            "NAME", "UNIT_NAME", "DMU_NAME", "GMU_NAME", "WMU_NAME", "ZONE_NAME", "LABEL", "SUBUNIT",
+        )
     )
-    if raw_nm:
-        nm = raw_nm if unit_label.lower() in raw_nm.lower() else f"{unit_label} {raw_nm}"
+
+    ul_low = unit_label.strip().lower()
+    if ul_low == "county" and raw_num:
+        base_c = raw_num.title() if raw_num.isupper() else raw_num
+        if base_c.lower().endswith((" county", " city", " parish", " borough")):
+            num = base_c
+            nm = base_c
+        else:
+            num = f"{base_c} County"
+            nm = num
     else:
-        nm = f"{unit_label} {num}".strip() if num else unit_label
-    reg = clean_str(get_prop_ci(p, "REGION", "REG", "DISTRICT_REGION", "AREA_NAME")) or ""
+        num = raw_num
+        # Shorten verbose CA Zone A parenthetical on map labels while preserving full name in districtName
+        if num == "A (North Unit 160)":
+            num = "A (North)"
+        elif num == "A (South Unit 110)":
+            num = "A (South)"
+
+        if raw_nm:
+            # Clean Michigan "DMU-003 Allegan County" -> "DMU 003 — Allegan County"
+            mi_m = re.match(r"^DMU-(\w+)\s+(.+)$", raw_nm, re.IGNORECASE)
+            if mi_m:
+                nm = f"DMU {mi_m.group(1)} \u2014 {mi_m.group(2).strip()}"
+            elif ul_low in raw_nm.lower():
+                nm = raw_nm
+            else:
+                nm = f"{unit_label} {raw_nm}"
+        else:
+            nm = f"{unit_label} {num}".strip() if num else unit_label
+
+    reg_raw = clean_str(get_prop_ci(p, "REGION", "REG", "DISTRICT_REGION", "IDNR_Regions", "ZONE_LTR", "AREA_NAME")) or ""
+    if re.fullmatch(r"\d+\.0", reg_raw):
+        reg_raw = reg_raw[:-2]
+    reg = reg_raw
     return {
         "type": "Feature",
         "geometry": geom,
@@ -747,56 +788,538 @@ def normalize_wilderness_feature(feat: dict[str, Any]) -> dict[str, Any] | None:
     }
 
 
-def normalize_trail_feature(feat: dict[str, Any]) -> dict[str, Any] | None:
-    """Normalize USFS trail feature and ALWAYS populate `lengthMiles` (fixing prod defect #5)."""
+_USFS_MVUM_SYMBOL_NAMES: dict[str, str] = {
+    "1": "Roads open to all Vehicles, Yearlong",
+    "2": "Roads open to all Vehicles, Seasonal",
+    "3": "Roads open to highway legal vehicles only, Yearlong",
+    "4": "Roads open to highway legal vehicles only, Seasonal",
+    "5": "Trails open to all vehicles, Yearlong",
+    "6": "Trails open to all vehicles, Seasonal",
+    "7": 'Trails open to vehicles 50" or less in width, Yearlong',
+    "8": 'Trails open to vehicles 50" or less in width, Seasonal',
+    "9": "Trails open to motorcycles, Yearlong",
+    "10": "Trails open to motorcycles, Seasonal",
+    "11": "Special Designation, Yearlong",
+    "12": "Special Designation, Seasonal",
+    "16": 'Wheeled OHV <50", Yearlong',
+    "17": 'Wheeled OHV <50", Seasonal',
+}
+
+# All 14 official USFS EDW MVUM per-vehicle open + *_datesopen column pairs (plus common aliases)
+_MVUM_VEHICLE_SPECS: tuple[tuple[str, str, tuple[str, ...], tuple[str, ...]], ...] = (
+    ("hwy", "Passenger Car", ("PASSENGERVEHICLE", "PASSENGERCAR"), ("PASSENGERVEHICLE_DATESOPEN", "PASSENGERCAR_DATESOPEN")),
+    ("hwy", "High Clearance", ("HIGHCLEARANCEVEHICLE", "HIGHCLEARANCE"), ("HIGHCLEARANCEVEHICLE_DATESOPEN", "HIGHCLEARANCE_DATESOPEN")),
+    ("hwy", "Truck", ("TRUCK",), ("TRUCK_DATESOPEN",)),
+    ("hwy", "Bus", ("BUS",), ("BUS_DATESOPEN",)),
+    ("hwy", "Motorhome", ("MOTORHOME",), ("MOTORHOME_DATESOPEN",)),
+    (
+        "gt50",
+        '4WD >50"',
+        ("FOURWD_GT50INCHES", "FOURWD_GT50", "WHEELED_OHV_GT50"),
+        ("FOURWD_GT50_DATESOPEN", "FOURWD_GT50INCHES_DATESOPEN", "WHEELED_OHV_GT50_DATESOPEN"),
+    ),
+    ("gt50", '2WD >50"', ("TWOWD_GT50INCHES", "TWOWD_GT50"), ("TWOWD_GT50_DATESOPEN", "TWOWD_GT50INCHES_DATESOPEN")),
+    (
+        "gt50",
+        'Tracked OHV >50"',
+        ("TRACKED_OHV_GT50INCHES", "TRACKED_OHV_GT50"),
+        ("TRACKED_OHV_GT50_DATESOPEN", "TRACKED_OHV_GT50INCHES_DATESOPEN"),
+    ),
+    (
+        "gt50",
+        'Other OHV >50"',
+        ("OTHER_OHV_GT50INCHES", "OTHER_OHV_GT50"),
+        ("OTHER_OHV_GT50_DATESOPEN", "OTHER_OHV_GT50INCHES_DATESOPEN"),
+    ),
+    ("lt50", 'ATV <=50"', ("ATV",), ("ATV_DATESOPEN",)),
+    ("moto", "Motorcycle", ("MOTORCYCLE",), ("MOTORCYCLE_DATESOPEN",)),
+    (
+        "lt50",
+        'Other Wheeled OHV <=50"',
+        ("OTHERWHEELED_OHV", "OTHER_WHEELED_OHV"),
+        ("OTHERWHEELED_OHV_DATESOPEN", "OTHER_WHEELED_OHV_DATESOPEN"),
+    ),
+    (
+        "lt50",
+        'Tracked OHV <=50"',
+        ("TRACKED_OHV_LT50INCHES", "TRACKED_OHV_LT50"),
+        ("TRACKED_OHV_LT50_DATESOPEN", "TRACKED_OHV_LT50INCHES_DATESOPEN"),
+    ),
+    (
+        "lt50",
+        'Other OHV <=50"',
+        ("OTHER_OHV_LT50INCHES", "OTHER_OHV_LT50"),
+        ("OTHER_OHV_LT50_DATESOPEN", "OTHER_OHV_LT50INCHES_DATESOPEN"),
+    ),
+)
+
+_MVUM_PLACEHOLDER_NAMES: frozenset[str] = frozenset({
+    "NO NAME", "UNNAMED", "UN-NAMED", "NONAME", "NO-NAME", "NOT NAMED",
+})
+
+_VALID_MVUM_VEHICLE_CLASSES: frozenset[str] = frozenset({
+    "highway_4x4", "all_vehicles", "utv_sxs", "atv_50", "moto_singletrack",
+})
+
+
+def _clean_date_window(raw: str | None) -> str:
+    s = clean_str(raw)
+    if not s:
+        return ""
+    s = re.sub(r"\s*-\s*", "-", s)
+    s = re.sub(r"\s*,\s*", ", ", s)
+    s = re.sub(r"\s+", " ", s).strip()
+    return s
+
+
+def _is_yearlong_dates(s: str | None) -> bool:
+    if not s:
+        return False
+    compact = re.sub(r"\s+", "", s).lower()
+    return compact in ("01/01-12/31", "1/1-12/31", "01/01-12/30", "yearlong", "year-round")
+
+
+def _is_open_flag(val: Any) -> bool:
+    s = clean_str(val)
+    if not s:
+        return False
+    return s.lower() in ("open", "y", "yes", "1", "true", "allowed")
+
+
+def normalize_trail_feature(
+    feat: dict[str, Any],
+    *,
+    include_non_terra: bool = False,
+) -> dict[str, Any] | None:
+    """Normalize USFS trail feature: filter non-TERRA snow/water trails and preserve bike/width/surface/e-bike fields."""
     geom = feat.get("geometry")
     if not geom:
         return None
     p = feat.get("properties") or {}
-    tname = clean_str(get_prop_ci(p, "trail_name", "TRAIL_NAME", "NAME")) or ""
-    tno = clean_str(get_prop_ci(p, "trail_no", "TRAIL_NO", "ID")) or ""
-    moto_raw = str(get_prop_ci(p, "terra_motorized", "TERRA_MOTORIZED", "MOTORIZED") or "").upper()
-    moto = moto_raw in ("Y", "YES", "1", "TRUE", "OPEN")
-    seg_len = _parse_float(get_prop_ci(p, "segment_length", "SEGMENT_LENGTH", "LENGTH_MILES", "MILES"))
+
+    raw_tt = clean_str(get_prop_ci(p, "TRAIL_TYPE", "trail_type", "trailType"))
+    if raw_tt is not None:
+        trail_type = raw_tt.upper()
+        if not include_non_terra and trail_type != "TERRA":
+            return None
+    else:
+        trail_type = "TERRA"
+
+    tname = clean_str(get_prop_ci(p, "trailName", "trail_name", "TRAIL_NAME", "NAME")) or ""
+    tno = clean_str(get_prop_ci(p, "trailNumber", "trail_no", "TRAIL_NO", "ID")) or ""
+    tclass = clean_str(get_prop_ci(p, "trailClass", "trail_class", "TRAIL_CLASS")) or ""
+    allowed_terra = clean_str(
+        get_prop_ci(p, "ALLOWED_TERRA_USE", "allowed_terra_use", "allowedTerraUse", "allowedUse")
+    ) or ""
+
+    # Motorized flag (idempotent on bool `motorized`, else USFS `TERRA_MOTORIZED` / use codes)
+    raw_moto = get_prop_ci(p, "TERRA_MOTORIZED", "terra_motorized", "MOTORIZED", "motorized")
+    if isinstance(raw_moto, bool):
+        moto = raw_moto
+    else:
+        moto_str = str(raw_moto or "").strip().upper()
+        if moto_str in ("Y", "YES", "1", "TRUE", "OPEN"):
+            moto = True
+        elif moto_str in ("N", "NO", "0", "FALSE", "CLOSED"):
+            moto = False
+        else:
+            moto = (
+                any(d in allowed_terra for d in ("4", "5", "6"))
+                or any(
+                    clean_str(get_prop_ci(p, col)) is not None
+                    for col in (
+                        "MOTORCYCLE_MANAGED", "MOTORCYCLE_ACCPT",
+                        "ATV_MANAGED", "ATV_ACCPT",
+                        "FOURWD_MANAGED", "FOURWD_ACCPT",
+                    )
+                )
+            )
+
+    # Bicycle legality (`ALLOWED_TERRA_USE` digit '3' = Bicycle, plus `BICYCLE_*` dates/flags)
+    bike_allowed_raw = clean_str(get_prop_ci(p, "BICYCLE_ALLOWED", "bicycle_allowed", "bicycleAllowed"))
+    bike_managed = _clean_date_window(get_prop_ci(p, "BICYCLE_MANAGED", "bicycle_managed"))
+    bike_accpt = _clean_date_window(
+        get_prop_ci(p, "BICYCLE_ACCPT", "bicycle_accpt", "BICYCLE_ACCPT_DISC", "bicycle_accpt_disc")
+    )
+    bike_restr = _clean_date_window(get_prop_ci(p, "BICYCLE_RESTRICTED", "bicycle_restricted"))
+    bike_restr_yr = _is_yearlong_dates(bike_restr)
+    has_raw_bike_cols = any(
+        x for x in (bike_managed, bike_accpt, bike_restr)
+    ) or (bike_allowed_raw is not None)
+
+    if isinstance(p.get("bikeLegal"), bool) and not any((bike_managed, bike_accpt, bike_restr)):
+        bike_legal = p["bikeLegal"]
+        bicycle_allowed = bike_allowed_raw or ("yes" if bike_legal else "")
+    elif bike_restr_yr:
+        bike_legal = False
+        bicycle_allowed = "no"
+    elif bike_allowed_raw is not None:
+        up_ba = bike_allowed_raw.upper()
+        if up_ba in ("Y", "YES", "1", "TRUE", "OPEN", "MANAGED", "ACCEPTED"):
+            bike_legal = True
+            bicycle_allowed = bike_allowed_raw
+        elif up_ba in ("N", "NO", "0", "FALSE", "CLOSED", "RESTRICTED", "PROHIBITED"):
+            bike_legal = False
+            bicycle_allowed = "no"
+        elif re.search(r"\d{1,2}/\d{1,2}", bike_allowed_raw):
+            bike_legal = True
+            bicycle_allowed = _clean_date_window(bike_allowed_raw)
+        else:
+            bike_legal = "3" in allowed_terra
+            bicycle_allowed = bike_allowed_raw
+    elif bike_managed:
+        bike_legal = True
+        bicycle_allowed = bike_managed
+    elif bike_accpt:
+        bike_legal = True
+        bicycle_allowed = bike_accpt
+    elif "3" in allowed_terra:
+        bike_legal = True
+        bicycle_allowed = "yes"
+    elif bike_restr:
+        bike_legal = False
+        bicycle_allowed = f"restricted ({bike_restr})"
+    else:
+        bike_legal = False
+        bicycle_allowed = "" if not has_raw_bike_cols else "no"
+
+    # E-bike legality (`E_BIKE_CLASS1..3_{MANAGED,ACCPT,RESTRICTED}` or explicit `EBIKE`/`ebike`)
+    open_ebike_classes: list[str] = []
+    any_ebike_restricted = False
+    for cls_num in ("1", "2", "3"):
+        c_restr = _clean_date_window(get_prop_ci(p, f"E_BIKE_CLASS{cls_num}_RESTRICTED"))
+        c_open = (
+            _clean_date_window(get_prop_ci(p, f"E_BIKE_CLASS{cls_num}_MANAGED"))
+            or _clean_date_window(get_prop_ci(p, f"E_BIKE_CLASS{cls_num}_ACCPT"))
+            or _clean_date_window(get_prop_ci(p, f"E_BIKE_CLASS{cls_num}_ACCPT_DISC"))
+        )
+        c_flag = get_prop_ci(p, f"E_BIKE_CLASS{cls_num}")
+        if c_restr:
+            any_ebike_restricted = True
+        if (c_open or _is_open_flag(c_flag)) and not _is_yearlong_dates(c_restr):
+            open_ebike_classes.append(f"class{cls_num}")
+
+    raw_ebike = clean_str(get_prop_ci(p, "EBIKE", "ebike", "EBIKE_ALLOWED", "e_bike"))
+    if open_ebike_classes:
+        ebike_str = ",".join(open_ebike_classes)
+        ebike_allowed = True
+    elif raw_ebike is not None:
+        ebike_str = raw_ebike
+        ebike_allowed = raw_ebike.lower() not in (
+            "n", "no", "0", "false", "restricted", "prohibited", "closed", "none",
+        )
+    elif isinstance(p.get("ebikeAllowed"), bool):
+        ebike_allowed = p["ebikeAllowed"]
+        ebike_str = "yes" if ebike_allowed else ""
+    elif any_ebike_restricted:
+        ebike_str = "restricted"
+        ebike_allowed = False
+    else:
+        ebike_str = ""
+        ebike_allowed = False
+
+    surface = clean_str(get_prop_ci(p, "TRAIL_SURFACE", "trail_surface", "SURFACE", "surface")) or ""
+    tread_width = clean_str(
+        get_prop_ci(p, "TYPICAL_TREAD_WIDTH", "typical_tread_width", "treadWidth", "trailWidth", "TREAD_WIDTH")
+    ) or ""
+    trail_grade = clean_str(
+        get_prop_ci(p, "TYPICAL_TRAIL_GRADE", "typical_trail_grade", "trailGrade", "TRAIL_GRADE")
+    ) or ""
+
+    seg_len = _parse_float(
+        get_prop_ci(p, "lengthMiles", "segment_length", "SEGMENT_LENGTH", "GIS_MILES", "LENGTH_MILES", "MILES")
+    )
     if seg_len is not None and seg_len > 0:
         length_mi = round(seg_len, 2)
     else:
         length_mi = geodesic_length_miles(geom)
+
     return {
         "type": "Feature",
         "geometry": geom,
         "properties": {
             "trailName": tname or (f"Trail #{tno}" if tno else "USFS Trail"),
             "trailNumber": tno,
-            "trailClass": str(get_prop_ci(p, "trail_class", "TRAIL_CLASS") or ""),
+            "trailClass": tclass,
+            "trailType": trail_type,
             "motorized": moto,
             "lengthMiles": length_mi,
+            "allowedTerraUse": allowed_terra,
+            "allowedUse": allowed_terra,
+            "bikeLegal": bike_legal,
+            "bicycleAllowed": bicycle_allowed,
+            "surface": surface,
+            "treadWidth": tread_width,
+            "trailWidth": tread_width,
+            "trailGrade": trail_grade,
+            "ebike": ebike_str,
+            "ebikeAllowed": ebike_allowed,
         },
     }
 
 
-def normalize_mvum_feature(feat: dict[str, Any]) -> dict[str, Any] | None:
-    """Normalize USFS MVUM road/trail feature."""
+def normalize_mvum_feature(
+    feat: dict[str, Any],
+    *,
+    route_type: str | None = None,
+) -> dict[str, Any] | None:
+    """Normalize USFS MVUM road/trail feature with full symbol, vehicle-class, and 14-field seasonal date parsing."""
     geom = feat.get("geometry")
     if not geom:
         return None
     p = feat.get("properties") or {}
-    rid = clean_str(get_prop_ci(p, "ID", "ROAD_ID", "RTE_NO", "TRAIL_NO")) or ""
-    rnm = clean_str(get_prop_ci(p, "NAME", "ROAD_NAME", "TRAIL_NAME")) or ""
-    sym = clean_str(get_prop_ci(p, "SYMBOL_NAME", "DESIGNATION", "MVUM_SYMBOL")) or "Designated Motorized Road"
-    seas = clean_str(get_prop_ci(p, "SEASONAL", "SEASONAL_NOTE", "DATES_OPEN")) or ""
-    is_s = ("SEASONAL" in sym.upper()) or (seas.lower() not in ("", "n", "no", "none", "yearlong"))
+
+    rid = clean_str(get_prop_ci(p, "roadId", "ID", "ROAD_ID", "RTE_NO", "TRAIL_NO", "FIELD_ID")) or ""
+    raw_rnm = clean_str(get_prop_ci(p, "roadName", "NAME", "ROAD_NAME", "TRAIL_NAME")) or ""
+    if raw_rnm.upper() in _MVUM_PLACEHOLDER_NAMES:
+        raw_rnm = ""
+
+    sym_code_raw = clean_str(get_prop_ci(p, "SYMBOL", "MVUM_SYMBOL"))
+    sym_code = sym_code_raw.strip() if sym_code_raw else ""
+
+    # Read MVUM_SYMBOL_NAME FIRST (falling back to SYMBOL_NAME / designation / SYMBOL code table)
+    sym = clean_str(
+        get_prop_ci(
+            p,
+            "MVUM_SYMBOL_NAME",
+            "mvum_symbol_name",
+            "SYMBOL_NAME",
+            "symbol_name",
+            "designation",
+            "DESIGNATION",
+        )
+    )
+    if not sym and sym_code in _USFS_MVUM_SYMBOL_NAMES:
+        sym = _USFS_MVUM_SYMBOL_NAMES[sym_code]
+    if not sym:
+        sym = clean_str(get_prop_ci(p, "SBS_SYMBOL_NAME")) or ""
+
+    # Determine routeType ("trail" vs "road") — NEVER mislabel trails as "FR {id}"!
+    if route_type in ("road", "trail"):
+        rtype = route_type
+    else:
+        existing_rt = (clean_str(get_prop_ci(p, "routeType", "ROUTE_TYPE")) or "").lower()
+        if existing_rt in ("road", "trail"):
+            rtype = existing_rt
+        elif sym_code in ("5", "6", "7", "8", "9", "10", "16", "17"):
+            rtype = "trail"
+        elif sym_code in ("1", "2", "3", "4"):
+            rtype = "road"
+        elif any(
+            clean_str(get_prop_ci(p, k)) is not None
+            for k in ("TRAILSYSTEM", "TRAILSTATUS", "TRAILCLASS", "TRAIL_NO", "TRAIL_NAME")
+        ):
+            rtype = "trail"
+        elif any(tok in sym.upper() for tok in ("TRAIL", '50"', "<50", "<=50", "MOTORCYCLE", "WHEELED OHV")):
+            rtype = "trail"
+        elif "ROAD" in sym.upper() or any(
+            clean_str(get_prop_ci(p, k)) is not None
+            for k in ("SYSTEM", "OPERATIONALMAINTLEVEL", "OPER_MAINT_LEVEL", "SURFACETYPE")
+        ):
+            rtype = "road"
+        else:
+            rtype = "road"
+
+    # Parse ALL 14 USFS vehicle permission & *_datesopen columns
+    allowed_labels: list[str] = []
+    open_groups: set[str] = set()
+    dates_by_label: list[tuple[str, str, str]] = []  # (group, label, date_str)
+    for grp, label, open_keys, date_keys in _MVUM_VEHICLE_SPECS:
+        open_val = get_prop_ci(p, *open_keys)
+        date_val = _clean_date_window(get_prop_ci(p, *date_keys))
+        open_str = (clean_str(open_val) or "").lower()
+        is_open = open_str in ("open", "y", "yes", "1", "true", "allowed") or (
+            not open_str
+            and bool(date_val)
+            and date_val.lower() not in ("closed", "none", "no", "n", "restricted")
+        )
+        if is_open:
+            open_groups.add(grp)
+            allowed_labels.append(label)
+            if date_val:
+                dates_by_label.append((grp, label, date_val))
+
+    # Parse E-bike open flags on MVUM routes
+    ebike_open_flags = [
+        _is_open_flag(get_prop_ci(p, f"E_BIKE_CLASS{n}"))
+        for n in ("1", "2", "3")
+    ]
+    if any(ebike_open_flags):
+        ebike_allowed = True
+    elif isinstance(p.get("ebikeAllowed"), bool):
+        ebike_allowed = p["ebikeAllowed"]
+    else:
+        ebike_allowed = False
+
+    # Consolidate 14 *_datesopen fields into clean `datesOpen`
+    existing_dates_open = _clean_date_window(get_prop_ci(p, "datesOpen", "DATES_OPEN"))
+    raw_seas = clean_str(get_prop_ci(p, "SEASONAL", "SEASONAL_NOTE", "seasonalNote")) or ""
+    if dates_by_label:
+        uniq_dates = list(dict.fromkeys(d for _, _, d in dates_by_label))
+        if len(uniq_dates) == 1:
+            dates_open = uniq_dates[0]
+        else:
+            # Compact per-group summary if vehicles have split seasonal windows
+            grp_names = {"hwy": "Highway", "gt50": '>50" OHV', "lt50": 'ATV <=50"', "moto": "Moto"}
+            grp_dates: dict[str, list[str]] = {}
+            for grp, _, d in dates_by_label:
+                bucket = grp_dates.setdefault(grp, [])
+                if d not in bucket:
+                    bucket.append(d)
+            parts = [f"{grp_names[g]}: {', '.join(ds)}" for g, ds in grp_dates.items()]
+            dates_open = "; ".join(parts)
+    elif existing_dates_open:
+        dates_open = existing_dates_open
+    elif re.search(r"\d{1,2}/\d{1,2}", raw_seas):
+        dates_open = _clean_date_window(raw_seas)
+    else:
+        dates_open = ""
+
+    # Seasonal boolean & human-readable `seasonalNote`
+    has_non_yearlong_dates = bool(dates_by_label) and any(
+        not _is_yearlong_dates(d) for _, _, d in dates_by_label
+    )
+    if dates_by_label:
+        is_s = has_non_yearlong_dates or ("SEASONAL" in sym.upper()) or (
+            raw_seas.lower() not in ("", "n", "no", "none", "yearlong", "year-round", "0", "false")
+            and not _is_yearlong_dates(raw_seas)
+        )
+    elif isinstance(p.get("seasonal"), bool) and not sym_code and "MVUM_SYMBOL_NAME" not in p:
+        is_s = p["seasonal"]
+    else:
+        is_s = (
+            ("SEASONAL" in sym.upper())
+            or (
+                raw_seas.lower() not in ("", "n", "no", "none", "yearlong", "year-round", "0", "false")
+                and not _is_yearlong_dates(raw_seas)
+            )
+            or (bool(dates_open) and not _is_yearlong_dates(dates_open))
+        )
+
+    if is_s:
+        if dates_open and not _is_yearlong_dates(dates_open):
+            seasonal_note = dates_open
+        elif raw_seas and raw_seas.lower() not in ("seasonal", "y", "yes", "true", "1"):
+            seasonal_note = raw_seas
+        else:
+            seasonal_note = "Seasonal"
+    else:
+        seasonal_note = "Yearlong"
+
+    # Classify into 5 canonical vehicle classes:
+    # `highway_4x4`, `all_vehicles`, `utv_sxs`, `atv_50`, `moto_singletrack`
+    existing_vc = (clean_str(get_prop_ci(p, "vehicleClass", "VEHICLE_CLASS")) or "").lower()
+    sym_up = sym.upper()
+    if sym_code in ("9", "10"):
+        vehicle_class = "moto_singletrack"
+    elif sym_code in ("7", "8", "16", "17"):
+        vehicle_class = "atv_50"
+    elif sym_code in ("3", "4"):
+        vehicle_class = "highway_4x4"
+    elif sym_code in ("1", "2", "5", "6"):
+        vehicle_class = "all_vehicles"
+    elif open_groups:
+        hwy = "hwy" in open_groups
+        gt50 = "gt50" in open_groups
+        lt50 = "lt50" in open_groups
+        moto = "moto" in open_groups
+        if hwy and (lt50 or moto):
+            vehicle_class = "all_vehicles"
+        elif hwy:
+            vehicle_class = "highway_4x4"
+        elif gt50:
+            vehicle_class = "utv_sxs"
+        elif lt50:
+            vehicle_class = "atv_50"
+        elif moto:
+            vehicle_class = "moto_singletrack"
+        else:
+            vehicle_class = "all_vehicles"
+    elif existing_vc in _VALID_MVUM_VEHICLE_CLASSES:
+        vehicle_class = existing_vc
+    elif "MOTORCYCLE" in sym_up:
+        vehicle_class = "moto_singletrack"
+    elif any(tok in sym_up for tok in ('50"', "<50", "<=50", "50 INCH", "ATV")):
+        vehicle_class = "atv_50"
+    elif any(tok in sym_up for tok in ("UTV", "SXS", '60"', '62"', '64"', '65"', ">50")):
+        vehicle_class = "utv_sxs"
+    elif "HIGHWAY" in sym_up:
+        vehicle_class = "highway_4x4"
+    elif "ALL VEHICLE" in sym_up:
+        vehicle_class = "all_vehicles"
+    else:
+        vehicle_class = "all_vehicles" if rtype == "road" else "atv_50"
+
+    # Never collapse designation to "Designated Motorized Road"
+    if not sym:
+        default_desig = {
+            "highway_4x4": "Roads open to highway legal vehicles only",
+            "all_vehicles": "Trails open to all vehicles" if rtype == "trail" else "Roads open to all Vehicles",
+            "utv_sxs": 'Trails open to >50" OHV / UTV' if rtype == "trail" else 'Roads open to >50" OHV / UTV',
+            "atv_50": 'Trails open to vehicles 50" or less in width',
+            "moto_singletrack": "Trails open to motorcycles",
+        }
+        sym = default_desig.get(vehicle_class, "Designated Motorized Route")
+
+    # Allowed vehicles human-readable summary
+    if allowed_labels:
+        allowed_vehicles = ", ".join(allowed_labels)
+    else:
+        existing_av = clean_str(get_prop_ci(p, "allowedVehicles", "ALLOWED_VEHICLES"))
+        if existing_av:
+            allowed_vehicles = existing_av
+        else:
+            fallback_av = {
+                "highway_4x4": "Highway Legal Vehicles Only",
+                "all_vehicles": "All Motorized Vehicles",
+                "utv_sxs": 'OHV >50" / UTV / SxS',
+                "atv_50": 'ATV <=50", Motorcycle',
+                "moto_singletrack": "Motorcycle Only",
+            }
+            allowed_vehicles = fallback_av.get(vehicle_class, "Motorized Vehicles")
+
+    # Display name: NEVER prefix trails as "FR {id}"!
+    if raw_rnm:
+        display_name = raw_rnm
+    elif rtype == "trail":
+        display_name = f"Trail {rid}" if rid else "USFS Motorized Trail"
+    else:
+        display_name = f"FR {rid}" if rid else "USFS Motorized Road"
+
+    existing_tw = clean_str(get_prop_ci(p, "trailWidth", "TRAIL_WIDTH"))
+    if existing_tw:
+        trail_width = existing_tw
+    elif vehicle_class == "atv_50":
+        trail_width = '<=50"'
+    elif vehicle_class == "moto_singletrack":
+        trail_width = "Singletrack"
+    elif vehicle_class == "utv_sxs":
+        trail_width = '>50"'
+    else:
+        trail_width = ""
+
+    surface = clean_str(get_prop_ci(p, "SURFACETYPE", "SURFACE_TYPE", "SURFACE", "surface")) or ""
+    maint_level = clean_str(
+        get_prop_ci(p, "OPERATIONALMAINTLEVEL", "OPER_MAINT_LEVEL", "MAINT_LEVEL", "maintLevel")
+    ) or ""
+
     return {
         "type": "Feature",
         "geometry": geom,
         "properties": {
             "roadId": rid,
-            "roadName": rnm or (f"FR {rid}" if rid else "USFS Road"),
+            "roadName": display_name,
             "designation": sym,
+            "routeType": rtype,
+            "vehicleClass": vehicle_class,
+            "allowedVehicles": allowed_vehicles,
             "seasonal": is_s,
-            "seasonalNote": seas or ("Seasonal" if is_s else "Yearlong"),
-            "surface": str(get_prop_ci(p, "SURFACETYPE", "SURFACE_TYPE", "SURFACE") or ""),
-            "maintLevel": str(get_prop_ci(p, "OPERATIONALMAINTLEVEL", "OPER_MAINT_LEVEL", "MAINT_LEVEL") or ""),
+            "datesOpen": dates_open,
+            "seasonalNote": seasonal_note,
+            "surface": surface,
+            "maintLevel": maint_level,
+            "trailWidth": trail_width,
+            "ebikeAllowed": ebike_allowed,
         },
     }
 
