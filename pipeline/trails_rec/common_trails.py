@@ -851,6 +851,214 @@ _SENTINEL_TEXT_TOKENS: frozenset[str] = frozenset({
     "un-named", "no name", "noname", "not named", "-", "--", "nd",
 })
 
+# ---------------------------------------------------------------------------
+# Shared Trail & POI Safety / Hygiene Exclusion Rules (Gov + OSM Parity)
+# ---------------------------------------------------------------------------
+
+# Statutory non-bike National Scenic Trails & strictly non-bike trail designations
+# (16 U.S.C. § 1246(c) AT/PCT, MN Superior Hiking / Border Route, GA/NC Bartram & Benton MacKaye, etc.)
+_HARD_NON_BIKE_TRAIL_RE = re.compile(
+    r"(?:"
+    r"\bappalachian(?:\s+(?:national\s+scenic|approach))?\s*(?:trail)?\b"
+    r"|\banst\b"
+    r"|\ba\.t\.?\s*(?:[-–—]|trail|approach|spur)\b"
+    r"|\bpacific\s+crest\b|\bpct\b"
+    r"|\bsuperior\s+hiking\b"
+    r"|\bborder\s+route\b|\bmain\s+brt\b|\bbrt\s*$"
+    r"|\bbartram\s+(?:nrt|trail)\b"
+    r"|\bbenton\s+mackaye\b"
+    r"|\bice\s+age\s+(?:national\s+scenic\s+)?trail\b"
+    r"|\bsnowmobile\b|\bsnow\s*machine\b|\bover[- ]?snow\b|\bwinter\s+atv\b"
+    r"|\bhunter\s+walking\b|\bhwt\b"
+    r"|\bboardwalk\b|\bportage\b|\bcanoe\s+(?:portage|route|landing)\b"
+    r"|\bxc\s+ski\b|\bcross[- ]?country\s+ski\b|\bski\s+(?:trail|loop|loops|run|track)\b"
+    r"|\bhorse\s+(?:trail|loop|path|bypass|alternative|alt|only|camp|spur|connector)\b"
+    r"|\bhorse-shoe\s+trail\b"
+    r"|\bequestrian\b|\bpack\s+and\s+saddle\b|\bbridle\s+(?:trail|path)\b"
+    r"|^\s*horse\s*$"
+    r"|\bmotorized\b|\bmotocross\b"
+    r"|\b(?:atv|ohv|orv)\s+(?:trail|loop|route|bypass|connector|spur)\b"
+    r")",
+    re.IGNORECASE,
+)
+
+# Names ending in standalone word "HORSE" (e.g. "COLD SPRINGS HORSE", "BUCKEYE RIDGE HORSE")
+# while preserving legitimate geographic place names like "Dead Horse", "Wild Horse", "Little Horse".
+_TRAILING_HORSE_USE_RE = re.compile(r"\bhorse\s*$", re.IGNORECASE)
+_GEOGRAPHIC_HORSE_EXCEPT_RE = re.compile(
+    r"\b(?:dead|wild|crazy|little|big|iron|dark|black|brown|pale|palomino|charlie|charley|saw|rocking|quarter|white\s+rock)\s+horse\s*$",
+    re.IGNORECASE,
+)
+
+# Foot-only / hiking / interpretive designations (dropped from MTB unless explicitly bike-managed)
+_FOOT_HIKING_ONLY_RE = re.compile(
+    r"\b(?:hiking|hiker\s+only|foot\s+only|footpath|foot\s+path|nature\s+trail|interpretive(?:\s+tra(?:il)?)?|walking\s+trail|pedestrian)\b",
+    re.IGNORECASE,
+)
+
+# Strictly prohibited / absurd OHV route patterns (cemeteries, snowmobile-only, non-OHV parks)
+_EXCLUDED_OHV_TRAIL_RE = re.compile(
+    r"(?:"
+    r"\bcemetery\b|\bgraveyard\b|\bgrave_yard\b|\bmemorial\s+garden\b"
+    r"|\bsnowmobile\b|\bsnow\s*machine\b|\bover[- ]?snow\b|\bwinter\s+atv\b"
+    r"|\bletchworth\b"
+    r"|\brancherias\b"
+    r"|\bboardwalk\b|\bportage\b"
+    r")",
+    re.IGNORECASE,
+)
+
+# Administrative offices, visitor centers, wilderness canoe entry points & generic area hubs
+# that MUST NEVER be classified as OHV_STAGING.
+_EXCLUDED_OHV_STAGING_RE = re.compile(
+    r"(?:"
+    r"\branger\s+district(?:\s+office)?\b"
+    r"|\bdistrict\s+(?:office|ranger|headquarters)\b"
+    r"|\bsupervisor'?s?\s+office\b"
+    r"|\bforest\s+headquarters\b|\bheadquarters\b"
+    r"|\bvisitor\s+(?:center|information|contact)\b"
+    r"|\binformation\s+center\b|\bfield\s+office\b|\badministrative\s+site\b|\bwork\s+center\b"
+    r"|\bbwca\b|\bbwca[w]?\b|\bboundary\s+waters\b"
+    r"|\bentry\s+point\b|\bcanoe\s+(?:entry|landing|launch|portage)\b"
+    r"|\bnational\s+conservation\s+area\s*$"
+    r"|\bdistrict\s*$"
+    r"|\branger\s+station\s*$"
+    r")",
+    re.IGNORECASE,
+)
+
+# Generic multi-city Forest area wrappers like "SAM HOUSTON (Houston/Conroe/Huntsville Area)"
+_GENERIC_AREA_WRAPPER_RE = re.compile(r"\([^)]*\barea\b[^)]*\)\s*$", re.IGNORECASE)
+
+# Horse / equestrian trailheads that MUST NEVER be tagged MTB_TRAILHEAD
+_HORSE_TRAILHEAD_RE = re.compile(
+    r"\b(?:horse(?:\s+(?:trail|camp|corral|staging|park|loop))?|equestrian|stock\s+(?:trail|camp|ramp|corral)|pack\s+station|bridle)\b",
+    re.IGNORECASE,
+)
+_HORSE_GEO_FALSE_POS_RE = re.compile(
+    r"\b(?:horseshoe|horsefly|horserace|dead\s+horse|wild\s+horse|crazy\s+horse|little\s+horse|horse\s+creek|horse\s+canyon|horse\s+mountain|horse\s+mesa|horse\s+spring|horse\s+pasture)\b",
+    re.IGNORECASE,
+)
+
+# Junk / placeholder OSM & Gov trail and POI titles
+_JUNK_TRAIL_NAMES: frozenset[str] = frozenset({
+    "xxx", "xyz", "test", "asdf", "tbd", "todo", "fixme", "temp", "dummy", "aaa", "zzz",
+})
+_GENERIC_POI_NAMES: frozenset[str] = frozenset({
+    "trailhead", "trail head", "mtb trailhead", "ohv staging", "ohv staging area",
+    "staging area", "overlook", "scenic overlook", "viewpoint", "scenic view", "vista",
+    "campground", "campsite", "camp", "waterfall", "falls", "hot spring", "hot springs",
+    "parking", "parking area", "parking lot", "picnic area", "day use area",
+})
+_REPEATED_CHAR_RE = re.compile(r"^(.)\1{2,}$")
+
+
+def is_junk_trail_name(name: str) -> bool:
+    """Return True if a trail title is obvious mapper junk (e.g., `xxx`, `XYZ`, `test`, `aaa`)."""
+    s = sanitize_trail_text(name, max_len=0)
+    if not s or len(s) < 2:
+        return True
+    low = s.lower()
+    if low in _JUNK_TRAIL_NAMES:
+        return True
+    if _REPEATED_CHAR_RE.match(low):
+        return True
+    return False
+
+
+def is_generic_unnamed_poi(name: str) -> bool:
+    """Return True for generic unnamed POI labels (`Trailhead`, `Overlook`, `Campground`, etc.)."""
+    s = sanitize_trail_text(name, max_len=0)
+    if not s or len(s) < 2:
+        return True
+    low = s.lower()
+    if low in _GENERIC_POI_NAMES or low in _JUNK_TRAIL_NAMES:
+        return True
+    if _REPEATED_CHAR_RE.match(low):
+        return True
+    return False
+
+
+def is_excluded_mtb_trail(
+    name: str,
+    trail_system: str = "",
+    *,
+    is_bike_managed: bool = False,
+    motorized: bool = False,
+    national_trail_designation: Any = None,
+) -> bool:
+    """Return True if a trail MUST be excluded from `mtb_trails` (Gov & OSM shared safety gate)."""
+    nm = (name or "").strip()
+    blob = f"{nm} {trail_system or ''}".strip()
+    if not nm:
+        return False
+    if is_junk_trail_name(nm):
+        return True
+    if _HARD_NON_BIKE_TRAIL_RE.search(blob):
+        return True
+    if _TRAILING_HORSE_USE_RE.search(nm) and not _GEOGRAPHIC_HORSE_EXCEPT_RE.search(nm) and not is_bike_managed:
+        return True
+    if re.search(r"\bcemetery\b|\bgraveyard\b|\bgrave_yard\b", nm, re.IGNORECASE) and not is_bike_managed:
+        return True
+    if not is_bike_managed:
+        if _FOOT_HIKING_ONLY_RE.search(nm):
+            return True
+        if motorized:
+            return True
+        # USFS NATIONAL_TRAIL_DESIGNATION == 3 -> National Scenic Trail (e.g. AT, PCT, Ice Age, NCT)
+        if str(national_trail_designation or "").strip() == "3":
+            return True
+    return False
+
+
+def is_excluded_ohv_trail(
+    name: str,
+    *,
+    state_code: str = "",
+    trail_system: str = "",
+) -> bool:
+    """Return True if a route MUST be excluded from `ohv_trails` (cemeteries, snowmobile, banned parks)."""
+    nm = (name or "").strip()
+    blob = f"{nm} {trail_system or ''}".strip()
+    if nm and is_junk_trail_name(nm):
+        return True
+    if blob and _EXCLUDED_OHV_TRAIL_RE.search(blob):
+        return True
+    st = (state_code or "").strip().lower()
+    if st == "ny" and re.search(r"\bbig\s+bend\s+trail\b", nm, re.IGNORECASE):
+        return True
+    if st == "tx" and re.search(r"\brancherias\b", nm, re.IGNORECASE):
+        return True
+    return False
+
+
+def is_excluded_ohv_staging_poi(name: str, facility_type: str = "") -> bool:
+    """Return True if a POI is an office, visitor center, wilderness/BWCA canoe entry, or generic area hub."""
+    nm = (name or "").strip()
+    ft = (facility_type or "").strip()
+    if not nm:
+        return True
+    if _EXCLUDED_OHV_STAGING_RE.search(nm):
+        # Allow explicit named OHV staging areas (e.g., "Boulders OHV Staging Area")
+        if not re.search(r"\b(?:ohv|orv|atv)\s+(?:staging|area|park|trailhead)\b", nm, re.IGNORECASE):
+            return True
+    if ft and re.search(r"\b(?:administrative|office|visitor\s+center|interpretive|headquarters)\b", ft, re.IGNORECASE):
+        return True
+    if _GENERIC_AREA_WRAPPER_RE.search(nm) and not re.search(r"\b(?:ohv|orv|atv|staging|trailhead|park|campground)\b", nm, re.IGNORECASE):
+        return True
+    return False
+
+
+def is_horse_only_trailhead(name: str) -> bool:
+    """Return True if a trailhead is equestrian/horse-oriented and MUST NOT be classified MTB_TRAILHEAD."""
+    nm = (name or "").strip()
+    if not nm:
+        return False
+    if re.search(r"\b(?:mtb|mountain\s+bike|bike\s+trail|bicycle)\b", nm, re.IGNORECASE):
+        return False
+    cleaned = _HORSE_GEO_FALSE_POS_RE.sub("", nm)
+    return bool(_HORSE_TRAILHEAD_RE.search(cleaned))
+
 
 def sanitize_trail_text(raw: Any, max_len: int = 200) -> str:
     """Remove ESRI `<Null>`/`<None>` tokens, reject null/blank sentinels, and normalize whitespace."""
@@ -872,6 +1080,15 @@ def sanitize_trail_text(raw: Any, max_len: int = 200) -> str:
     return s
 
 
+_GENERIC_SEARCH_ONLY_TITLES: frozenset[str] = frozenset({
+    "trail", "path", "track", "road", "footpath", "singletrack",
+    "bike trail", "mtb trail", "ohv trail", "atv trail", "dirt road",
+    "fire road", "service road", "unnamed", "unnamed trail", "unnamed road",
+    "access road", "access trail", "connector", "connector trail", "loop",
+    "loop trail", "spur", "spur trail", "cut-off", "cutoff",
+})
+
+
 def write_trails_search_db(
     db_path: Path,
     rows: Iterable[tuple[str, str, str, float, float]],
@@ -880,9 +1097,10 @@ def write_trails_search_db(
 ) -> dict[str, Any]:
     """Write `{st}_trails_{gov,osm}_search.db` with exact `places` + `places_fts` DDL.
 
-    Sanitizes `<Null>` / `None` / `NULL` / blank strings, optionally clips coordinates to
-    `state_geom`, deduplicates `(title_lower, kind, rounded_lat, rounded_lon)`, rebuilds FTS5,
-    runs `PRAGMA journal_mode=DELETE; VACUUM;`, and verifies `PRAGMA integrity_check == ok`.
+    Sanitizes `<Null>` / `None` / `NULL` / blank strings, strips generic/junk titles,
+    optionally clips coordinates to `state_geom`, deduplicates `(title_lower, kind,
+    rounded_lat, rounded_lon)`, rebuilds FTS5, runs `PRAGMA journal_mode=DELETE; VACUUM;`,
+    and verifies `PRAGMA integrity_check == ok`.
     """
     state_prep = prep(state_geom) if state_geom is not None else None
     deduped: list[tuple[str, str, str, float, float]] = []
@@ -891,13 +1109,17 @@ def write_trails_search_db(
         t = sanitize_trail_text(title, max_len=140)
         if not t or len(t) < 2:
             continue
+        k = (kind or "PLACE").strip().upper()
+        if is_junk_trail_name(t) or t.lower() in _GENERIC_SEARCH_ONLY_TITLES:
+            continue
+        if k not in ("MTB_TRAIL", "OHV_TRAIL") and is_generic_unnamed_poi(t):
+            continue
         if not (isinstance(lat, (int, float)) and isinstance(lon, (int, float))):
             continue
         if not (-90.0 <= lat <= 90.0 and -180.0 <= lon <= 180.0) or (lat == 0.0 and lon == 0.0):
             continue
         if state_prep is not None and not state_prep.intersects(Point(float(lon), float(lat))):
             continue
-        k = (kind or "PLACE").strip().upper()
         sub = sanitize_trail_text(subtitle, max_len=220) or k.replace("_", " ").title()
         # Spatial + name dedup key (~0.01 deg ~ 1 km cell for identical trail/POI names)
         key = (t.lower(), k, int(round(lat * 100)), int(round(lon * 100)))

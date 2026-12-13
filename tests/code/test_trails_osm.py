@@ -74,7 +74,7 @@ class TestMtbClassificationAndHardExclusions(unittest.TestCase):
 
     def test_cycleway_with_explicit_mtb_scale_and_unpaved_kept(self) -> None:
         ok = classify_mtb_way(
-            {"highway": "cycleway", "mtb:scale:imba": "1", "surface": "dirt", "name": "Dirt Flow"},
+            {"highway": "cycleway", "mtb:scale:imba": "2", "surface": "dirt", "name": "Dirt Flow"},
             state_code="co",
         )
         self.assertIsNotNone(ok)
@@ -94,23 +94,24 @@ class TestMtbClassificationAndHardExclusions(unittest.TestCase):
         )
 
     def test_imba_and_sts_difficulty_mapping_and_zero_fabrication(self) -> None:
-        # Exact IMBA mapping per contract #226
+        # Official OSM Wiki IMBA mapping (W3L3-08 fix: no +1 tier inflation!)
         self.assertEqual(parse_mtb_difficulty({"mtb:scale:imba": "0"}), ("green", "osm_imba"))
-        self.assertEqual(parse_mtb_difficulty({"mtb:scale:imba": "1"}), ("blue", "osm_imba"))
-        self.assertEqual(parse_mtb_difficulty({"mtb:scale:imba": "2"}), ("black", "osm_imba"))
-        self.assertEqual(parse_mtb_difficulty({"mtb:scale:imba": "3"}), ("double_black", "osm_imba"))
+        self.assertEqual(parse_mtb_difficulty({"mtb:scale:imba": "1"}), ("green", "osm_imba"))
+        self.assertEqual(parse_mtb_difficulty({"mtb:scale:imba": "2"}), ("blue", "osm_imba"))
+        self.assertEqual(parse_mtb_difficulty({"mtb:scale:imba": "3"}), ("black", "osm_imba"))
         self.assertEqual(parse_mtb_difficulty({"mtb:scale:imba": "4"}), ("double_black", "osm_imba"))
 
-        # Exact STS fallback mapping
+        # Exact STS fallback mapping aligned with OSM Wiki
         self.assertEqual(parse_mtb_difficulty({"mtb:scale": "0"}), ("green", "osm_scale"))
-        self.assertEqual(parse_mtb_difficulty({"mtb:scale": "1+"}), ("blue", "osm_scale"))
-        self.assertEqual(parse_mtb_difficulty({"mtb:scale": "2-"}), ("black", "osm_scale"))
-        for v in ("3", "4", "5", "6"):
+        self.assertEqual(parse_mtb_difficulty({"mtb:scale": "1+"}), ("green", "osm_scale"))
+        self.assertEqual(parse_mtb_difficulty({"mtb:scale": "2-"}), ("blue", "osm_scale"))
+        self.assertEqual(parse_mtb_difficulty({"mtb:scale": "3"}), ("black", "osm_scale"))
+        for v in ("4", "5", "6"):
             self.assertEqual(parse_mtb_difficulty({"mtb:scale": v}), ("double_black", "osm_scale"))
 
         # Priority: IMBA overrides STS
         self.assertEqual(
-            parse_mtb_difficulty({"mtb:scale:imba": "1", "mtb:scale": "3"}),
+            parse_mtb_difficulty({"mtb:scale:imba": "2", "mtb:scale": "4"}),
             ("blue", "osm_imba"),
         )
 
@@ -338,7 +339,7 @@ class TestPoiExclusionsAndSpatialMasks(unittest.TestCase):
             {
                 "type": "Feature",
                 "geometry": mapping(LineString([(-113.45, 47.05), (-113.35, 47.15)])),
-                "properties": classify_mtb_way({"highway": "path", "bicycle": "yes", "surface": "dirt", "name": "NPS Footpath"}, state_code="mt"),
+                "properties": classify_mtb_way({"highway": "path", "bicycle": "yes", "surface": "dirt", "name": "NPS Backcountry Trail"}, state_code="mt"),
             },
             # Inside NPS with explicit bicycle=designated -> KEPT
             {
@@ -578,6 +579,85 @@ class TestEndToEndSyntheticPbfAndArtifacts(unittest.TestCase):
             r2_target_for_state("ca", "ca_trails_osm.pmtiles"),
             ("outland-35state-staging", "states/ca/ready/ca_trails_osm.pmtiles"),
         )
+
+    def test_wave3_imba_scale_exclusions_and_poi_hygiene(self) -> None:
+        from pipeline.trails_rec.osm_builder import (
+            build_osm_search_rows,
+            is_osm_non_ohv_state_park_tags,
+        )
+
+        # W3L3-08: Exact non-inflated IMBA & STS scale mapping (Blankets Creek / Hydro Loop / Phil's Trail)
+        for imba_v, expected in (("0", "green"), ("1", "green"), ("2", "blue"), ("3", "black"), ("4", "double_black")):
+            r = classify_mtb_way({"highway": "path", "mtb:scale:imba": imba_v, "surface": "dirt", "name": "Blankets Loop"}, state_code="ga")
+            assert r is not None
+            self.assertEqual(r["difficulty"], expected, f"IMBA {imba_v} should be {expected}")
+        for sts_v, expected in (("0", "green"), ("1", "green"), ("2", "blue"), ("3", "black"), ("4", "double_black")):
+            r = classify_mtb_way({"highway": "path", "mtb:scale": sts_v, "surface": "dirt", "name": "Hydro Loop"}, state_code="pa")
+            assert r is not None
+            self.assertEqual(r["difficulty"], expected, f"STS {sts_v} should be {expected}")
+
+        # W3L3-01 / W3L2-02: Hard-exclude AT/PCT/SHT/Snowmobile/Boardwalk/Horse/junk from OSM MTB
+        for bad_nm in (
+            "Appalachian Trail",
+            "Pacific Crest Trail",
+            "Superior Hiking Trail",
+            "Pine Snowmobile Trail",
+            "Swamp Boardwalk",
+            "Horse Trail",
+            "xxx",
+            "XYZ",
+        ):
+            self.assertIsNone(
+                classify_mtb_way({"highway": "path", "bicycle": "yes", "surface": "dirt", "name": bad_nm}, state_code="ga"),
+                f"Should exclude MTB: {bad_nm}",
+            )
+
+        # W3L3-04 / W3L2-03: Hard-exclude Cemetery, Snowmobile, TX Rancherias, NY Letchworth SP OHV
+        for bad_ohv in ("Oak Hill Cemetery Road", "North Snowmobile Corridor", "Rancherias Loop"):
+            self.assertIsNone(
+                classify_ohv_way({"highway": "track", "4wd_only": "yes", "surface": "dirt", "name": bad_ohv}, state_code="tx"),
+                f"Should exclude OHV: {bad_ohv}",
+            )
+        self.assertTrue(is_osm_non_ohv_state_park_tags({"boundary": "protected_area", "name": "Letchworth State Park"}))
+        self.assertTrue(is_osm_non_ohv_state_park_tags({"leisure": "park", "name": "Big Bend Ranch State Park"}))
+        self.assertFalse(is_osm_non_ohv_state_park_tags({"boundary": "protected_area", "name": "Hollister Hills SVRA"}))
+
+        sp_poly = Polygon([(-78.05, 42.55), (-77.95, 42.55), (-77.95, 42.65), (-78.05, 42.65)])
+        ohv_in_sp = [{
+            "type": "Feature",
+            "geometry": mapping(LineString([(-78.02, 42.58), (-77.98, 42.62)])),
+            "properties": classify_ohv_way({"highway": "track", "4wd_only": "yes", "surface": "dirt", "name": "Letchworth Gorge Track"}, state_code="ny"),
+        }]
+        _, c_ohv, _ = apply_spatial_masks([], ohv_in_sp, [], wilderness_polys=[], nps_polys=[], non_ohv_state_park_polys=[sp_poly])
+        self.assertEqual(c_ohv, [])
+
+        # W3L3-09 / W3L3-10: Reject generic unnamed POIs, junk names, BWCA OHV_STAGING, Horse MTB_TRAILHEAD
+        self.assertIsNone(classify_poi_tags({"highway": "trailhead"}, state_code="pa"))
+        self.assertIsNone(classify_poi_tags({"highway": "trailhead", "name": "Trailhead"}, state_code="pa"))
+        self.assertIsNone(classify_poi_tags({"tourism": "viewpoint", "name": "xxx"}, state_code="ga"))
+        bwca_poi = classify_poi_tags({"highway": "trailhead", "atv": "yes", "name": "Farm Lake BWCA Entry Point 31"}, state_code="mn")
+        if bwca_poi is not None:
+            self.assertNotEqual(bwca_poi["category"], "ohv_staging")
+        horse_poi = classify_poi_tags({"highway": "trailhead", "bicycle": "designated", "name": "Cades Cove Horse Trail Trailhead"}, state_code="tn")
+        if horse_poi is not None:
+            self.assertNotEqual(horse_poi["category"], "mtb_trailhead")
+
+        # Length-weighted dominant difficulty in search rows
+        segs = [
+            {
+                "type": "Feature",
+                "geometry": mapping(LineString([(-84.5, 34.1), (-84.49, 34.11)])),
+                "properties": {"name": "Mosquito Flats", "difficulty": "green", "lengthMi": 1.8, "stateCode": "ga"},
+            },
+            {
+                "type": "Feature",
+                "geometry": mapping(LineString([(-84.49, 34.11), (-84.489, 34.111)])),
+                "properties": {"name": "Mosquito Flats", "difficulty": "black", "lengthMi": 0.1, "stateCode": "ga"},
+            },
+        ]
+        srows = build_osm_search_rows(segs, [], [])
+        self.assertEqual(len(srows), 1)
+        self.assertIn("Green", srows[0][1])
 
 
 if __name__ == "__main__":

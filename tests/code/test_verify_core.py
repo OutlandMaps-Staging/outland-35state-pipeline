@@ -590,6 +590,49 @@ class TestEngCoreLiveSmoke(unittest.TestCase):
             )
             self.assertTrue(pq_r.ok, f"de_parcels.parquet: {pq_r.errors}")
 
+    def test_wave3_public_lands_normalization_and_parcel_gov_heal(self):
+        from pipeline.core.heal_parcel_gov_flags import (
+            AZ_COUNTY_MAP,
+            is_eligible_for_gov_heal,
+            is_redacted_owner,
+            is_unambiguous_gov_owner,
+        )
+
+        poly = {"type": "Polygon", "coordinates": [[[-111.0, 34.0], [-110.9, 34.0], [-110.9, 34.1], [-111.0, 34.1], [-111.0, 34.0]]]}
+
+        # W3L1-01 / W3L3-05 / W3L1-04 / W3L3-03 / W3L2-04 agency normalizations
+        trib = schema.normalize_public_land_feature({"type": "Feature", "geometry": poly, "properties": {"Mang_Name": "TRIB", "Unit_Nm": "Navajo Nation"}}, state_name="Arizona")
+        self.assertEqual(trib["properties"]["agencyCode"], "TRIBAL")
+
+        usace = schema.normalize_public_land_feature({"type": "Feature", "geometry": poly, "properties": {"Mang_Name": "USACE", "Unit_Nm": "Raystown Recreation Area"}}, state_name="Pennsylvania")
+        self.assertEqual(usace["properties"]["agencyCode"], "USACE")
+
+        wadnr = schema.normalize_public_land_feature({"type": "Feature", "geometry": poly, "properties": {"Mang_Name": "DNRUPLANDS", "Unit_Nm": "Tiger Mountain State Forest"}}, state_name="Washington")
+        self.assertEqual(wadnr["properties"]["agencyCode"], "WADNR")
+
+        nf_fix = schema.normalize_public_land_feature({"type": "Feature", "geometry": poly, "properties": {"Mang_Name": "STATE", "Unit_Nm": "Chattahoochee National Forest"}}, state_name="Georgia")
+        self.assertEqual(nf_fix["properties"]["agencyCode"], "USFS")
+
+        for drop_ag in ("NGO", "TNC", "JNT", "RWD", "PVT_NGO"):
+            self.assertIsNone(
+                schema.normalize_public_land_feature({"type": "Feature", "geometry": poly, "properties": {"Mang_Name": drop_ag, "Unit_Nm": "Private Conservation Easement"}}, state_name="Texas"),
+                f"Should drop non-public agency {drop_ag}",
+            )
+
+        # W3L1-02 / W3L2-01 parcel gov healer rules
+        self.assertTrue(is_redacted_owner("001-000165-00"))
+        self.assertTrue(is_eligible_for_gov_heal({"isGov": False, "ownerName": "001-000165-00"}, state_code="az"))
+        self.assertTrue(is_unambiguous_gov_owner("US GOVERNMENT"))
+        self.assertTrue(is_unambiguous_gov_owner("UNITED STATES OF AMERICA"))
+        self.assertTrue(is_unambiguous_gov_owner("STATE OF WISCONSIN"))
+        self.assertTrue(is_unambiguous_gov_owner("USDA FOREST SERVICE"))
+        # Must NEVER flip genuine private landowners!
+        for priv in ("SMITH FAMILY TRUST", "JOHN DOE", "US BANK NA", "WISCONSIN LUMBER LLC", "PARKER RANCH INC"):
+            self.assertFalse(is_unambiguous_gov_owner(priv), f"Must NOT match unambiguous gov: {priv}")
+            self.assertFalse(is_eligible_for_gov_heal({"isGov": False, "ownerName": priv}, state_code="wi"))
+        self.assertEqual(len(AZ_COUNTY_MAP), 15)
+        self.assertEqual(AZ_COUNTY_MAP["11"], "Pinal")
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)

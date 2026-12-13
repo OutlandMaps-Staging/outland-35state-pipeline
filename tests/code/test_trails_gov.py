@@ -514,6 +514,128 @@ class TestTrailsGovETL(unittest.TestCase):
             finally:
                 conn.close()
 
+    def test_wave3_mtb_ohv_poi_safety_and_subtitles(self) -> None:
+        from pipeline.trails_rec.gov_builder import (
+            build_search_rows_for_gov_layers,
+            normalize_usfs_rec_site,
+        )
+
+        line_geom = {"type": "LineString", "coordinates": [[-83.90, 34.70], [-83.88, 34.72]]}
+
+        # W3L3-01 / W3L2-02: USFS BICYCLE_ACCPT_DISC-only trails MUST be rejected from mtb_trails
+        disc_only = {
+            "type": "Feature",
+            "geometry": line_geom,
+            "properties": {
+                "TRAIL_NAME": "GENERIC FOOTPATH",
+                "TRAIL_TYPE": "TERRA",
+                "BICYCLE_ACCPT_DISC": "01/01-12/31",
+                "SEGMENT_LENGTH": 1.2,
+            },
+        }
+        self.assertIsNone(normalize_usfs_mtb_feature(disc_only, state_code="ga"))
+
+        # Hard-excluded non-MTB trails even when BICYCLE_ACCPT is set
+        for bad_nm in (
+            "Appalachian National Scenic Trail",
+            "Pacific Crest Trail",
+            "Superior Hiking Trail",
+            "Northwoods Snowmobile Trail",
+            "Pine Creek Hunter Walking Trail",
+            "Big Fork HWT",
+            "Cades Cove Horse Trail",
+            "Cedar Bog Boardwalk",
+            "Kawishiwi Lake Portage",
+            "Kentuck ATV Loop 1",
+        ):
+            bad_feat = {
+                "type": "Feature",
+                "geometry": line_geom,
+                "properties": {
+                    "TRAIL_NAME": bad_nm,
+                    "TRAIL_TYPE": "TERRA",
+                    "BICYCLE_ACCPT": "01/01-12/31",
+                    "SEGMENT_LENGTH": 2.0,
+                },
+            }
+            self.assertIsNone(normalize_usfs_mtb_feature(bad_feat, state_code="ga"), f"Should reject MTB: {bad_nm}")
+
+        # Genuine bike-managed trails (including geographic "Dead Horse" name) MUST pass
+        for ok_nm in ("Pinhoti Trail", "Dead Horse Rim Trail"):
+            ok_feat = {
+                "type": "Feature",
+                "geometry": line_geom,
+                "properties": {
+                    "TRAIL_NAME": ok_nm,
+                    "TRAIL_TYPE": "TERRA",
+                    "BICYCLE_MANAGED": "01/01-12/31",
+                    "SEGMENT_LENGTH": 3.5,
+                },
+            }
+            res = normalize_usfs_mtb_feature(ok_feat, state_code="ga")
+            self.assertIsNotNone(res, f"Should accept MTB: {ok_nm}")
+
+        # W3L2-07: OHV_TRAIL search subtitle MUST include forestName so forest searches match
+        ohv_ozark = normalize_usfs_ohv_feature(
+            {
+                "type": "Feature",
+                "geometry": {"type": "LineString", "coordinates": [[-93.2, 35.7], [-93.15, 35.72]]},
+                "properties": {
+                    "ID": "1204",
+                    "NAME": "MILL CREEK ROAD",
+                    "SYMBOL": "1",
+                    "MVUM_SYMBOL_NAME": "Roads open to all vehicles, Yearlong",
+                    "FORESTNAME": "Ozark-St. Francis National Forests",
+                },
+            },
+            route_type="road",
+            state_code="ar",
+        )
+        assert ohv_ozark is not None
+        rows = build_search_rows_for_gov_layers("ar", {"mtb_trails": [], "ohv_trails": [ohv_ozark], "ohv_open_areas": [], "riding_destinations": []})
+        self.assertEqual(len(rows), 1)
+        self.assertIn("Ozark-St. Francis National Forests", rows[0][1])
+        self.assertEqual(rows[0][2], "OHV_TRAIL")
+
+        # W3L2-03 / W3L3-09: Ranger Districts, Visitor Centers, BWCA Entry Points blocked from OHV_STAGING;
+        # Horse trailheads blocked from MTB_TRAILHEAD
+        for bad_site in ("Chattooga River Ranger District Office", "Lake Superior Visitor Center", "Farm Lake Entry Point BWCA"):
+            r_site = normalize_usfs_rec_site(
+                {"type": "Feature", "geometry": {"type": "Point", "coordinates": [-91.6, 47.9]}, "properties": {"RECAREA_NAME": bad_site, "MARKERACTIVITY": "OHV Riding"}},
+                state_code="mn",
+            )
+            if r_site is not None:
+                self.assertNotEqual(r_site["properties"]["category"], "ohv_staging")
+
+        horse_th = normalize_usfs_rec_site(
+            {"type": "Feature", "geometry": {"type": "Point", "coordinates": [-83.8, 35.6]}, "properties": {"RECAREA_NAME": "Cades Cove Horse Trail Trailhead", "MARKERACTIVITY": "Bicycling"}},
+            state_code="tn",
+        )
+        if horse_th is not None:
+            self.assertNotEqual(horse_th["properties"]["category"], "mtb_trailhead")
+
+        # W3L3-07: Curated Kentuck ORV (AL) and Beasley Knob (GA) exact verified coordinates
+        curated = load_curated_ohv_destinations(DEFAULT_OHV_DIRECTORY_PATH)
+        al_kentuck = [f for f in curated["al"] if "kentuck" in f["properties"]["name"].lower()]
+        ga_beasley = [f for f in curated["ga"] if "beasley" in f["properties"]["name"].lower()]
+        self.assertEqual(len(al_kentuck), 1)
+        self.assertEqual(len(ga_beasley), 1)
+        self.assertAlmostEqual(al_kentuck[0]["geometry"]["coordinates"][1], 33.53166, places=3)
+        self.assertAlmostEqual(ga_beasley[0]["geometry"]["coordinates"][1], 34.89662, places=3)
+
+        # Dedupe same-name ohv_park + ohv_staging within 250m and prefer public_fee over public_free
+        d1 = {
+            "type": "Feature", "geometry": {"type": "Point", "coordinates": [-85.8530, 33.5317]},
+            "properties": {"name": "Kentuck ORV Trailhead", "category": "ohv_staging", "accessType": "public_fee", "feeNote": "$5/day", "score": 80, "tier": 1},
+        }
+        d2 = {
+            "type": "Feature", "geometry": {"type": "Point", "coordinates": [-85.8532, 33.5318]},
+            "properties": {"name": "Kentuck ORV Trailhead", "category": "trailhead", "accessType": "public_free", "feeNote": "Public Free", "score": 85, "tier": 1},
+        }
+        deduped = deduplicate_destinations([d1, d2])
+        self.assertEqual(len(deduped), 1)
+        self.assertEqual(deduped[0]["properties"]["accessType"], "public_fee")
+
 
 if __name__ == "__main__":
     unittest.main()

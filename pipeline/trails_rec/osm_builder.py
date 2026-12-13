@@ -59,6 +59,11 @@ from pipeline.trails_rec.common_trails import (
     clip_out_wilderness_line,
     compile_trails_pmtiles,
     ensure_free_disk,
+    is_excluded_mtb_trail,
+    is_excluded_ohv_staging_poi,
+    is_excluded_ohv_trail,
+    is_generic_unnamed_poi,
+    is_horse_only_trailhead,
     load_nwps_wilderness_geoms,
     load_state_polygons_50,
     point_in_wilderness,
@@ -208,20 +213,25 @@ WAY_TAG_FILTER_SPECS: tuple[tuple[str, str], ...] = (
     ("leisure", "nature_reserve"),
 )
 
-# IMBA & STS explicit mapping tables (per #226 — NEVER fabricate!)
+# Official OSM Wiki IMBA (`mtb:scale:imba`) & STS (`mtb:scale`) mapping tables (W3L3-08 fix):
+#   mtb:scale:imba=0 (White/Easiest) & 1 (Green/Easy) -> green
+#   mtb:scale:imba=2 (Blue/More Difficult)            -> blue
+#   mtb:scale:imba=3 (Black/Very Difficult)           -> black
+#   mtb:scale:imba=4 (Double Black/Extremely Diff.)   -> double_black
+#   mtb:scale=0/1 (STS S0/S1) -> green, 2 (S2) -> blue, 3 (S3) -> black, 4..6 (S4+) -> double_black
 IMBA_TO_DIFFICULTY: dict[str, str] = {
     "0": "green",
-    "1": "blue",
-    "2": "black",
-    "3": "double_black",
+    "1": "green",
+    "2": "blue",
+    "3": "black",
     "4": "double_black",
 }
 
 STS_TO_DIFFICULTY: dict[str, str] = {
     "0": "green",
-    "1": "blue",
-    "2": "black",
-    "3": "double_black",
+    "1": "green",
+    "2": "blue",
+    "3": "black",
     "4": "double_black",
     "5": "double_black",
     "6": "double_black",
@@ -419,6 +429,31 @@ def is_osm_nps_tags(tags: dict[str, str]) -> bool:
     return True
 
 
+_KNOWN_OHV_STATE_PARK_TOKENS: tuple[str, ...] = (
+    "svra", "ohv", "orv", "off-road", "off road", "vehicular", "motorized",
+    "silver lake", "coral pink", "sand hollow", "st. joe", "saint joe",
+    "wolf den run", "redbird", "interlake", "little sahara", "glamis",
+    "ocotillo", "hollister", "hungry valley", "prairie city", "oceano",
+    "carnegie", "beaver dunes", "bruneau", "moon rocks",
+)
+
+
+def is_osm_non_ohv_state_park_tags(tags: dict[str, str]) -> bool:
+    """Return True for OSM State Park polygons where general off-road OHV riding is banned (W3L3-04 / W3L2-03)."""
+    if is_osm_wilderness_tags(tags) or is_osm_nps_tags(tags):
+        return False
+    boundary = _tag_low(tags, "boundary")
+    leisure = _tag_low(tags, "leisure")
+    if boundary not in ("protected_area", "national_park") and leisure not in ("park", "nature_reserve"):
+        return False
+    combined = " ".join(_tag_low(tags, k) for k in ("name", "official_name", "protect_title", "designation"))
+    if "state park" not in combined:
+        return False
+    if any(ok in combined for ok in _KNOWN_OHV_STATE_PARK_TOKENS):
+        return False
+    return True
+
+
 def classify_mtb_way(
     tags: dict[str, str],
     rel_info: dict[str, Any] | None = None,
@@ -460,10 +495,16 @@ def classify_mtb_way(
     if _is_paved_surface(surface_raw):
         return None
 
-    if _tag_low(tags, "footway") in ("sidewalk", "crossing"):
+    if _tag_low(tags, "footway") in ("sidewalk", "crossing", "boardwalk"):
+        return None
+    if _tag_low(tags, "bridge") == "boardwalk" or _tag_low(tags, "man_made") == "boardwalk":
+        return None
+    if _tag_low(tags, "landuse") == "cemetery" or _tag_low(tags, "amenity") == "grave_yard":
+        return None
+    if _tag_low(tags, "snowmobile") in ("designated", "only"):
         return None
 
-    # Legally excluded copyrighted/leased systems (e.g., WV Hatfield-McCoy lines tagged bicycle=yes)
+    # Legally excluded copyrighted/leased systems & statutory non-bike trails (AT/PCT/SHT/Horse/Snowmobile/Boardwalk)
     mtb_combined_names = " ".join(
         filter(
             None,
@@ -489,6 +530,20 @@ def classify_mtb_way(
         or _parse_scale_token(tags.get("mtb:scale", ""))
     )
     in_mtb_rel = bool(rel_info)
+
+    # Hard-exclude non-bike trails (Appalachian Trail, PCT, Superior Hiking Trail, Snowmobile, HWT, Horse, Boardwalk, junk)
+    raw_name_chk = _tag_raw(tags, "name") or _tag_raw(tags, "alt_name") or _tag_raw(tags, "ref")
+    rel_sys_chk = str((rel_info or {}).get("trailSystem") or "")
+    if raw_name_chk and is_excluded_mtb_trail(
+        raw_name_chk,
+        rel_sys_chk,
+        is_bike_managed=(has_explicit_mtb_scale or in_mtb_rel or bicycle == "designated" or mtb in YES_LIKE),
+    ):
+        return None
+    if not raw_name_chk and rel_sys_chk and is_excluded_mtb_trail(rel_sys_chk, "", is_bike_managed=False):
+        return None
+    if _tag_low(tags, "horse") == "designated" and bicycle not in YES_LIKE and mtb not in YES_LIKE and not has_explicit_mtb_scale:
+        return None
 
     # Urban footway / sidewalk / cycleway: ONLY keep if explicit mtb:scale* or route=mtb AND unpaved
     if highway in MTB_URBAN_HIGHWAYS:
@@ -619,8 +674,16 @@ def classify_ohv_way(
     surface_raw = _tag_low(tags, "surface")
     if _is_paved_surface(surface_raw):
         return None
+    if _tag_low(tags, "landuse") == "cemetery" or _tag_low(tags, "amenity") == "grave_yard":
+        return None
+    if _tag_low(tags, "bridge") == "boardwalk" or _tag_low(tags, "man_made") == "boardwalk":
+        return None
+    if _tag_low(tags, "snowmobile") in ("yes", "designated", "only") and _tag_low(tags, "atv") not in ("designated",):
+        return None
+    if _tag_low(tags, "seasonal") == "winter":
+        return None
 
-    # Legally excluded copyrighted/private lease systems (Hatfield-McCoy lines in WV)
+    # Legally excluded copyrighted/private lease systems + prohibited OHV paths (cemeteries, snowmobile, banned parks)
     combined_names = " ".join(
         filter(
             None,
@@ -638,6 +701,9 @@ def classify_ohv_way(
         )
     )
     if combined_names and is_excluded_hatfield_mccoy_line(combined_names, state_code=state_code, is_ohv=True):
+        return None
+    primary_ohv_name = _tag_raw(tags, "name") or _tag_raw(tags, "alt_name") or str((rel_info or {}).get("name") or "")
+    if is_excluded_ohv_trail(primary_ohv_name, state_code=state_code, trail_system=combined_names):
         return None
 
     # 2. EXPLICIT MOTORIZED / OHV INTENT (NO UNFILTERED highway=track!)
@@ -798,6 +864,8 @@ def classify_poi_tags(tags: dict[str, str], state_code: str = "") -> dict[str, A
     base_score = 40
 
     if highway == "trailhead":
+        if not name or is_generic_unnamed_poi(name):
+            return None
         atv = _tag_low(tags, "atv")
         ohv = _tag_low(tags, "ohv")
         moto = _tag_low(tags, "motorcycle")
@@ -805,41 +873,42 @@ def classify_poi_tags(tags: dict[str, str], state_code: str = "") -> dict[str, A
         bike = _tag_low(tags, "bicycle")
         mtb = _tag_low(tags, "mtb")
         sport = _tag_low(tags, "sport")
-        if (
+        horse = _tag_low(tags, "horse")
+        has_ohv_intent = (
             atv in YES_LIKE
             or ohv in YES_LIKE
             or fourwd == "yes"
             or moto in YES_LIKE
             or any(k in name_low for k in ("ohv", "atv", "orv", "off-road", "offroad", "staging", "4x4", "utv"))
-        ):
-            category = "ohv_staging"
-            base_score = 62
-        elif (
+        )
+        has_mtb_intent = (
             mtb in YES_LIKE
             or bike == "designated"
             or "mtb" in sport
             or any(k in name_low for k in ("mtb", "mountain bike", "bike trail", "singletrack"))
+        )
+        if has_ohv_intent and not is_excluded_ohv_staging_poi(name):
+            category = "ohv_staging"
+            base_score = 62
+        elif (
+            has_mtb_intent
+            and not is_horse_only_trailhead(name)
+            and not (horse in YES_LIKE and bike not in YES_LIKE and mtb not in YES_LIKE)
         ):
             category = "mtb_trailhead"
             base_score = 58
         else:
             category = "trailhead"
             base_score = 48
-        if not name:
-            name = (
-                "OHV Staging Area"
-                if category == "ohv_staging"
-                else ("MTB Trailhead" if category == "mtb_trailhead" else "Trailhead")
-            )
     elif waterway == "waterfall" or natural == "waterfall":
         category = "waterfall"
         base_score = 56
-        if not name:
+        if not name or is_generic_unnamed_poi(name):
             return None
     elif natural == "hot_spring":
         category = "hot_spring"
         base_score = 60
-        if not name:
+        if not name or is_generic_unnamed_poi(name):
             return None
         if not desc:
             desc = "Natural hot spring — verify water temperature and public land access before entering."
@@ -852,8 +921,10 @@ def classify_poi_tags(tags: dict[str, str], state_code: str = "") -> dict[str, A
         base_score = 54
         if not name:
             name = f"{operator} Campground"
+        if is_generic_unnamed_poi(name):
+            return None
     elif tourism == "viewpoint":
-        if not name:
+        if not name or is_generic_unnamed_poi(name):
             return None
         category = "overlook"
         base_score = 46
@@ -964,6 +1035,7 @@ def extract_osm_from_pbf(pbf_path: Path, *, state_code: str = "") -> dict[str, A
     ohv_rel_by_way: dict[int, dict[str, Any]] = {}
     wilderness_rel_specs: list[tuple[list[int], list[int]]] = []
     nps_rel_specs: list[tuple[list[int], list[int]]] = []
+    sp_non_ohv_rel_specs: list[tuple[list[int], list[int]]] = []
     rel_way_ids: set[int] = set()
     boundary_way_ids: set[int] = set()
 
@@ -1004,14 +1076,17 @@ def extract_osm_from_pbf(pbf_path: Path, *, state_code: str = "") -> dict[str, A
             tags = {k: v for k, v in rel.tags}
             is_w = is_osm_wilderness_tags(tags)
             is_n = False if is_w else is_osm_nps_tags(tags)
-            if is_w or is_n:
+            is_sp = False if (is_w or is_n) else is_osm_non_ohv_state_park_tags(tags)
+            if is_w or is_n or is_sp:
                 outers = [m.ref for m in rel.members if m.type == "w" and m.role in ("outer", "")]
                 inners = [m.ref for m in rel.members if m.type == "w" and m.role == "inner"]
                 if outers:
                     if is_w:
                         wilderness_rel_specs.append((outers, inners))
-                    else:
+                    elif is_n:
                         nps_rel_specs.append((outers, inners))
+                    else:
+                        sp_non_ohv_rel_specs.append((outers, inners))
                     boundary_way_ids.update(outers)
                     boundary_way_ids.update(inners)
 
@@ -1029,6 +1104,7 @@ def extract_osm_from_pbf(pbf_path: Path, *, state_code: str = "") -> dict[str, A
     poi_way_recs: list[tuple[list[int], dict[str, Any]]] = []
     wilderness_closed_ways: list[list[int]] = []
     nps_closed_ways: list[list[int]] = []
+    sp_non_ohv_closed_ways: list[list[int]] = []
     boundary_way_nodes: dict[int, list[int]] = {}
 
     node_tracker = osmium.IdTracker()
@@ -1066,6 +1142,11 @@ def extract_osm_from_pbf(pbf_path: Path, *, state_code: str = "") -> dict[str, A
                 elif is_osm_nps_tags(tags):
                     refs = _get_refs()
                     nps_closed_ways.append(refs)
+                    for nid in refs:
+                        node_tracker.add_node(nid)
+                elif is_osm_non_ohv_state_park_tags(tags):
+                    refs = _get_refs()
+                    sp_non_ohv_closed_ways.append(refs)
                     for nid in refs:
                         node_tracker.add_node(nid)
 
@@ -1247,12 +1328,29 @@ def extract_osm_from_pbf(pbf_path: Path, *, state_code: str = "") -> dict[str, A
             except Exception:
                 pass
 
+    osm_sp_non_ohv_polys: list[Any] = []
+    for outers, inners in sp_non_ohv_rel_specs:
+        poly = _assemble_multipolygon(outers, inners, boundary_way_nodes, node_coords)
+        if poly is not None:
+            osm_sp_non_ohv_polys.append(poly)
+    for refs in sp_non_ohv_closed_ways:
+        pts = [node_coords[nid] for nid in refs if nid in node_coords]
+        if len(pts) >= 4:
+            try:
+                p = Polygon(pts)
+                if not p.is_valid:
+                    p = p.buffer(0)
+                if not p.is_empty:
+                    osm_sp_non_ohv_polys.append(p)
+            except Exception:
+                pass
+
     t4 = time.time()
     print(
         f"[OSM] Parsed {pbf_path.name} in {t4 - t0:.1f}s "
         f"(rel={t1 - t0:.1f}s way={t2 - t1:.1f}s node={t3 - t2:.1f}s geom={t4 - t3:.1f}s): "
         f"mtb={len(mtb_features)} ohv={len(ohv_features)} pois={len(poi_features)} "
-        f"osm_wild={len(osm_wilderness_polys)} osm_nps={len(osm_nps_polys)}",
+        f"osm_wild={len(osm_wilderness_polys)} osm_nps={len(osm_nps_polys)} osm_sp={len(osm_sp_non_ohv_polys)}",
         flush=True,
     )
 
@@ -1262,6 +1360,7 @@ def extract_osm_from_pbf(pbf_path: Path, *, state_code: str = "") -> dict[str, A
         "riding_destinations": poi_features,
         "osm_wilderness_polys": osm_wilderness_polys,
         "osm_nps_polys": osm_nps_polys,
+        "osm_non_ohv_state_park_polys": osm_sp_non_ohv_polys,
     }
 
 
@@ -1281,15 +1380,20 @@ def apply_spatial_masks(
     *,
     wilderness_polys: list[Any],
     nps_polys: list[Any],
+    non_ohv_state_park_polys: list[Any] = (),
     min_length_mi: float = 0.01,
 ) -> tuple[list[dict[str, Any]], list[dict[str, Any]], list[dict[str, Any]]]:
-    """Spatially clip/exclude MTB & OHV trails inside Wilderness and non-designated NPS polygons."""
+    """Spatially clip/exclude MTB & OHV trails inside Wilderness, non-designated NPS, and non-OHV State Park polygons."""
     w_tree = STRtree(wilderness_polys) if wilderness_polys else None
     n_tree = STRtree(nps_polys) if nps_polys else None
+    sp_polys = list(non_ohv_state_park_polys or ())
+    sp_tree = STRtree(sp_polys) if sp_polys else None
 
     clean_mtb: list[dict[str, Any]] = []
     for feat in mtb_features:
-        props = feat["properties"]
+        props = feat.get("properties")
+        if not props:
+            continue
         nps_exempt = bool(props.get("_nps_exempt"))
         g = shape(feat["geometry"])
         if w_tree is not None:
@@ -1316,9 +1420,13 @@ def apply_spatial_masks(
             g = clip_out_wilderness_line(g, wilderness_polys, w_tree, min_length_mi=min_length_mi)
             if g is None:
                 continue
-        # Unlicensed OHV (ATV/SxS/Moto/All-Vehicles) prohibited inside National Parks
+        # Unlicensed OHV (ATV/SxS/Moto/All-Vehicles) prohibited inside National Parks & non-OHV State Parks
         if n_tree is not None and props.get("vehicleClass") != "highway_4x4":
             g = clip_out_wilderness_line(g, nps_polys, n_tree, min_length_mi=min_length_mi)
+            if g is None:
+                continue
+        if sp_tree is not None:
+            g = clip_out_wilderness_line(g, sp_polys, sp_tree, min_length_mi=min_length_mi)
             if g is None:
                 continue
         gdict = mapping(g)
@@ -1331,15 +1439,25 @@ def apply_spatial_masks(
 
     clean_pois: list[dict[str, Any]] = []
     for feat in poi_features:
-        props = feat["properties"]
-        if w_tree is not None and props.get("category") == "ohv_staging":
-            pt = shape(feat["geometry"])
-            if point_in_wilderness(pt, wilderness_polys, w_tree):
-                continue
+        props = dict(feat["properties"])
+        pt = shape(feat["geometry"])
+        in_wild = bool(w_tree is not None and point_in_wilderness(pt, wilderness_polys, w_tree))
+        in_nps = bool(n_tree is not None and point_in_wilderness(pt, nps_polys, n_tree))
+        in_sp = bool(sp_tree is not None and point_in_wilderness(pt, sp_polys, sp_tree))
+        if props.get("category") == "ohv_staging" and (in_wild or in_nps or in_sp):
+            continue
+        if props.get("category") == "mtb_trailhead" and (in_wild or is_horse_only_trailhead(str(props.get("name") or ""))):
+            props["category"] = "trailhead"
+            props["categoryLabel"] = "Trailhead"
+        out_p = _strip_internal_props(props)
+        if in_nps:
+            out_p["_in_nps"] = True
+        if in_wild:
+            out_p["_in_wild"] = True
         clean_pois.append({
             "type": "Feature",
             "geometry": feat["geometry"],
-            "properties": _strip_internal_props(props),
+            "properties": out_p,
         })
 
     return clean_mtb, clean_ohv, clean_pois
@@ -1361,19 +1479,22 @@ def enrich_and_dedupe_pois(
 
     for feat in poi_features:
         props = dict(feat["properties"])
+        in_nps = bool(props.pop("_in_nps", False))
+        in_wild = bool(props.pop("_in_wild", False))
         coords = feat["geometry"]["coordinates"]
         lon, lat = float(coords[0]), float(coords[1])
+        pname = str(props.get("name") or "")
 
         if props.get("category") == "trailhead":
             probe = Point(lon, lat).buffer(0.002)  # ~200m
             near_ohv = bool(ohv_tree is not None and len(ohv_tree.query(probe)) > 0)
             near_mtb = bool(mtb_tree is not None and len(mtb_tree.query(probe)) > 0)
-            if near_ohv and not near_mtb:
+            if near_ohv and not near_mtb and not in_wild and not in_nps and not is_excluded_ohv_staging_poi(pname):
                 props["category"] = "ohv_staging"
                 props["categoryLabel"] = "OHV Staging"
                 props["trailerParking"] = True
                 props["score"] = min(90, int(props.get("score", 50)) + 10)
-            elif near_mtb:
+            elif near_mtb and not in_wild and not in_nps and not is_horse_only_trailhead(pname):
                 props["category"] = "mtb_trailhead"
                 props["categoryLabel"] = "MTB Trailhead"
                 props["score"] = min(90, int(props.get("score", 50)) + 8)
@@ -1382,7 +1503,7 @@ def enrich_and_dedupe_pois(
 
         # Dedupe node + closed-way duplicate OSM entries (~100m grid)
         dkey = (
-            (props.get("name") or "").strip().lower(),
+            pname.strip().lower(),
             props.get("category", ""),
             int(round(lat * 1000)),
             int(round(lon * 1000)),
@@ -1423,7 +1544,7 @@ def build_osm_search_rows(
         "moto_singletrack": "Moto Singletrack",
     }
 
-    # Aggregate named MTB trails by (name_lower, trailSystem_lower) to avoid 100 segment hits per trail
+    # Aggregate named MTB trails by (name_lower, trailSystem_lower) using length-weighted dominant difficulty
     mtb_groups: dict[tuple[str, str], dict[str, Any]] = {}
     for feat in mtb_features:
         p = feat["properties"]
@@ -1435,28 +1556,31 @@ def build_osm_search_rows(
         shp = shape(feat["geometry"])
         pt = shp.representative_point()
         lmi = float(p.get("lengthMi") or 0.0)
+        dval = str(p.get("difficulty") or "unrated")
         entry = mtb_groups.get(gkey)
         if entry is None:
-            mtb_groups[gkey] = {
+            entry = {
                 "name": name,
                 "sys": sys_name,
-                "diff": p.get("difficulty", "unrated"),
+                "diff_len": {},
                 "len": lmi,
                 "lat": pt.y,
                 "lon": pt.x,
                 "max_seg": lmi,
             }
+            mtb_groups[gkey] = entry
         else:
             entry["len"] += lmi
-            if entry["diff"] == "unrated" and p.get("difficulty", "unrated") != "unrated":
-                entry["diff"] = p["difficulty"]
             if lmi > entry["max_seg"]:
                 entry["max_seg"] = lmi
                 entry["lat"] = pt.y
                 entry["lon"] = pt.x
+        if dval != "unrated":
+            entry["diff_len"][dval] = entry["diff_len"].get(dval, 0.0) + max(lmi, 0.01)
 
     for g in mtb_groups.values():
-        parts = [diff_labels.get(g["diff"], "Bike-Legal (Unrated)")]
+        dom_diff = max(g["diff_len"].items(), key=lambda kv: kv[1])[0] if g["diff_len"] else "unrated"
+        parts = [diff_labels.get(dom_diff, "Bike-Legal (Unrated)")]
         if g["sys"] and g["sys"].lower() != g["name"].lower():
             parts.append(g["sys"])
         if g["len"] >= 0.05:
@@ -1547,6 +1671,8 @@ def build_state_osm_pack(
     *,
     wilderness_polys: list[Any],
     nps_polys: list[Any],
+    non_ohv_state_park_polys: list[Any] = (),
+    state_geom: Any | None = None,
     fallback_bbox: list[float] | None = None,
     out_dir: Path = DEFAULT_OSM_WORK_DIR / "out",
     stats_dir: Path = DEFAULT_STATS_DIR,
@@ -1561,7 +1687,7 @@ def build_state_osm_pack(
     ensure_free_disk(out_dir, min_free_gb=MIN_SAFE_FREE_GB, context=f"osm build {st}")
 
     t0 = time.time()
-    # Defense-in-depth WV Hatfield-McCoy line exclusion (covers regional PBF extraction where state_code="")
+    # Defense-in-depth state-specific exclusions (covers regional PBF extraction where state_code="")
     if st == "wv":
         mtb_features = [
             f for f in mtb_features
@@ -1579,6 +1705,14 @@ def build_state_osm_pack(
                 is_ohv=True,
             )
         ]
+    ohv_features = [
+        f for f in ohv_features
+        if not is_excluded_ohv_trail(
+            str(f["properties"].get("name") or ""),
+            state_code=st,
+            trail_system=str(f["properties"].get("trailSystem") or ""),
+        )
+    ]
 
     # Stamp stateCode cleanly on every feature copy
     for f in mtb_features:
@@ -1594,6 +1728,7 @@ def build_state_osm_pack(
         poi_features,
         wilderness_polys=wilderness_polys,
         nps_polys=nps_polys,
+        non_ohv_state_park_polys=non_ohv_state_park_polys,
     )
     clean_pois = enrich_and_dedupe_pois(clean_pois, clean_mtb, clean_ohv)
 
@@ -1615,7 +1750,7 @@ def build_state_osm_pack(
     )
 
     search_rows = build_osm_search_rows(clean_mtb, clean_ohv, clean_pois)
-    db_info = write_trails_search_db(db_path, search_rows)
+    db_info = write_trails_search_db(db_path, search_rows, state_geom=state_geom)
 
     # Local header & integrity sanity validation
     pm_size = pmtiles_path.stat().st_size
@@ -1936,6 +2071,7 @@ def process_single_state_geofabrik(
     bbox = st_info["bbox"]
     w_polys = _clip_polys_to_bbox(nwps_wilderness, bbox) + _clip_polys_to_bbox(extracted["osm_wilderness_polys"], bbox)
     n_polys = _clip_polys_to_bbox(extracted["osm_nps_polys"], bbox)
+    sp_polys = _clip_polys_to_bbox(extracted.get("osm_non_ohv_state_park_polys") or [], bbox)
 
     return build_state_osm_pack(
         st,
@@ -1944,6 +2080,8 @@ def process_single_state_geofabrik(
         extracted["riding_destinations"],
         wilderness_polys=w_polys,
         nps_polys=n_polys,
+        non_ohv_state_park_polys=sp_polys,
+        state_geom=st_info["geom"].buffer(0.005),
         fallback_bbox=bbox,
         out_dir=Path(work_dir) / "out",
         stats_dir=stats_dir,
@@ -1993,6 +2131,7 @@ def process_region_osm_fr(
     routed = _route_features_to_states(extracted, target_states, state_polys)
     osm_w_all = extracted["osm_wilderness_polys"]
     osm_n_all = extracted["osm_nps_polys"]
+    osm_sp_all = extracted.get("osm_non_ohv_state_park_polys") or []
     # Free raw unrouted regional lists before tile compilation
     extracted.clear()
 
@@ -2001,6 +2140,7 @@ def process_region_osm_fr(
         bbox = st_info["bbox"]
         w_polys = _clip_polys_to_bbox(nwps_wilderness, bbox) + _clip_polys_to_bbox(osm_w_all, bbox)
         n_polys = _clip_polys_to_bbox(osm_n_all, bbox)
+        sp_polys = _clip_polys_to_bbox(osm_sp_all, bbox)
         bucket = routed[st]
         res = build_state_osm_pack(
             st,
@@ -2009,6 +2149,8 @@ def process_region_osm_fr(
             bucket["riding_destinations"],
             wilderness_polys=w_polys,
             nps_polys=n_polys,
+            non_ohv_state_park_polys=sp_polys,
+            state_geom=st_info["geom"].buffer(0.005),
             fallback_bbox=bbox,
             out_dir=Path(work_dir) / "out",
             stats_dir=stats_dir,

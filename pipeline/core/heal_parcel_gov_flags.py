@@ -63,21 +63,24 @@ from pipeline.core.config import find_pmtiles_bin
 from pipeline.core.schema import GOV_KEYWORDS
 from pipeline.core.vector_tiler import _encode_mvt_value, _encode_varint, _pb_bytes, _pb_packed_uint32, _pb_varint
 from pipeline.orchestrator.r2_sync import STAGING_BUCKET, compute_sha256, load_r2_credentials
+from pipeline.trails_rec.common_trails import PROD_15_STATES, STATE_NAMES as ALL_STATE_NAMES
 from tests.code import validators as V
 
 # Verified public-land agencies eligible to mark overlapping redacted parcels `isGov=true`.
 # Explicitly EXCLUDES private/non-gov/tribal/CFA codes: PVT, PRIVATE, NGO, NONPROFIT, TNC,
 # UNK, UNKNOWN, JNT, PUBLIC, TRIBAL, MDNR_CFA, CFA, "".
 VERIFIED_PUB_AGENCIES: frozenset[str] = frozenset({
-    "USFS", "NPS", "USFWS", "BLM", "USBR", "DOD", "USACE", "FED",
-    "DLNR", "DHHL", "STATE", "STATE_PARK", "SPR", "MDNR", "WGFD",
-    "WMA", "DNR", "FWP", "IDFG", "WDNR", "VDWR", "FWC",
+    "USFS", "NPS", "USFWS", "BLM", "USBR", "DOD", "USACE", "FED", "TVA",
+    "DLNR", "DHHL", "STATE", "STATE_PARK", "SPR", "MDNR", "WGFD", "WADNR", "WDFW",
+    "PADCNR", "PGC", "AZGFD", "NDOW", "GADNR", "TPWD", "NYSDEC", "MNDNR", "MASSWILDLIFE",
+    "WMA", "DNR", "FWP", "IDFG", "WDNR", "VDWR", "FWC", "ODFW", "CPW", "UDWR", "NMDGF",
     "LOCAL", "COUNTY", "MUNI", "CITY", "PARKS",
 })
 
 HIGH_PRIORITY_AGENCIES: frozenset[str] = frozenset({
-    "NPS", "USFWS", "USFS", "BLM", "USBR", "DOD", "USACE", "FED",
-    "DLNR", "DHHL", "SPR", "STATE_PARK", "MDNR", "WGFD", "WMA", "DNR",
+    "NPS", "USFWS", "USFS", "BLM", "USBR", "DOD", "USACE", "FED", "TVA",
+    "DLNR", "DHHL", "SPR", "STATE_PARK", "MDNR", "WGFD", "WADNR", "WDFW",
+    "PADCNR", "PGC", "WDNR", "AZGFD", "NDOW", "WMA", "DNR",
 })
 
 AGENCY_DISPLAY_NAMES: dict[str, str] = {
@@ -89,9 +92,17 @@ AGENCY_DISPLAY_NAMES: dict[str, str] = {
     "DOD": "U.S. Department of Defense (DOD)",
     "USACE": "U.S. Army Corps of Engineers (USACE)",
     "FED": "Federal Public Land",
+    "TVA": "Tennessee Valley Authority (TVA)",
     "DLNR": "Hawaii DLNR",
     "DHHL": "Dept. of Hawaiian Home Lands (DHHL)",
     "MDNR": "Michigan DNR",
+    "WDNR": "Wisconsin DNR",
+    "WADNR": "Washington DNR",
+    "WDFW": "Washington Dept. of Fish & Wildlife",
+    "PADCNR": "Pennsylvania DCNR",
+    "PGC": "Pennsylvania Game Commission",
+    "AZGFD": "Arizona Game & Fish Dept.",
+    "NDOW": "Nevada Dept. of Wildlife",
     "SPR": "State Parks & Recreation",
     "STATE_PARK": "State Park",
     "WGFD": "Wyoming Game & Fish Dept.",
@@ -104,11 +115,7 @@ AGENCY_DISPLAY_NAMES: dict[str, str] = {
     "PARKS": "Public Park",
 }
 
-STATE_NAMES: dict[str, str] = {
-    "hi": "Hawaii",
-    "wy": "Wyoming",
-    "mi": "Michigan",
-}
+STATE_NAMES: dict[str, str] = dict(ALL_STATE_NAMES)
 
 REDACTED_OWNER_STRINGS: frozenset[str] = frozenset({
     "", "private landowner", "private", "unknown", "owner withheld", "withheld",
@@ -117,14 +124,50 @@ REDACTED_OWNER_STRINGS: frozenset[str] = frozenset({
     "0", "-", "--", "unknown owner", "confidential",
 })
 
+APN_ONLY_OWNER_RE = re.compile(r"^\d[\d\-./\s]{4,}$")
+
+AZ_COUNTY_MAP: dict[str, str] = {
+    "1": "Apache", "2": "Cochise", "3": "Coconino", "4": "Gila",
+    "5": "Graham", "6": "Greenlee", "7": "Maricopa", "8": "Mohave",
+    "9": "Navajo", "10": "Pima", "11": "Pinal", "12": "Santa Cruz",
+    "13": "Yavapai", "14": "Yuma", "15": "La Paz",
+}
+
+# Strictly anchored unambiguous federal/state government owners that can safely flip to
+# isGov=true even along public-land boundary slivers where spatial overlap < threshold.
+EXPLICIT_UNAMBIGUOUS_GOV_RE = re.compile(
+    r"^(?:"
+    r"U\.?\s*S\.?\s*(?:A\.?|GOVERNMENT|GOVT\.?|FOREST\s+SERVICE|"
+    r"DEPARTMENT\s+OF\s+(?:AGRICULTURE|THE\s+INTERIOR|DEFENSE)|"
+    r"DEPT\.?\s+OF\s+(?:AGRICULTURE|THE\s+INTERIOR|DEFENSE)|"
+    r"FISH\s*(?:&|AND)\s*WILDLIFE(?:\s+SERVICE)?|"
+    r"ARMY\s+CORPS\s+OF\s+ENGINEERS|"
+    r"BUREAU\s+OF\s+(?:LAND\s+MANAGEMENT|RECLAMATION))|"
+    r"UNITED\s+STATES(?:\s+OF\s+AMERICA|\s+GOVERNMENT|\s+GOVT\.?|\s+FOREST\s+SERVICE|\s+DEPT\.?.*|\s+DEPARTMENT.*)?|"
+    r"USDA\s+FOREST\s+SERVICE|"
+    r"BUREAU\s+OF\s+(?:LAND\s+MANAGEMENT|RECLAMATION)|"
+    r"NATIONAL\s+PARK\s+SERVICE|"
+    r"STATE\s+OF\s+(?:WISCONSIN|ARIZONA|NEVADA|WASHINGTON|PENNSYLVANIA|MASSACHUSETTS|MICHIGAN|WYOMING|HAWAII)"
+    r"(?:\s+(?:DNR|DCNR|DEPT\.?.*|DEPARTMENT.*|BOARD.*|LAND.*|PARKS.*|FOREST.*|GAME.*|WILDLIFE.*|TRUST.*|NATURAL\s+RESOURCES.*))?|"
+    r"COMMONWEALTH\s+OF\s+(?:PENNSYLVANIA|MASSACHUSETTS)"
+    r"(?:\s+(?:DCNR|DEPT\.?.*|DEPARTMENT.*|GAME.*|FISH.*|PARKS.*|FOREST.*|CONSERVATION.*))?|"
+    r"(?:WISCONSIN|MICHIGAN|WASHINGTON)\s+(?:DNR|DEPT\.?\s+OF\s+NATURAL\s+RESOURCES|DEPARTMENT\s+OF\s+NATURAL\s+RESOURCES)|"
+    r"BOARD\s+OF\s+COMMISSIONERS\s+OF\s+PUBLIC\s+LANDS|"
+    r"ARIZONA\s+STATE\s+LAND\s+DEPARTMENT|"
+    r"PENNSYLVANIA\s+(?:GAME\s+COMMISSION|DCNR|FISH\s*(?:&|AND)\s*BOAT\s+COMMISSION)"
+    r")$",
+    re.IGNORECASE,
+)
+
 EXTRA_GOV_PATTERNS = re.compile(
     r"\b("
-    r"UNITED\s+STATES|U\.?\s*S\.?\s*A\.?|U\.?\s*S\.?\s*GOV|USA\b|USFS|FOREST\s+SERVICE|"
+    r"UNITED\s+STATES|U\.?\s*S\.?\s*A\.?|U\.?\s*S\.?\s*GOV(?:ERNMENT|T)?|USA\b|USFS|USDA|FOREST\s+SERVICE|"
     r"BLM|BUREAU\s+OF\s+LAND|NATIONAL\s+PARK|NPS|USFWS|FISH\s*(?:&|AND)\s*WILDLIFE|"
-    r"BUREAU\s+OF\s+RECLAMATION|USBR|ARMY\s+CORPS|DEPT\.?\s+OF\s+(?:DEFENSE|INTERIOR|NATURAL|LAND|AGRICULTURE)|"
-    r"DEPARTMENT\s+OF|STATE\s+OF\s+(?:HAWAII|WYOMING|MICHIGAN)|"
-    r"WYOMING\s+(?:GAME|STATE|BOARD|DEPT)|MICHIGAN\s+(?:DNR|DEPT|STATE)|MDNR|DLNR|DHHL|WGFD|"
-    r"BOARD\s+OF\s+LAND|STATE\s+LAND|SCHOOL\s+TRUST|GAME\s*(?:&|AND)\s*FISH|"
+    r"BUREAU\s+OF\s+RECLAMATION|USBR|ARMY\s+CORPS|USACE|DEPT\.?\s+OF\s+(?:DEFENSE|INTERIOR|NATURAL|LAND|AGRICULTURE)|"
+    r"DEPARTMENT\s+OF|STATE\s+OF\s+[A-Z]+|COMMONWEALTH\s+OF\s+[A-Z]+|"
+    r"(?:HAWAII|WYOMING|MICHIGAN|WISCONSIN|ARIZONA|NEVADA|WASHINGTON|PENNSYLVANIA|MASSACHUSETTS)\s+(?:GAME|STATE|BOARD|DEPT|DNR|PARKS|LAND)|"
+    r"MDNR|WDNR|WADNR|WDFW|PADCNR|DLNR|DHHL|WGFD|ASLD|BCPL|"
+    r"BOARD\s+OF\s+(?:LAND|COMMISSIONERS\s+OF\s+PUBLIC\s+LANDS)|STATE\s+(?:LAND|TRUST)|SCHOOL\s+TRUST|GAME\s*(?:&|AND)\s*FISH|"
     r"FEDERAL\s+(?:LAND|GOV)|GOVERNMENT|PUBLIC\s+LAND|STATE\s+PARK|NATIONAL\s+FOREST|NATIONAL\s+REFUGE|"
     r"COUNTY\s+OF\s+\w+|CITY\s+OF\s+\w+|TOWN\s+OF\s+\w+|VILLAGE\s+OF\s+\w+|TOWNSHIP\s+OF\s+\w+|"
     r"SCHOOL\s+DIST|UNIVERSITY\s+OF"
@@ -424,7 +467,13 @@ def _iter_layer_raw(tile_bytes: bytes, target_layer: str) -> list[tuple[dict[str
 # ---------------------------------------------------------------------------
 
 def is_redacted_owner(owner: str) -> bool:
-    return owner.strip().lower() in REDACTED_OWNER_STRINGS
+    s = owner.strip()
+    if s.lower() in REDACTED_OWNER_STRINGS:
+        return True
+    # W3L1-02: Raw APN-only strings stored in ownerName (e.g., AZ "001-000165-00") are redacted
+    if APN_ONLY_OWNER_RE.match(s):
+        return True
+    return False
 
 
 def is_gov_named_owner(owner: str) -> bool:
@@ -435,6 +484,13 @@ def is_gov_named_owner(owner: str) -> bool:
     if any(kw in up for kw in GOV_KEYWORDS):
         return True
     return bool(EXTRA_GOV_PATTERNS.search(s))
+
+
+def is_unambiguous_gov_owner(owner: str) -> bool:
+    s = re.sub(r"\s+", " ", (owner or "").strip()).strip(".,;")
+    if not s:
+        return False
+    return bool(EXPLICIT_UNAMBIGUOUS_GOV_RE.match(s))
 
 
 def is_eligible_for_gov_heal(props: dict[str, Any], *, state_code: str) -> bool:
@@ -734,9 +790,11 @@ def _rewrite_parcels_layer(
     ov_rep: float,
     force_all_gov: bool = False,
     default_owner: str = "",
+    flip_explicit_gov: bool = False,
+    clean_az: bool = False,
 ) -> tuple[bytes, int, list[str]]:
-    """Rewrite ONLY `isGov` and `ownerName` on matched features inside `parcels` MVT layer.
-    Returns `(new_layer_bytes, flipped_feature_count, sample_new_owners)`."""
+    """Rewrite ONLY `isGov`, `ownerName` (and `countyName` under `clean_az`) on matched features.
+    Returns `(new_layer_bytes, modified_feature_count, sample_new_owners)`."""
     pos = 0
     n = len(layer_bytes)
     name = b"parcels"
@@ -791,6 +849,11 @@ def _rewrite_parcels_layer(
         keys.append("ownerName")
     k_isgov = key_idx["isGov"]
     k_owner = key_idx["ownerName"]
+    k_county = key_idx.get("countyName")
+    if clean_az and k_county is None:
+        key_idx["countyName"] = len(keys)
+        keys.append("countyName")
+        k_county = key_idx["countyName"]
 
     val_raw = list(old_val_raw)
     raw_to_vidx: dict[bytes, int] = {}
@@ -928,35 +991,62 @@ def _rewrite_parcels_layer(
                                 if ov >= ov_strict or (rep_in and ov >= ov_rep):
                                     new_owner = pick_clean_owner_name(agd, state_code, str(props.get("ownerName") or ""))
 
+            if new_owner is None and flip_explicit_gov:
+                existing = str(props.get("ownerName") or "").strip()
+                if is_unambiguous_gov_owner(existing):
+                    new_owner = re.sub(r"\s+", " ", existing)
+
             if new_owner is None and force_all_gov:
                 existing = str(props.get("ownerName") or "").strip()
                 new_owner = default_owner if is_redacted_owner(existing) else existing
 
-        if new_owner is None:
+        # Optional AZ cleanup: decode numeric countyName ("11" -> "Pinal") and
+        # replace raw APN-only private ownerName ("001-000165-00") -> "Private Landowner"
+        new_county: str | None = None
+        clean_priv_owner: str | None = None
+        if clean_az:
+            raw_cnty = str(props.get("countyName") or "").strip()
+            if raw_cnty in AZ_COUNTY_MAP:
+                new_county = AZ_COUNTY_MAP[raw_cnty]
+            if new_owner is None and not already:
+                raw_own = str(props.get("ownerName") or "").strip()
+                if APN_ONLY_OWNER_RE.match(raw_own):
+                    clean_priv_owner = "Private Landowner"
+
+        if new_owner is None and new_county is None and clean_priv_owner is None:
             new_features.append(feat)
             continue
 
-        if v_true_idx is None:
+        set_gov_true = new_owner is not None
+        final_owner = new_owner if new_owner is not None else clean_priv_owner
+        if set_gov_true and v_true_idx is None:
             v_true_idx = get_val_idx_bytes(MVT_BOOL_TRUE_BYTES)
-        v_owner_idx = get_val_idx_bytes(_encode_mvt_value(new_owner))
+        v_owner_idx = get_val_idx_bytes(_encode_mvt_value(final_owner)) if final_owner is not None else None
+        v_county_idx = get_val_idx_bytes(_encode_mvt_value(new_county)) if new_county is not None else None
 
         new_tags: list[int] = []
         saw_isgov = False
         saw_owner = False
+        saw_county = False
         for ti in range(0, len(old_tag_ints) - 1, 2):
             ki, vi = old_tag_ints[ti], old_tag_ints[ti + 1]
-            if ki == k_isgov:
+            if set_gov_true and ki == k_isgov:
                 new_tags.extend((k_isgov, v_true_idx))
                 saw_isgov = True
-            elif ki == k_owner:
+            elif v_owner_idx is not None and ki == k_owner:
                 new_tags.extend((k_owner, v_owner_idx))
                 saw_owner = True
+            elif v_county_idx is not None and k_county is not None and ki == k_county:
+                new_tags.extend((k_county, v_county_idx))
+                saw_county = True
             else:
                 new_tags.extend((ki, vi))
-        if not saw_isgov:
+        if set_gov_true and not saw_isgov:
             new_tags.extend((k_isgov, v_true_idx))
-        if not saw_owner:
+        if v_owner_idx is not None and not saw_owner:
             new_tags.extend((k_owner, v_owner_idx))
+        if v_county_idx is not None and k_county is not None and not saw_county:
+            new_tags.extend((k_county, v_county_idx))
 
         nf = bytearray()
         if fid_bytes:
@@ -970,7 +1060,7 @@ def _rewrite_parcels_layer(
             nf.extend(f_others)
         new_features.append(bytes(nf))
         flipped += 1
-        if len(sample_owners) < 40:
+        if new_owner is not None and len(sample_owners) < 40:
             sample_owners.append(new_owner)
 
     if flipped == 0:
@@ -1003,6 +1093,8 @@ def _rewrite_tile_chunk(args):
         ov_rep,
         force_all_gov,
         default_owner,
+        flip_explicit_gov,
+        clean_az,
     ) = args
 
     pub_cache = {}
@@ -1100,6 +1192,8 @@ def _rewrite_tile_chunk(args):
                             ov_rep=ov_rep,
                             force_all_gov=force_all_gov,
                             default_owner=default_owner,
+                            flip_explicit_gov=flip_explicit_gov,
+                            clean_az=clean_az,
                         )
                         if fl > 0:
                             out.extend(_pb_bytes(3, rew))
@@ -1179,14 +1273,14 @@ def query_live_https_parcel_at_point(url: str, z: int, lat: float, lon: float) -
 
 def r2_coords_for_state(state_code: str) -> dict[str, str]:
     st = state_code.lower()
-    if st == "wy":
+    if st in PROD_15_STATES:
         return {
-            "bucket": "outland-wy-packs",
-            "parcels_key": "wy_parcels.pmtiles",
-            "public_hunt_key": "wy_public_hunt.pmtiles",
+            "bucket": f"outland-{st}-packs",
+            "parcels_key": f"{st}_parcels.pmtiles",
+            "public_hunt_key": f"{st}_public_hunt.pmtiles",
             "manifest_key": "manifest.json",
-            "live_manifest_url": "https://packs.outlandmaps.com/wy/manifest.json",
-            "live_parcels_url": "https://packs.outlandmaps.com/wy/wy_parcels.pmtiles",
+            "live_manifest_url": f"https://packs.outlandmaps.com/{st}/manifest.json",
+            "live_parcels_url": f"https://packs.outlandmaps.com/{st}/{st}_parcels.pmtiles",
         }
     return {
         "bucket": STAGING_BUCKET,
@@ -1335,6 +1429,8 @@ def heal_state(
     ov_rep: float = 0.70,
     force_all_gov: bool = False,
     default_owner: str = "",
+    flip_explicit_gov: bool = False,
+    clean_az: bool = False,
     analyze_only: bool = False,
     upload: bool = False,
     spot_checks: list[tuple[str, float, float, bool]] = (),
@@ -1499,81 +1595,114 @@ def heal_state(
     # Release max_z_tiles RAM before Pass 2
     del max_z_tiles, groups, groups_map, merged, counted_all
 
-    # Pass 2: Parallel rewrite across ALL zoom levels, then write in strict Hilbert order
+    # Pass 2: Single-pass Hilbert-ordered streaming rewrite via all_tiles() + persistent ProcessPool!
+    # (PMTiles v3 stores directory entries in ascending tile_id Hilbert order; avoiding per-tile
+    # Reader.get() eliminates repeated leaf-directory gzip decompression -> 50x faster on 100k+ tiles!)
     has_unkeyed = total_unkeyed_checked > 0
-    all_tile_entries = []
-    with src_path.open("rb") as fpar:
-        for (z, x, y), tb in all_tiles(MmapSource(fpar)):
-            tid = zxy_to_tileid(z, x, y)
-            all_tile_entries.append((tid, z, x, y, bytes(tb), has_unkeyed))
-    all_tile_entries.sort(key=lambda r: r[0])
-    print(f"[{st.upper()}] Pass 2: Rewriting {len(all_tile_entries)} tiles across z{par_min_z}..{par_max_z}...", flush=True)
+    batch_size = 12000
+    print(
+        f"[{st.upper()}] Pass 2: Streaming all_tiles rewrite across z{par_min_z}..{par_max_z} "
+        f"(batches of {batch_size:,}, flip_explicit_gov={flip_explicit_gov}, clean_az={clean_az})...",
+        flush=True,
+    )
 
-    # Distribute chunks to workers (only include needed pub tiles if has_unkeyed!)
-    rw_chunks = []
-    for i in range(workers):
-        ch = all_tile_entries[i::workers]
-        if has_unkeyed:
-            needed_pub = {}
-            for _, z, x, y, _, _ in ch:
-                pz = min(z, pub_max_z)
-                dz = z - pz
-                k1 = (pz, x >> dz, y >> dz)
-                if k1 in pub_raw:
-                    needed_pub[k1] = pub_raw[k1]
-                elif pz > 10:
-                    k2 = (pz - 1, x >> (dz + 1), y >> (dz + 1))
-                    if k2 in pub_raw:
-                        needed_pub[k2] = pub_raw[k2]
-        else:
-            needed_pub = {}
-        rw_chunks.append((ch, is_gzip, st, flip_map, needed_pub, pub_max_z, ov_strict, ov_rep, force_all_gov, default_owner))
-
-    # Free all_tile_entries & pub_raw in parent while workers run
-    del all_tile_entries, pub_raw
-
-    out_tiles: list[tuple[int, bytes]] = []
     mod_tiles_total = 0
     flipped_feats_total = 0
+    processed_tiles = 0
     sample_owners_all: set[str] = set()
-    with concurrent.futures.ProcessPoolExecutor(max_workers=workers) as ex:
+    tmp_out = dst_path.with_suffix(".pmtiles.tmp")
+
+    def _flush_batch(ex, writer, batch_entries: list[tuple[int, int, int, int, bytes, bool]]) -> None:
+        nonlocal mod_tiles_total, flipped_feats_total, processed_tiles
+        if not batch_entries:
+            return
+        rw_chunks = []
+        for i in range(workers):
+            ch = batch_entries[i::workers]
+            if not ch:
+                continue
+            if has_unkeyed:
+                needed_pub = {}
+                for _, z, x, y, _, _ in ch:
+                    pz = min(z, pub_max_z)
+                    dz = z - pz
+                    k1 = (pz, x >> dz, y >> dz)
+                    if k1 in pub_raw:
+                        needed_pub[k1] = pub_raw[k1]
+                    elif pz > 10:
+                        k2 = (pz - 1, x >> (dz + 1), y >> (dz + 1))
+                        if k2 in pub_raw:
+                            needed_pub[k2] = pub_raw[k2]
+            else:
+                needed_pub = {}
+            rw_chunks.append((
+                ch, is_gzip, st, flip_map, needed_pub, pub_max_z,
+                ov_strict, ov_rep, force_all_gov, default_owner,
+                flip_explicit_gov, clean_az,
+            ))
+
+        batch_out: list[tuple[int, bytes]] = []
         for res_list, mt, ff, soms in ex.map(_rewrite_tile_chunk, rw_chunks):
-            out_tiles.extend(res_list)
+            batch_out.extend(res_list)
             mod_tiles_total += mt
             flipped_feats_total += ff
             sample_owners_all.update(soms)
-
-    del rw_chunks
-    out_tiles.sort(key=lambda r: r[0])
-
-    # Update PMTiles tilestats metadata cleanly
-    new_meta = copy.deepcopy(orig_meta) if isinstance(orig_meta, dict) else {}
-    ts_layers = (new_meta.get("tilestats") or {}).get("layers")
-    if isinstance(ts_layers, list):
-        for tsl in ts_layers:
-            if isinstance(tsl, dict) and tsl.get("layer") == "parcels":
-                attrs = tsl.get("attributes") or []
-                for attr in attrs:
-                    if attr.get("attribute") == "isGov":
-                        if force_all_gov:
-                            attr["count"] = 1
-                            attr["values"] = [True]
-                        else:
-                            attr["count"] = 2
-                            attr["values"] = [False, True]
-                    elif attr.get("attribute") == "ownerName":
-                        existing_vals = list(attr.get("values") or [])
-                        merged_vals = sorted(set(existing_vals) | sample_owners_all)
-                        if force_all_gov and "Private Landowner" in merged_vals:
-                            merged_vals.remove("Private Landowner")
-                        attr["values"] = merged_vals[:100]
-                        attr["count"] = max(int(attr.get("count") or 0), len(merged_vals))
-
-    tmp_out = dst_path.with_suffix(".pmtiles.tmp")
-    with tmp_out.open("wb") as out_fh:
-        writer = PMTilesWriter(out_fh)
-        for tid, tb in out_tiles:
+        batch_out.sort(key=lambda r: r[0])
+        for tid, tb in batch_out:
             writer.write_tile(tid, tb)
+        processed_tiles += len(batch_out)
+        print(
+            f"[{st.upper()}] Pass 2 flushed {processed_tiles:,} tiles "
+            f"(mod_tiles={mod_tiles_total:,}, mod_feats={flipped_feats_total:,}, {time.time()-t0:.1f}s)",
+            flush=True,
+        )
+
+    with src_path.open("rb") as fpar, tmp_out.open("wb") as out_fh:
+        writer = PMTilesWriter(out_fh)
+        batch_entries: list[tuple[int, int, int, int, bytes, bool]] = []
+        prev_tid = -1
+        with concurrent.futures.ProcessPoolExecutor(max_workers=workers) as ex:
+            for (z, x, y), tb in all_tiles(MmapSource(fpar)):
+                tid = zxy_to_tileid(z, x, y)
+                if tid < prev_tid:
+                    raise RuntimeError(f"[{st.upper()}] Source PMTiles not in Hilbert order: {tid} < {prev_tid}")
+                prev_tid = tid
+                batch_entries.append((tid, z, x, y, bytes(tb), has_unkeyed))
+                if len(batch_entries) >= batch_size:
+                    _flush_batch(ex, writer, batch_entries)
+                    batch_entries.clear()
+            if batch_entries:
+                _flush_batch(ex, writer, batch_entries)
+                batch_entries.clear()
+
+        # Update PMTiles tilestats metadata cleanly
+        new_meta = copy.deepcopy(orig_meta) if isinstance(orig_meta, dict) else {}
+        ts_layers = (new_meta.get("tilestats") or {}).get("layers")
+        if isinstance(ts_layers, list):
+            for tsl in ts_layers:
+                if isinstance(tsl, dict) and tsl.get("layer") == "parcels":
+                    attrs = tsl.get("attributes") or []
+                    for attr in attrs:
+                        if attr.get("attribute") == "isGov":
+                            if force_all_gov:
+                                attr["count"] = 1
+                                attr["values"] = [True]
+                            else:
+                                attr["count"] = 2
+                                attr["values"] = [False, True]
+                        elif attr.get("attribute") == "ownerName":
+                            existing_vals = list(attr.get("values") or [])
+                            if clean_az:
+                                existing_vals = [v for v in existing_vals if not (isinstance(v, str) and APN_ONLY_OWNER_RE.match(v.strip()))]
+                            merged_vals = sorted(set(existing_vals) | sample_owners_all)
+                            if force_all_gov and "Private Landowner" in merged_vals:
+                                merged_vals.remove("Private Landowner")
+                            attr["values"] = merged_vals[:100]
+                            attr["count"] = max(int(attr.get("count") or 0), len(merged_vals))
+                        elif clean_az and attr.get("attribute") == "countyName":
+                            attr["values"] = sorted(set(AZ_COUNTY_MAP.values()))
+                            attr["count"] = len(AZ_COUNTY_MAP)
+
         new_header = {
             "tile_type": TileType.MVT,
             "tile_compression": tile_comp,
@@ -1589,7 +1718,7 @@ def heal_state(
         }
         writer.finalize(new_header, new_meta)
     os.replace(tmp_out, dst_path)
-    del out_tiles
+    del pub_raw
 
     print(
         f"[{st.upper()}] Wrote {dst_path.name} ({dst_path.stat().st_size:,} B) in {time.time()-t0:.1f}s: "
@@ -1664,12 +1793,14 @@ def heal_state(
 
 def main():
     ap = argparse.ArgumentParser(description="Heal isGov=false public-land parcels in live R2 PMTiles.")
-    ap.add_argument("--state", required=True, choices=["hi", "mi", "wy"])
+    ap.add_argument("--state", required=True, choices=sorted(STATE_NAMES.keys()))
     ap.add_argument("--work-dir", required=True)
     ap.add_argument("--ov-strict", type=float, default=0.85)
     ap.add_argument("--ov-rep", type=float, default=0.70)
     ap.add_argument("--force-all-gov", action="store_true")
     ap.add_argument("--default-owner", default="")
+    ap.add_argument("--flip-explicit-gov", action="store_true", help="Flip strictly unambiguous federal/state government owners (e.g. US GOVERNMENT, STATE OF WISCONSIN) even on boundary slivers")
+    ap.add_argument("--clean-az", action="store_true", help="Decode AZ numeric countyName (1..15) and rewrite raw APN private ownerName to 'Private Landowner'")
     ap.add_argument("--analyze-only", action="store_true")
     ap.add_argument("--upload", action="store_true")
     ap.add_argument("--cleanup", action="store_true", help="Delete work_dir after successful upload+verify")
@@ -1700,6 +1831,16 @@ def main():
             ("Alta / Teton Valley Private Ranch", 43.7550, -111.0350, False),
             ("Teton Village Private Parcel", 43.5880, -110.8270, False),
         ],
+        "az": [
+            ("Pinal County ASLD State Trust (W3L1-02)", 33.07982, -112.05116, True),
+        ],
+        "nv": [
+            ("Lake Tahoe NV State Park (W3L1-03)", 39.14394, -119.85769, True),
+            ("Red Rock Canyon BLM (W3L1-03)", 36.13584, -115.42952, True),
+        ],
+        "wi": [
+            ("Chequamegon-Nicolet NF US GOVERNMENT (W3L2-01)", 45.51570, -88.51372, True),
+        ],
     }
 
     work = Path(args.work_dir)
@@ -1710,6 +1851,8 @@ def main():
         ov_rep=args.ov_rep,
         force_all_gov=args.force_all_gov,
         default_owner=args.default_owner,
+        flip_explicit_gov=args.flip_explicit_gov,
+        clean_az=args.clean_az,
         analyze_only=args.analyze_only,
         upload=args.upload,
         spot_checks=spot_map.get(args.state, []),

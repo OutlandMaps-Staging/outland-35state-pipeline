@@ -47,12 +47,14 @@ AGENCY_MAP: dict[str, str] = {
     "FWS": "USFWS", "USFWS": "USFWS", "FISH AND WILDLIFE": "USFWS",
     "U.S. FISH AND WILDLIFE SERVICE": "USFWS",
     "DOD": "DOD", "MIL": "DOD", "MILITARY": "DOD", "ARMY": "DOD", "AIR FORCE": "DOD",
-    "NAVY": "DOD", "USACE": "DOD", "CORPS OF ENGINEERS": "DOD", "DOE": "DOD",
-    "BIA": "TRIBAL", "TRIBAL": "TRIBAL", "INDIAN": "TRIBAL", "NATIVE": "TRIBAL",
+    "NAVY": "DOD", "DOE": "DOD",
+    "USACE": "USACE", "CORPS OF ENGINEERS": "USACE", "ARMY CORPS OF ENGINEERS": "USACE",
+    "BIA": "TRIBAL", "TRIB": "TRIBAL", "TRIBAL": "TRIBAL", "INDIAN": "TRIBAL", "NATIVE": "TRIBAL",
     "BOR": "USBR", "USBR": "USBR", "RECLAMATION": "USBR", "BUREAU OF RECLAMATION": "USBR",
     "ST": "STATE", "STAT": "STATE", "STATE": "STATE", "ASLD": "STATE", "TRUST": "STATE",
     "SDNR": "STATE", "SFW": "STATE", "SPRK": "STATE", "SPR": "STATE", "SLB": "STATE",
     "SDOL": "STATE", "SDOT": "STATE", "OTHS": "STATE", "STATE OF HAWAII": "STATE",
+    "DNRUPLANDS": "WADNR", "DNRAQUATICS": "WADNR", "WASHINGTON DNR": "WADNR",
     "DLNR": "DLNR", "DLNR_DOFAW": "DLNR", "DOFAW": "DLNR", "SOFHDLNR": "DLNR",
     "SOFH DLNR": "DLNR", "SOFHDLNRLANDDIV": "DLNR", "SOFH DLNR LAND DIV": "DLNR",
     "DHHL": "DHHL", "HAWAIIAN HOME LANDS": "DHHL", "DEPT OF HAWAIIAN HOME LANDS": "DHHL",
@@ -60,7 +62,6 @@ AGENCY_MAP: dict[str, str] = {
     "LOCAL": "LOCAL", "LG": "LOCAL", "LOC": "LOCAL", "COUNTY": "LOCAL",
     "CNTY": "LOCAL", "CITY": "LOCAL", "REG": "LOCAL", "MUNI": "LOCAL",
     "DIST": "LOCAL", "UNKL": "LOCAL", "COUNTYOFKAUAI": "LOCAL",
-    "NGO": "NGO", "TNC": "NGO", "PVT_NGO": "NGO",
 }
 
 _AGENCY_PATTERNS = [
@@ -70,6 +71,7 @@ _AGENCY_PATTERNS = [
 
 PRIVATE_CODES: frozenset[str] = frozenset({
     "PVT", "PRI", "PRIVATE", "UND", "UNKNOWN", "UNK", "",
+    "NGO", "TNC", "PVT_NGO", "JNT", "RWD", "OTHER",
     "USPOSTALSERVICE", "USPS", "ROAD", "HART", "NORTHSHOREVISTAS",
 })
 _PRIVATE_OWNER_TOKENS: tuple[str, ...] = (
@@ -694,6 +696,11 @@ def normalize_public_land_feature(
         )
         or f"{state_name} {code} Land"
     )
+    # W3L3-03 / W3L1-04 guard: National Forests misclassified as STATE/PUBLIC/FEDERAL/OTHF/LOCAL -> USFS
+    if code in ("STATE", "PUBLIC", "FEDERAL", "OTHF", "OTHS", "LOCAL") and re.search(
+        r"\bnational\s+forest\b", unit, re.IGNORECASE
+    ):
+        code = "USFS"
     return {
         "type": "Feature",
         "geometry": geom,

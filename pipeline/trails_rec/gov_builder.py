@@ -75,6 +75,11 @@ from pipeline.trails_rec.common_trails import (
     clip_out_wilderness_line,
     compile_trails_pmtiles,
     ensure_free_disk,
+    is_excluded_mtb_trail,
+    is_excluded_ohv_staging_poi,
+    is_excluded_ohv_trail,
+    is_generic_unnamed_poi,
+    is_horse_only_trailhead,
     load_nwps_wilderness_geoms,
     load_state_polygons_50,
     sanitize_trail_text,
@@ -421,6 +426,16 @@ def normalize_usfs_mtb_feature(
     if "WILDERNESS" in sma and "STUDY" not in sma:
         return None
 
+    # W3L3-01 / W3L2-02: USFS `BICYCLE_ACCPT_DISC` means "Accepted / Discouraged" (defaulting on
+    # hiking, horse, hunter-walking, boardwalk, canoe-portage, snowmobile & AT segments!).
+    # Reject trails that ONLY carry BICYCLE_ACCPT_DISC without explicit BICYCLE_MANAGED / BICYCLE_ACCPT / BICYCLE_ALLOWED.
+    has_bike_managed = bool(clean_str(get_prop_ci(raw_p, "BICYCLE_MANAGED", "bicycle_managed")))
+    has_bike_accpt = bool(clean_str(get_prop_ci(raw_p, "BICYCLE_ACCPT", "bicycle_accpt")))
+    has_bike_disc = bool(clean_str(get_prop_ci(raw_p, "BICYCLE_ACCPT_DISC", "bicycle_accpt_disc")))
+    has_bike_allowed = bool(clean_str(get_prop_ci(raw_p, "BICYCLE_ALLOWED", "bicycle_allowed", "bicycleAllowed")))
+    if has_bike_disc and not (has_bike_managed or has_bike_accpt or has_bike_allowed):
+        return None
+
     dummy_feat = {"type": "Feature", "geometry": feat.get("geometry") or {"type": "Point", "coordinates": [0, 0]}, "properties": raw_p}
     norm = normalize_trail_feature(dummy_feat, include_non_terra=False)
     if norm is None:
@@ -429,6 +444,19 @@ def normalize_usfs_mtb_feature(
     if np.get("trailType") != "TERRA" or not np.get("bikeLegal"):
         return None
     if _is_paved_surface(np.get("surface")):
+        return None
+
+    admin_org = clean_str(get_prop_ci(raw_p, "ADMIN_ORG", "MANAGING_ORG")) or ""
+    forest_key = admin_org[:4] if len(admin_org) >= 4 else admin_org
+    trail_sys = (forest_name_map or {}).get(forest_key) or clean_str(get_prop_ci(raw_p, "FORESTNAME")) or "National Forest System"
+    tname = np.get("trailName") or "USFS Trail"
+    if is_excluded_mtb_trail(
+        tname,
+        trail_sys,
+        is_bike_managed=has_bike_managed,
+        motorized=bool(np.get("motorized", False)),
+        national_trail_designation=get_prop_ci(raw_p, "NATIONAL_TRAIL_DESIGNATION"),
+    ):
         return None
 
     try:
@@ -441,13 +469,9 @@ def normalize_usfs_mtb_feature(
     was_clipped = clipped is not shp
     raw_mi = np.get("lengthMiles")
     len_mi = _approx_line_miles(clipped) if (was_clipped or not raw_mi) else float(raw_mi)
-    if len_mi < 0.02:
+    if len_mi < 0.05:
         return None
     clipped_json = mapping(clipped)
-
-    admin_org = clean_str(get_prop_ci(raw_p, "ADMIN_ORG", "MANAGING_ORG")) or ""
-    forest_key = admin_org[:4] if len(admin_org) >= 4 else admin_org
-    trail_sys = (forest_name_map or {}).get(forest_key) or clean_str(get_prop_ci(raw_p, "FORESTNAME")) or "National Forest System"
 
     bike_dates = clean_str(np.get("bicycleAllowed")) or ""
     if re.search(r"\d{1,2}/\d{1,2}", bike_dates):
@@ -456,7 +480,7 @@ def normalize_usfs_mtb_feature(
         legal_note = "USFS Bike-Legal Trail; bikes prohibited in Wilderness (36 CFR 261.18)"
 
     props: dict[str, Any] = {
-        "name": np.get("trailName") or "USFS Trail",
+        "name": tname,
         "trailSystem": trail_sys,
         "difficulty": "unrated",
         "difficultySource": "unrated",
@@ -527,11 +551,13 @@ def normalize_blm_mtb_feature(
         return None
     clipped_json = mapping(clipped)
     len_mi = geodesic_length_miles(clipped_json) or 0.0
-    if len_mi < 0.02:
+    if len_mi < 0.05:
         return None
 
     name = sanitize_trail_text(get_prop_ci(p, "ROUTE_PRMRY_NM", "ROUTE_PLAN_ID"), max_len=140) or "BLM Trail"
     unit = sanitize_trail_text(get_prop_ci(p, "UNIT_NAME"), max_len=100) or f"BLM {state_code.upper()}"
+    if is_excluded_mtb_trail(name, unit, is_bike_managed=("BIKE" in allow_mode or "MECH" in allow_mode)):
+        return None
     lim_note = strip_clean_text(get_prop_ci(p, "OHV_DSGNTN_LIM_EXPLAIN"), max_len=120)
     legal_note = f"BLM Non-Motorized Bike-Legal Trail ({lim_note})" if lim_note else "BLM Non-Motorized Bike-Legal Trail"
 
@@ -589,11 +615,13 @@ def normalize_nps_mtb_feature(
         return None
     clipped_json = mapping(clipped)
     len_mi = geodesic_length_miles(clipped_json) or 0.0
-    if len_mi < 0.02:
+    if len_mi < 0.05:
         return None
 
     name = clean_str(get_prop_ci(p, "TRLNAME", "MAPLABEL", "TRLALTNAME")) or "NPS Bike Trail"
     unit = clean_str(get_prop_ci(p, "UNITNAME", "UNITCODE")) or "National Park Service"
+    if is_excluded_mtb_trail(name, unit, is_bike_managed=True):
+        return None
     props: dict[str, Any] = {
         "name": name,
         "trailSystem": unit,
@@ -623,6 +651,7 @@ def normalize_usfs_ohv_feature(
     *,
     route_type: str,
     state_code: str,
+    forest_name_map: dict[str, str] | None = None,
     trail_enrich_map: dict[tuple[str, str], dict[str, Any]] | None = None,
     wilderness_geoms: list[Any] = (),
     wilderness_tree: STRtree | None = None,
@@ -650,7 +679,7 @@ def normalize_usfs_ohv_feature(
     except (TypeError, ValueError):
         gis_mi = 0.0
     len_mi = _approx_line_miles(clipped) if (was_clipped or gis_mi <= 0) else gis_mi
-    if len_mi < 0.01:
+    if len_mi < 0.02:
         return None
     clipped_json = mapping(clipped)
 
@@ -668,8 +697,12 @@ def normalize_usfs_ohv_feature(
             if enr.get("maxGradePct") is not None:
                 max_grade = enr["maxGradePct"]
 
-    forest = clean_str(get_prop_ci(raw_p, "FORESTNAME")) or ""
-    district = clean_str(get_prop_ci(raw_p, "DISTRICTNAME")) or ""
+    forest = (
+        clean_str(get_prop_ci(raw_p, "FORESTNAME", "forestName"))
+        or (forest_name_map or {}).get(admin_org[:4], "")
+        or ""
+    )
+    district = clean_str(get_prop_ci(raw_p, "DISTRICTNAME", "districtName")) or ""
     permit_parts = []
     if forest:
         permit_parts.append(forest)
@@ -682,8 +715,12 @@ def normalize_usfs_ohv_feature(
     if vc not in CANONICAL_VEHICLE_CLASSES:
         vc = "all_vehicles"
 
+    rname = np.get("roadName") or ("USFS Motorized Trail" if route_type == "trail" else "USFS Motorized Road")
+    if is_excluded_ohv_trail(rname, state_code=state_code, trail_system=forest):
+        return None
+
     props: dict[str, Any] = {
-        "name": np.get("roadName") or ("USFS Motorized Trail" if route_type == "trail" else "USFS Motorized Road"),
+        "name": rname,
         "routeId": rid,
         "routeType": np.get("routeType") or route_type,
         "vehicleClass": vc,
@@ -696,6 +733,8 @@ def normalize_usfs_ohv_feature(
         "trailWidth": np.get("trailWidth") or "",
         "lengthMi": round(float(len_mi), 2),
         "agency": "USFS",
+        "forestName": forest,
+        "districtName": district,
         "source": "usfs_mvum",
         "sourceLicense": "Public Domain",
         "stateCode": state_code.lower(),
@@ -826,6 +865,9 @@ def normalize_blm_ohv_feature(
         display_name = f"BLM Trail {route_id}" if rtype == "trail" else f"BLM Route {route_id}"
     else:
         display_name = "BLM Motorized Trail" if rtype == "trail" else "BLM Primitive Road"
+
+    if is_excluded_ohv_trail(display_name, state_code=state_code):
+        return None
 
     if is_limited and lim_type:
         designation = f"BLM Limited Motorized ({lim_type})"
@@ -1061,17 +1103,22 @@ def normalize_usfs_rec_site(feat: dict[str, Any], *, state_code: str) -> dict[st
         return None
 
     name = clean_str(get_prop_ci(p, "PUBLIC_SITE_NAME", "SITE_NAME", "RECAREANAME", "RECAREA_NAME"))
-    if not name or name.upper() in ("UNNAMED", "NO NAME", "UNKNOWN"):
+    if not name or is_generic_unnamed_poi(name):
         return None
 
     site_type = (clean_str(get_prop_ci(p, "SITE_TYPE", "MARKERTYPE")) or "").upper()
     acts = (clean_str(get_prop_ci(p, "ACTIVITY_TYPE_LIST", "MARKERACTIVITY", "MARKERACTIVITYGROUP")) or "").upper()
     combined = f"{site_type} {acts} {name.upper()}"
 
-    if "OHV STAGING" in site_type or "OHV" in site_type or ("TRAILHEAD" in site_type and any(k in acts for k in ("OHV", "ATV", "MOTORCYCLE", "4WD"))):
+    if any(k in site_type for k in ("ADMINISTRATIVE", "OFFICE", "VISITOR CENTER", "INTERPRETIVE")):
+        return None
+    if re.search(r"\b(?:ranger\s+district(?:\s+office)?|district\s+(?:office|ranger)|supervisor'?s?\s+office|visitor\s+center|headquarters|administrative\s+site)\b", name, re.IGNORECASE):
+        return None
+
+    if ("OHV STAGING" in site_type or "OHV" in site_type or ("TRAILHEAD" in site_type and any(k in acts for k in ("OHV", "ATV", "MOTORCYCLE", "4WD")))) and not is_excluded_ohv_staging_poi(name, site_type):
         cat = "ohv_staging"
         score = 72
-    elif "TRAILHEAD" in site_type and any(k in acts for k in ("BICYCL", "MOUNTAIN BIK", "BIKE")):
+    elif "TRAILHEAD" in site_type and any(k in acts for k in ("BICYCL", "MOUNTAIN BIK", "BIKE")) and not is_horse_only_trailhead(name):
         cat = "mtb_trailhead"
         score = 68
     elif "CAMPGROUND" in site_type or "CAMPING" in site_type or "GROUP CAMP" in site_type or "RV" in site_type:
@@ -1148,7 +1195,9 @@ def normalize_blm_rec_site(feat: dict[str, Any], *, layer_kind: str, state_code:
     p = feat.get("properties") or {}
 
     name = clean_str(get_prop_ci(p, "RecAreaName", "RecSiteName", "MBT_NAME", "Label"))
-    if not name:
+    if not name or is_generic_unnamed_poi(name):
+        return None
+    if re.search(r"\b(?:field\s+office|district\s+office|visitor\s+center|headquarters|administrative\s+site)\b", name, re.IGNORECASE):
         return None
     desc = strip_clean_text(get_prop_ci(p, "RecAreaDescription", "Description", "Descriptio"), max_len=180)
     kw = (clean_str(get_prop_ci(p, "Keywords", "FeaturedActivity", "FeatureType")) or "").upper()
@@ -1156,19 +1205,21 @@ def normalize_blm_rec_site(feat: dict[str, Any], *, layer_kind: str, state_code:
     stay = clean_str(get_prop_ci(p, "StayLimit")) or ""
 
     if layer_kind == "ohv":
+        if is_excluded_ohv_staging_poi(name):
+            return None
         cat = "ohv_staging"
         score = 78
     elif layer_kind == "mtb":
-        cat = "mtb_trailhead"
+        cat = "trailhead" if is_horse_only_trailhead(name) else "mtb_trailhead"
         score = 80
     elif layer_kind == "camping":
         cat = "campground"
         score = 66
     elif layer_kind == "trailhead":
-        if any(k in f"{name.upper()} {kw}" for k in ("OHV", "ATV", "ORV", "MOTORCYCLE")):
+        if any(k in f"{name.upper()} {kw}" for k in ("OHV", "ATV", "ORV", "MOTORCYCLE")) and not is_excluded_ohv_staging_poi(name):
             cat = "ohv_staging"
             score = 72
-        elif any(k in f"{name.upper()} {kw}" for k in ("MTB", "MOUNTAIN BIK", "BIKE", "BICYCL")):
+        elif any(k in f"{name.upper()} {kw}" for k in ("MTB", "MOUNTAIN BIK", "BIKE", "BICYCL")) and not is_horse_only_trailhead(name):
             cat = "mtb_trailhead"
             score = 70
         else:
@@ -1176,9 +1227,9 @@ def normalize_blm_rec_site(feat: dict[str, Any], *, layer_kind: str, state_code:
             score = 56
     else:  # featured
         score = 82
-        if any(k in f"{name.upper()} {kw}" for k in ("OHV", "ATV", "DUNE", "OFF-HIGHWAY")):
+        if any(k in f"{name.upper()} {kw}" for k in ("OHV", "ATV", "DUNE", "OFF-HIGHWAY")) and not is_excluded_ohv_staging_poi(name):
             cat = "ohv_staging"
-        elif any(k in f"{name.upper()} {kw}" for k in ("BIKE", "MTB", "CYCL")):
+        elif any(k in f"{name.upper()} {kw}" for k in ("BIKE", "MTB", "CYCL")) and not is_horse_only_trailhead(name):
             cat = "mtb_trailhead"
         elif "CAMP" in kw or "CAMP" in name.upper():
             cat = "campground"
@@ -1219,6 +1270,7 @@ def parse_ridb_zip_to_destinations(ridb_zip: Path, state_polys: dict[str, dict[s
     # Build 50-state spatial lookup — ALWAYS verify coordinates fall inside the target state!
     st_list = list(state_polys.keys())
     st_geoms = [state_polys[s]["geom"] for s in st_list]
+    st_exact_prep = {s: prep(state_polys[s]["geom"]) for s in st_list}
     st_buf_prep = {s: prep(state_polys[s]["buffered"]) for s in st_list}
     st_tree = STRtree(st_geoms) if st_geoms else None
 
@@ -1230,30 +1282,98 @@ def parse_ridb_zip_to_destinations(ridb_zip: Path, state_polys: dict[str, dict[s
             hint = s
         elif s.upper() in STATE_NAME_TO_CODE:
             hint = STATE_NAME_TO_CODE[s.upper()]
-        if hint and hint in st_buf_prep and st_buf_prep[hint].intersects(pt):
+        # 1. Exact polygon check on hinted state first
+        if hint and hint in st_exact_prep and st_exact_prep[hint].intersects(pt):
             return hint
+        # 2. Exact polygon check across all 50 states
         if st_tree is not None:
             for idx in st_tree.query(pt):
                 if st_geoms[int(idx)].contains(pt):
                     return st_list[int(idx)]
-            # Tiny coastal tolerance fallback to buffered state polygon
-            for s_code, sprep in st_buf_prep.items():
-                if sprep.intersects(pt):
-                    return s_code
+        # 3. Tiny coastal tolerance fallback to buffered polygon
+        if hint and hint in st_buf_prep and st_buf_prep[hint].intersects(pt):
+            return hint
+        for s_code, sprep in st_buf_prep.items():
+            if sprep.intersects(pt):
+                return s_code
         return None
 
     with zipfile.ZipFile(ridb_zip, "r") as zf:
         names = set(zf.namelist())
 
-        # 1. Organizations map
-        org_map: dict[str, str] = {}
+        # 1. Organizations map + OrgEntities + RecAreas linkage (eliminates raw "FEDERAL"!)
+        org_map: dict[str, tuple[str, str]] = {}
         if "Organizations_API_v1.csv" in names:
             with zf.open("Organizations_API_v1.csv") as fh:
                 for r in csv.DictReader(io.TextIOWrapper(fh, encoding="utf-8-sig", errors="replace")):
                     oid = (r.get("OrgID") or "").strip()
-                    abbr = (r.get("OrgAbbrevName") or r.get("OrgName") or "").strip()
-                    if oid and abbr:
-                        org_map[oid] = abbr
+                    abbr = (r.get("OrgAbbrevName") or "").strip()
+                    full = (r.get("OrgName") or "").strip()
+                    if oid and (abbr or full):
+                        org_map[oid] = (abbr, full)
+
+        ent_org: dict[tuple[str, str], str] = {}
+        if "OrgEntities_API_v1.csv" in names:
+            with zf.open("OrgEntities_API_v1.csv") as fh:
+                for r in csv.DictReader(io.TextIOWrapper(fh, encoding="utf-8-sig", errors="replace")):
+                    et = (r.get("EntityType") or "").strip().lower()
+                    eid = (r.get("EntityID") or "").strip()
+                    oid = (r.get("OrgID") or "").strip()
+                    if et and eid and oid:
+                        ent_org[(et, eid)] = oid
+
+        rec_info: dict[str, tuple[str, str]] = {}
+        if "RecAreas_API_v1.csv" in names:
+            with zf.open("RecAreas_API_v1.csv") as fh:
+                for r in csv.DictReader(io.TextIOWrapper(fh, encoding="utf-8-sig", errors="replace")):
+                    rid = (r.get("RecAreaID") or "").strip()
+                    if rid:
+                        rec_info[rid] = ((r.get("ParentOrgID") or "").strip(), (r.get("RecAreaName") or "").strip())
+
+        fac_rec: dict[str, str] = {}
+        if "RecAreaFacilities_API_v1.csv" in names:
+            with zf.open("RecAreaFacilities_API_v1.csv") as fh:
+                for r in csv.DictReader(io.TextIOWrapper(fh, encoding="utf-8-sig", errors="replace")):
+                    fid = (r.get("FacilityID") or "").strip()
+                    rid = (r.get("RecAreaID") or "").strip()
+                    if fid and rid and fid not in fac_rec:
+                        fac_rec[fid] = rid
+
+        def _resolve_ridb_agency(r: dict[str, str], fid: str, name: str) -> tuple[str, str]:
+            poid = (r.get("ParentOrgID") or "").strip()
+            prid = (r.get("ParentRecAreaID") or "").strip() or fac_rec.get(fid, "")
+            rec_poid, rec_nm = rec_info.get(prid, ("", ""))
+            oid = (
+                (poid if poid in org_map else "")
+                or ent_org.get(("facility", fid), "")
+                or ent_org.get(("campground", fid), "")
+                or ent_org.get(("rec area", prid), "")
+                or ent_org.get(("recarea", prid), "")
+                or (rec_poid if rec_poid in org_map else "")
+            )
+            abbr, full = org_map.get(oid, ("", ""))
+            email = (r.get("FacilityEmail") or "").strip().lower()
+            hint = f"{abbr} {full} {rec_nm} {name}".upper()
+
+            if abbr.upper() in ("FS", "USFS") or "FOREST SERVICE" in hint or "@fs.fed.us" in email or "@usda.gov" in email or "NATIONAL FOREST" in hint or "NATIONAL GRASSLAND" in hint:
+                return "USFS", "USDA Forest Service"
+            if abbr.upper() == "BLM" or "LAND MANAGEMENT" in hint or "@blm.gov" in email or re.search(r"\bBLM\b", hint):
+                return "BLM", "Bureau of Land Management"
+            if abbr.upper() == "NPS" or "NATIONAL PARK" in hint or "@nps.gov" in email or "NATIONAL MONUMENT" in hint or "NATIONAL SEASHORE" in hint or "NATIONAL LAKESHORE" in hint:
+                return "NPS", "National Park Service"
+            if abbr.upper() in ("USACE", "COE") or "CORPS OF ENGINEERS" in hint or "@usace.army.mil" in email:
+                return "USACE", "US Army Corps of Engineers"
+            if abbr.upper() in ("FWS", "USFWS") or "FISH AND WILDLIFE" in hint or "@fws.gov" in email or "WILDLIFE REFUGE" in hint:
+                return "USFWS", "US Fish & Wildlife Service"
+            if abbr.upper() in ("BOR", "USBR") or "RECLAMATION" in hint or "@usbr.gov" in email:
+                return "USBR", "Bureau of Reclamation"
+            if abbr.upper() == "TVA" or "TENNESSEE VALLEY" in hint:
+                return "TVA", "Tennessee Valley Authority"
+            if full and full.upper() != "FEDERAL":
+                return (abbr[:20] or full[:20]), full[:80]
+            if abbr and abbr.upper() != "FEDERAL":
+                return abbr[:20], abbr[:80]
+            return "PUBLIC", "Public Recreation Site"
 
         # 2. Facility -> State from FacilityAddresses
         fac_state: dict[str, str] = {}
@@ -1340,32 +1460,42 @@ def parse_ridb_zip_to_destinations(ridb_zip: Path, state_polys: dict[str, dict[s
                         continue
 
                     name = clean_str(r.get("FacilityName"))
-                    if not name:
+                    if not name or is_generic_unnamed_poi(name):
                         continue
-                    if any(sk in name.upper() for sk in ("CHRISTMAS TREE", "FIREWOOD PERMIT", "TIMED ENTRY", "MUSEUM TOUR", "CAVE TOUR", "VISITOR CENTER PASS")):
+                    nm_up = name.upper()
+                    if any(sk in nm_up for sk in ("CHRISTMAS TREE", "FIREWOOD PERMIT", "TIMED ENTRY", "MUSEUM TOUR", "CAVE TOUR", "VISITOR CENTER PASS")):
+                        continue
+                    # Drop administrative Ranger District offices, Visitor Centers & generic multi-city area wrappers
+                    if is_excluded_ohv_staging_poi(name, ftype) and not any(k in nm_up for k in ("CAMPGROUND", "TRAILHEAD", "OVERLOOK", "LOOKOUT", "WATERFALL")):
                         continue
 
                     acts = fac_acts.get(fid, set())
                     acts_blob = " ".join(acts)
                     kw = (r.get("Keywords") or "").upper()
-                    blob = f"{name.upper()} {ftype} {acts_blob} {kw}"
+                    blob = f"{nm_up} {ftype} {acts_blob} {kw}"
                     sites = fac_camp_count.get(fid, 0)
                     max_ft = fac_max_ft.get(fid, 0)
                     reservable = (r.get("Reservable") or "").strip().lower() == "true"
 
-                    if any(k in blob for k in ("OHV", "OFF HIGHWAY", "ATV", "ORV")):
+                    has_explicit_ohv_name = bool(re.search(r"\b(?:ohv|orv|atv|off[- ]?highway|off[- ]?road|motorized|staging)\b", f"{nm_up} {ftype}", re.IGNORECASE))
+                    is_viewpoint_only = (sites == 0) and bool(re.search(r"\b(?:overlook|lookout|viewpoint|crest)\b", nm_up, re.IGNORECASE)) and "CAMP" not in nm_up
+
+                    if is_viewpoint_only:
+                        cat = "overlook"
+                        score = 60
+                    elif has_explicit_ohv_name and not is_excluded_ohv_staging_poi(name, ftype):
                         cat = "ohv_staging"
                         score = 74
-                    elif "CAMPGROUND" in ftype or "CAMPGROUND" in name.upper() or sites >= 3:
+                    elif "CAMPGROUND" in ftype or "CAMPGROUND" in nm_up or sites >= 3:
                         cat = "campground"
                         score = 62 + min(18, int(3 * math.log2(1 + sites)))
-                    elif any(k in blob for k in ("MOUNTAIN BIK", "MTB", "BIKE PARK")) and "TRAIL" in blob:
+                    elif any(k in blob for k in ("MOUNTAIN BIK", "MTB", "BIKE PARK")) and "TRAIL" in blob and not is_horse_only_trailhead(name):
                         cat = "mtb_trailhead"
                         score = 68
-                    elif "TRAILHEAD" in blob:
+                    elif "TRAILHEAD" in ftype or "TRAILHEAD" in nm_up:
                         cat = "trailhead"
                         score = 56
-                    elif "OVERLOOK" in name.upper() or "LOOKOUT" in name.upper():
+                    elif "OVERLOOK" in nm_up or "LOOKOUT" in nm_up:
                         cat = "overlook"
                         score = 60
                     elif "CAMP" in ftype or "CABIN" in ftype:
@@ -1377,16 +1507,7 @@ def parse_ridb_zip_to_destinations(ridb_zip: Path, state_polys: dict[str, dict[s
                     if reservable:
                         score = min(90, score + 8)
 
-                    org_raw = org_map.get((r.get("ParentOrgID") or "").strip(), "")
-                    agency = "USFS" if "FS" in org_raw.upper() or "FOREST" in org_raw.upper() else (
-                        "BLM" if "BLM" in org_raw.upper() else (
-                            "NPS" if "NPS" in org_raw.upper() or "PARK SERVICE" in org_raw.upper() else (
-                                "USACE" if "CORPS" in org_raw.upper() or "USACE" in org_raw.upper() else (
-                                    "USFWS" if "FWS" in org_raw.upper() or "FISH" in org_raw.upper() else (org_raw[:20] or "FEDERAL")
-                                )
-                            )
-                        )
-                    )
+                    agency, operator_disp = _resolve_ridb_agency(r, fid, name)
                     fee_raw = strip_clean_text(r.get("FacilityUseFeeDescription"), max_len=110)
                     is_fee = reservable or bool(fee_raw and "free" not in fee_raw.lower() and "no fee" not in fee_raw.lower())
                     fee_parts = []
@@ -1415,7 +1536,7 @@ def parse_ridb_zip_to_destinations(ridb_zip: Path, state_polys: dict[str, dict[s
                         fee_note=fee_note,
                         trailer_parking=(max_ft >= 20 or cat == "ohv_staging"),
                         camping=(cat == "campground" or sites > 0),
-                        operator=org_raw or agency,
+                        operator=operator_disp,
                         agency=agency,
                         description=desc,
                         source="ridb",
@@ -1429,8 +1550,9 @@ def parse_ridb_zip_to_destinations(ridb_zip: Path, state_polys: dict[str, dict[s
 
 
 def _norm_poi_name(name: str) -> str:
-    s = re.sub(r"[^a-z0-9]+", " ", (name or "").lower()).strip()
-    for stop in ("campground", "trailhead", "recreation area", "ohv", "area", "park", "staging"):
+    s = re.sub(r"\([^)]*\)", " ", (name or "").lower())
+    s = re.sub(r"[^a-z0-9]+", " ", s).strip()
+    for stop in ("campground", "trailhead", "recreation area", "ohv", "orv", "area", "park", "staging"):
         s = re.sub(rf"\b{stop}\b", "", s)
     return re.sub(r"\s+", " ", s).strip()
 
@@ -1456,7 +1578,8 @@ def deduplicate_destinations(dests: list[dict[str, Any]], radius_deg: float = 0.
         lon, lat = float(coords[0]), float(coords[1])
         p = feat.get("properties") or {}
         cat = str(p.get("category") or "")
-        nm_norm = _norm_poi_name(str(p.get("name") or ""))
+        raw_nm = str(p.get("name") or "").strip().lower()
+        nm_norm = _norm_poi_name(raw_nm)
         gx, gy = int(math.floor(lon / radius_deg)), int(math.floor(lat / radius_deg))
 
         dup_idx: int | None = None
@@ -1465,17 +1588,27 @@ def deduplicate_destinations(dests: list[dict[str, Any]], radius_deg: float = 0.
                 for ki in grid.get((gx + dx, gy + dy), ()):
                     kp = kept[ki]["properties"]
                     kc = kept[ki]["geometry"]["coordinates"]
-                    if abs(kc[0] - lon) > radius_deg or abs(kc[1] - lat) > radius_deg:
+                    dlon, dlat = abs(kc[0] - lon), abs(kc[1] - lat)
+                    if dlon > radius_deg or dlat > radius_deg:
                         continue
                     kcat = str(kp.get("category") or "")
-                    same_group = (kcat == cat) or ({kcat, cat} <= {"ohv_park", "ohv_staging"}) or ({kcat, cat} <= {"mtb_trailhead", "trailhead"})
+                    kraw = str(kp.get("name") or "").strip().lower()
+                    # Identical exact name within ~150m collapses multi-layer clones (e.g. Imperial Dam 3x)
+                    if raw_nm and raw_nm == kraw and dlon < 0.0015 and dlat < 0.0015:
+                        dup_idx = ki
+                        break
+                    same_group = (
+                        (kcat == cat)
+                        or ({kcat, cat} <= {"ohv_park", "ohv_staging", "trailhead"})
+                        or ({kcat, cat} <= {"mtb_trailhead", "trailhead"})
+                    )
                     if not same_group:
                         continue
-                    knm = _norm_poi_name(str(kp.get("name") or ""))
+                    knm = _norm_poi_name(kraw)
                     if nm_norm and knm and (nm_norm == knm or nm_norm in knm or knm in nm_norm):
                         dup_idx = ki
                         break
-                    if abs(kc[0] - lon) < 0.0006 and abs(kc[1] - lat) < 0.0006 and kcat == cat:
+                    if dlon < 0.0006 and dlat < 0.0006 and kcat == cat:
                         dup_idx = ki
                         break
                 if dup_idx is not None:
@@ -1484,7 +1617,7 @@ def deduplicate_destinations(dests: list[dict[str, Any]], radius_deg: float = 0.
                 break
 
         if dup_idx is not None:
-            # Merge helpful boolean amenities from federal duplicates without changing curated priority
+            # Merge helpful boolean amenities & authoritative fee status from federal duplicates
             kp = kept[dup_idx]["properties"]
             if p.get("trailerParking"):
                 kp["trailerParking"] = True
@@ -1492,6 +1625,14 @@ def deduplicate_destinations(dests: list[dict[str, Any]], radius_deg: float = 0.
                 kp["camping"] = True
             if not kp.get("description") and p.get("description"):
                 kp["description"] = p["description"]
+            if (
+                kp.get("source") != "curated_ohv_dir"
+                and kp.get("accessType") == "public_free"
+                and p.get("accessType") == "public_fee"
+            ):
+                kp["accessType"] = "public_fee"
+                if p.get("feeNote"):
+                    kp["feeNote"] = p["feeNote"]
             continue
 
         idx = len(kept)
@@ -1632,24 +1773,48 @@ def prepare_national_gov_cache(
             hs = hint_state.strip().lower()
             if hs in st_code_to_idx:
                 hi = st_code_to_idx[hs]
-                # Never trust state metadata blindly — confirm coordinates intersect the state's buffered polygon!
-                if st_prep_geoms[hi].intersects(shp):
+                # Prefer exact state polygon first so border-buffer spillover doesn't misassign states
+                if st_prep_exact[hi].intersects(shp):
                     return [hs]
         idxs = st_tree.query(shp)
         hits: list[str] = []
         for idx in idxs:
             i = int(idx)
-            target_prep = st_prep_exact[i] if exact_point else st_prep_geoms[i]
-            if target_prep.intersects(shp):
+            if st_prep_exact[i].intersects(shp):
                 hits.append(st_codes[i])
-        if not hits and exact_point:
-            # Tiny coastal tolerance fallback to buffered polygon
+        if not hits:
+            # Tiny coastal tolerance fallback to buffered polygon only if outside all exact state polygons
+            if hint_state:
+                hs = hint_state.strip().lower()
+                if hs in st_code_to_idx and st_prep_geoms[st_code_to_idx[hs]].intersects(shp):
+                    return [hs]
             for idx in idxs:
                 i = int(idx)
                 if st_prep_geoms[i].intersects(shp):
                     hits.append(st_codes[i])
                     break
         return hits
+
+    def _clip_line_to_state(shp: Any, st: str) -> Any | None:
+        i = st_code_to_idx.get(st)
+        if i is None:
+            return shp
+        if st_prep_exact[i].covers(shp):
+            return shp
+        try:
+            inter = shp.intersection(st_exact_geoms[i])
+            if inter.is_empty:
+                return None
+            if inter.geom_type in ("LineString", "MultiLineString"):
+                return inter
+            if inter.geom_type == "GeometryCollection":
+                lns = [g for g in inter.geoms if g.geom_type in ("LineString", "MultiLineString") and not g.is_empty]
+                if not lns:
+                    return None
+                return lns[0] if len(lns) == 1 else unary_union(lns)
+            return None
+        except Exception:
+            return shp
 
     # Prepare per-state output directories & open GeoJSONL writers cleanly per stage
     if by_state_dir.exists():
@@ -1690,9 +1855,18 @@ def prepare_national_gov_cache(
                 forest_name_map[ao[:4]] = fn
             feat = {"type": "Feature", "geometry": None, "properties": p}
             for st in _matching_states_for_geom(shp):
+                st_shp = _clip_line_to_state(shp, st)
+                if st_shp is None:
+                    continue
                 wg, wt = st_wilderness[st]
                 nf = normalize_usfs_ohv_feature(
-                    feat, route_type="road", state_code=st, wilderness_geoms=wg, wilderness_tree=wt, geom_shp=shp
+                    feat,
+                    route_type="road",
+                    state_code=st,
+                    forest_name_map=forest_name_map,
+                    wilderness_geoms=wg,
+                    wilderness_tree=wt,
+                    geom_shp=st_shp,
                 )
                 if nf is not None:
                     ohv_handles[st].write(json.dumps(nf, separators=(",", ":")) + "\n")
@@ -1720,6 +1894,9 @@ def prepare_national_gov_cache(
                     trail_enrich_map[(tno, "")] = rec
             feat = {"type": "Feature", "geometry": None, "properties": p}
             for st in _matching_states_for_geom(shp):
+                st_shp = _clip_line_to_state(shp, st)
+                if st_shp is None:
+                    continue
                 wg, wt = st_wilderness[st]
                 nf = normalize_usfs_mtb_feature(
                     feat,
@@ -1727,7 +1904,7 @@ def prepare_national_gov_cache(
                     forest_name_map=forest_name_map,
                     wilderness_geoms=wg,
                     wilderness_tree=wt,
-                    geom_shp=shp,
+                    geom_shp=st_shp,
                 )
                 if nf is not None:
                     mtb_handles[st].write(json.dumps(nf, separators=(",", ":")) + "\n")
@@ -1744,20 +1921,127 @@ def prepare_national_gov_cache(
         for shp, p in _iter_gdb_shapely_fast(mvum_tr_zip, scratch_dir=cache_dir):
             feat = {"type": "Feature", "geometry": None, "properties": p}
             for st in _matching_states_for_geom(shp):
+                st_shp = _clip_line_to_state(shp, st)
+                if st_shp is None:
+                    continue
                 wg, wt = st_wilderness[st]
                 nf = normalize_usfs_ohv_feature(
                     feat,
                     route_type="trail",
                     state_code=st,
+                    forest_name_map=forest_name_map,
                     trail_enrich_map=trail_enrich_map,
                     wilderness_geoms=wg,
                     wilderness_tree=wt,
-                    geom_shp=shp,
+                    geom_shp=st_shp,
                 )
                 if nf is not None:
                     ohv_handles[st].write(json.dumps(nf, separators=(",", ":")) + "\n")
                     usfs_mvum_counts["trails"] += 1
         print(f"[gov_cache] USFS MVUM Trails emitted: {usfs_mvum_counts['trails']:,}", flush=True)
+
+        # Step C2 (DATA-04 permanent guard): USFS Region 8 omits Alabama (ADMIN_ORG 0801*) from
+        # national Trans_MVUM_Road & Trans_MVUM_Trail GDBs. Inject open AL NFSR roads from cached
+        # EDW_RoadBasic_01/0 + the 7 official <=50" ATV loops (Kentuck ORV Loops 1-5 & Flint Creek A-B)
+        # from Trans_Trail_NFS_Publish so Alabama NEVER loses its 793+ USFS motorized routes!
+        al_roadbasic_path = raw_dir / "rest" / "al_usfs_roadbasic.geojsonl"
+        al_forest_map = {
+            "080101": ("William B. Bankhead National Forest", "Bankhead Ranger District"),
+            "080102": ("Conecuh National Forest", "Conecuh Ranger District"),
+            "080103": ("Talladega National Forest", "Oakmulgee Ranger District"),
+            "080104": ("Talladega National Forest", "Talladega Ranger District"),
+            "080105": ("Tuskegee National Forest", "Tuskegee Ranger District"),
+            "080106": ("Talladega National Forest", "Shoal Creek Ranger District"),
+        }
+        al_wg, al_wt = st_wilderness["al"]
+        al_injected_roads = 0
+        if al_roadbasic_path.exists():
+            with al_roadbasic_path.open("r", encoding="utf-8") as rfh:
+                for line in rfh:
+                    s = line.strip()
+                    if not s:
+                        continue
+                    try:
+                        rf = json.loads(s)
+                        rshp = shape(rf["geometry"])
+                    except Exception:
+                        continue
+                    st_shp = _clip_line_to_state(rshp, "al")
+                    if st_shp is None:
+                        continue
+                    rp = dict(rf.get("properties") or {})
+                    ao6 = str(get_prop_ci(rp, "ADMIN_ORG", "MANAGING_ORG") or "")[:6]
+                    fn, dn = al_forest_map.get(ao6, ("National Forests in Alabama", ""))
+                    rp.setdefault("FORESTNAME", fn)
+                    rp.setdefault("DISTRICTNAME", dn)
+                    rp.setdefault("SYMBOL", "3")
+                    rp.setdefault("MVUM_SYMBOL_NAME", "Roads open to highway legal vehicles only, Yearlong")
+                    rp.setdefault("PASSENGERVEHICLE", "open")
+                    rp.setdefault("PASSENGERVEHICLE_DATESOPEN", "01/01-12/31")
+                    rp.setdefault("HIGHCLEARANCEVEHICLE", "open")
+                    rp.setdefault("HIGHCLEARANCEVEHICLE_DATESOPEN", "01/01-12/31")
+                    nf = normalize_usfs_ohv_feature(
+                        {"type": "Feature", "geometry": None, "properties": rp},
+                        route_type="road",
+                        state_code="al",
+                        forest_name_map=forest_name_map,
+                        wilderness_geoms=al_wg,
+                        wilderness_tree=al_wt,
+                        geom_shp=st_shp,
+                    )
+                    if nf is not None:
+                        ohv_handles["al"].write(json.dumps(nf, separators=(",", ":")) + "\n")
+                        al_injected_roads += 1
+        al_injected_trails = 0
+        trails_zip_al = raw_dir / "Trans_Trail_NFS_Publish.gdb.zip"
+        if trails_zip_al.exists():
+            for shp, tp in _iter_gdb_shapely_fast(trails_zip_al, scratch_dir=cache_dir):
+                ao = str(get_prop_ci(tp, "ADMIN_ORG", "MANAGING_ORG") or "")
+                if not ao.startswith("0801"):
+                    continue
+                if str(get_prop_ci(tp, "TERRA_MOTORIZED") or "").upper() != "Y":
+                    continue
+                st_shp = _clip_line_to_state(shp, "al")
+                if st_shp is None:
+                    continue
+                fn, dn = al_forest_map.get(ao[:6], ("National Forests in Alabama", ""))
+                atv_dates = clean_str(get_prop_ci(tp, "ATV_MANAGED", "ATV_ACCPT")) or "04/01-12/31"
+                moto_dates = clean_str(get_prop_ci(tp, "MOTORCYCLE_MANAGED", "MOTORCYCLE_ACCPT")) or atv_dates
+                is_seas = atv_dates != "01/01-12/31"
+                m_props = {
+                    "ID": clean_str(get_prop_ci(tp, "TRAIL_NO")) or "",
+                    "NAME": clean_str(get_prop_ci(tp, "TRAIL_NAME")) or "",
+                    "ADMINORG": ao,
+                    "FORESTNAME": fn,
+                    "DISTRICTNAME": dn,
+                    "SYMBOL": "8" if is_seas else "7",
+                    "MVUM_SYMBOL_NAME": (
+                        'Trails open to vehicles 50" or less in width, Seasonal'
+                        if is_seas
+                        else 'Trails open to vehicles 50" or less in width, Yearlong'
+                    ),
+                    "ATV": "open",
+                    "ATV_DATESOPEN": atv_dates,
+                    "MOTORCYCLE": "open",
+                    "MOTORCYCLE_DATESOPEN": moto_dates,
+                    "GIS_MILES": get_prop_ci(tp, "GIS_MILES"),
+                    "SURFACETYPE": get_prop_ci(tp, "TRAIL_SURFACE"),
+                }
+                nf = normalize_usfs_ohv_feature(
+                    {"type": "Feature", "geometry": None, "properties": m_props},
+                    route_type="trail",
+                    state_code="al",
+                    forest_name_map=forest_name_map,
+                    trail_enrich_map=trail_enrich_map,
+                    wilderness_geoms=al_wg,
+                    wilderness_tree=al_wt,
+                    geom_shp=st_shp,
+                )
+                if nf is not None:
+                    ohv_handles["al"].write(json.dumps(nf, separators=(",", ":")) + "\n")
+                    al_injected_trails += 1
+        if al_injected_roads or al_injected_trails:
+            print(f"[gov_cache] AL DATA-04 injected: {al_injected_roads} NFSR roads + {al_injected_trails} <=50\" ATV trails", flush=True)
     finally:
         _close_handles(ohv_handles)
     trail_enrich_map.clear()
@@ -2037,12 +2321,12 @@ def build_search_rows_for_gov_layers(
         tsys = str(p.get("trailSystem") or p.get("agency") or "Public Land")
         len_mi = p.get("lengthMi")
         sub_parts = ["MTB Trail (Bike-Legal)", tsys]
-        if isinstance(len_mi, (int, float)) and len_mi > 0:
+        if isinstance(len_mi, (int, float)) and len_mi >= 0.05:
             sub_parts.append(f"{len_mi:.1f} mi")
         sub_parts.append(st_up)
         rows.append((name, " • ".join(sub_parts), "MTB_TRAIL", ctr[0], ctr[1]))
 
-    # 4. Named OHV / 4-Wheeler Routes
+    # 4. Named OHV / 4-Wheeler Routes (W3L2-07: include National Forest / Management Unit in subtitle!)
     vc_labels = {
         "highway_4x4": "4x4 Highway-Legal",
         "all_vehicles": "All OHV / 4x4",
@@ -2060,9 +2344,21 @@ def build_search_rows_for_gov_layers(
             continue
         vc = vc_labels.get(str(p.get("vehicleClass") or ""), "OHV Route")
         agency = str(p.get("agency") or "USFS")
-        sub_parts = [f"OHV / 4-Wheeler ({vc})", agency]
+        unit_label = str(p.get("forestName") or p.get("adminUnit") or "").strip()
+        if not unit_label:
+            pnote = str(p.get("permitNote") or "").strip()
+            first_seg = pnote.split("•")[0].strip() if "•" in pnote else ""
+            if first_seg and any(tok in first_seg.lower() for tok in ("forest", "grassland", "blm", "district", "field office")):
+                unit_label = first_seg
+        sub_parts = [f"OHV / 4-Wheeler ({vc})"]
+        if unit_label:
+            sub_parts.append(unit_label)
+            if agency and agency.upper() not in unit_label.upper():
+                sub_parts.append(agency)
+        else:
+            sub_parts.append(agency)
         if p.get("datesOpen"):
-            sub_parts.append(str(p["datesOpen"])[:36])
+            sub_parts.append(str(p["datesOpen"])[:90])
         sub_parts.append(st_up)
         rows.append((name, " • ".join(sub_parts), "OHV_TRAIL", ctr[0], ctr[1]))
 
@@ -2075,6 +2371,7 @@ def compile_single_state_gov(
     out_dir: Path,
     *,
     fallback_bbox: list[float] | None = None,
+    state_geom: Any | None = None,
 ) -> dict[str, Any]:
     """Compile `{st}_trails_gov.pmtiles` and `{st}_trails_gov_search.db` locally for one state."""
     st = state_code.lower()
@@ -2109,7 +2406,7 @@ def compile_single_state_gov(
         work_dir=st_out,
     )
     search_rows = build_search_rows_for_gov_layers(st, layers)
-    db_info = write_trails_search_db(db_path, search_rows)
+    db_info = write_trails_search_db(db_path, search_rows, state_geom=state_geom)
 
     elapsed = round(time.monotonic() - t0, 2)
     return {
@@ -2128,9 +2425,9 @@ def compile_single_state_gov(
     }
 
 
-def _compile_worker_entry(args: tuple[str, str, str, list[float] | None]) -> dict[str, Any]:
-    st, by_state_str, out_str, bbox = args
-    return compile_single_state_gov(st, Path(by_state_str), Path(out_str), fallback_bbox=bbox)
+def _compile_worker_entry(args: tuple[str, str, str, list[float] | None, Any | None]) -> dict[str, Any]:
+    st, by_state_str, out_str, bbox, st_geom = args
+    return compile_single_state_gov(st, Path(by_state_str), Path(out_str), fallback_bbox=bbox, state_geom=st_geom)
 
 
 def run_gov_pipeline(
@@ -2150,6 +2447,11 @@ def run_gov_pipeline(
     by_state_dir = prepare_national_gov_cache(cache_dir=cache_dir, nat_out_dir=nat_out_dir)
     bboxes_path = by_state_dir / "_state_bboxes.json"
     state_bboxes: dict[str, list[float]] = json.loads(bboxes_path.read_text(encoding="utf-8")) if bboxes_path.exists() else {}
+    cb_zip = Path(nat_out_dir) / "tiger" / "cb_2025_us_state_500k.zip"
+    state_geoms: dict[str, Any] = {}
+    if cb_zip.exists():
+        sp50 = load_state_polygons_50(cb_zip, scratch_dir=cache_dir)
+        state_geoms = {s: info["geom"].buffer(0.004) for s, info in sp50.items()}
 
     out_dir = cache_dir / "out"
     out_dir.mkdir(parents=True, exist_ok=True)
@@ -2172,7 +2474,7 @@ def run_gov_pipeline(
         free_gb = ensure_free_disk(cache_dir, min_free_gb=MIN_SAFE_FREE_GB, context=f"batch {batch}")
         print(f"[gov_builder] === Batch {b_start // batch_size + 1}: {batch} (free={free_gb:.2f} GB) ===", flush=True)
 
-        work_args = [(st, str(by_state_dir), str(out_dir), state_bboxes.get(st)) for st in batch]
+        work_args = [(st, str(by_state_dir), str(out_dir), state_bboxes.get(st), state_geoms.get(st)) for st in batch]
         compiled: list[dict[str, Any]] = []
         if max_workers <= 1 or len(batch) == 1:
             for wa in work_args:
