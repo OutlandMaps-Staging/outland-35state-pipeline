@@ -227,8 +227,40 @@ STS_TO_DIFFICULTY: dict[str, str] = {
     "6": "double_black",
 }
 
-_HATFIELD_MCCOY_RE = re.compile(r"\bhatfield[\s\-_]*mccoy\b", re.IGNORECASE)
+_UNICODE_DASH_RE = re.compile(r"[\u2010-\u2015\u2212]+")
+_HATFIELD_MCCOY_RE = re.compile(r"\b(?:hatfield[\s\-_]*mccoy|hmrra)\b", re.IGNORECASE)
+_WV_HMT_SYSTEM_RE = re.compile(
+    r"(?:\b(?:rockhouse|buffalo\s+mountain|pinnacle\s+creek|bearwallow|devil\s+anse|"
+    r"ivy\s+branch|pocahontas\s+trail\s+system|indian\s+ridge|warrior\s+trail\s+system|"
+    r"hillbilly\s+trail|braveheart|cabwaylingo\s+trail\s+system)\b"
+    r"|(?<![a-z0-9])(?:buf|bw|bh|rh|pc|ir|da|ib|poc|wr)[\s\-_]*(?:#\s*\d*|easy|mod|med|most|hard|black|blue|green|\?+))",
+    re.IGNORECASE,
+)
+_WV_HMT_CODED_TRAIL_RE = re.compile(
+    r"(?<![a-z0-9])(?:buf|bw|bh|rh|pc|ir|da|ib|poc|wr)[\s\-_]*(?:#\s*\d*|easy|mod|med|most|hard|black|blue|green|\?+)",
+    re.IGNORECASE,
+)
 _NUM_UNIT_RE = re.compile(r"^\s*([0-9]+(?:\.[0-9]+)?)\s*(in|inch|inches|\"|ft|feet|'|m|cm)?\s*$", re.IGNORECASE)
+
+
+def _normalize_unicode_dashes(text: str) -> str:
+    """Normalize Unicode hyphens/en-dashes/em-dashes (\u2010-\u2015, \u2212) to ASCII '-'."""
+    return _UNICODE_DASH_RE.sub("-", text or "")
+
+
+def is_excluded_hatfield_mccoy_line(text: str, state_code: str = "", *, is_ohv: bool = True) -> bool:
+    """Return True if trail line metadata identifies a leased/copyrighted Hatfield-McCoy (WV) trail line."""
+    norm = _normalize_unicode_dashes(text)
+    if not norm:
+        return False
+    if _HATFIELD_MCCOY_RE.search(norm):
+        return True
+    if state_code.strip().lower() == "wv":
+        if is_ohv and _WV_HMT_SYSTEM_RE.search(norm):
+            return True
+        if _WV_HMT_CODED_TRAIL_RE.search(norm):
+            return True
+    return False
 
 # ---------------------------------------------------------------------------
 # Pure Tag Parsing & Classification Functions (100% Unit-Testable)
@@ -431,6 +463,25 @@ def classify_mtb_way(
     if _tag_low(tags, "footway") in ("sidewalk", "crossing"):
         return None
 
+    # Legally excluded copyrighted/leased systems (e.g., WV Hatfield-McCoy lines tagged bicycle=yes)
+    mtb_combined_names = " ".join(
+        filter(
+            None,
+            [
+                _tag_raw(tags, "name"),
+                _tag_raw(tags, "alt_name"),
+                _tag_raw(tags, "ref"),
+                _tag_raw(tags, "operator"),
+                _tag_raw(tags, "network"),
+                str((rel_info or {}).get("trailSystem") or ""),
+                str((rel_info or {}).get("operator") or ""),
+                str((rel_info or {}).get("network") or ""),
+            ],
+        )
+    )
+    if mtb_combined_names and is_excluded_hatfield_mccoy_line(mtb_combined_names, state_code=state_code, is_ohv=False):
+        return None
+
     # Check explicit MTB signals
     diff, diff_source = parse_mtb_difficulty(tags, rel_info)
     has_explicit_mtb_scale = bool(
@@ -575,13 +626,18 @@ def classify_ohv_way(
             None,
             [
                 _tag_raw(tags, "name"),
+                _tag_raw(tags, "alt_name"),
+                _tag_raw(tags, "ref"),
                 _tag_raw(tags, "operator"),
                 _tag_raw(tags, "network"),
                 str((rel_info or {}).get("name") or ""),
+                str((rel_info or {}).get("ref") or ""),
+                str((rel_info or {}).get("operator") or ""),
+                str((rel_info or {}).get("network") or ""),
             ],
         )
     )
-    if combined_names and _HATFIELD_MCCOY_RE.search(combined_names):
+    if combined_names and is_excluded_hatfield_mccoy_line(combined_names, state_code=state_code, is_ohv=True):
         return None
 
     # 2. EXPLICIT MOTORIZED / OHV INTENT (NO UNFILTERED highway=track!)
@@ -924,7 +980,9 @@ def extract_osm_from_pbf(pbf_path: Path, *, state_code: str = "") -> dict[str, A
                 rname = clean_str(rel.tags.get("name") or rel.tags.get("ref")) or ""
                 rimba = rel.tags.get("mtb:scale:imba") or ""
                 rscale = rel.tags.get("mtb:scale") or ""
-                info = {"trailSystem": rname, "imba": rimba, "scale": rscale}
+                roper = clean_str(rel.tags.get("operator")) or ""
+                rnet = clean_str(rel.tags.get("network")) or ""
+                info = {"trailSystem": rname, "imba": rimba, "scale": rscale, "operator": roper, "network": rnet}
                 for m in rel.members:
                     if m.type == "w":
                         prev = mtb_rel_by_way.get(m.ref)
@@ -934,7 +992,9 @@ def extract_osm_from_pbf(pbf_path: Path, *, state_code: str = "") -> dict[str, A
             elif route_val in ("atv", "4wd", "offroad", "ohv", "motorcycle"):
                 rname = clean_str(rel.tags.get("name")) or ""
                 rref = clean_str(rel.tags.get("ref")) or ""
-                info = {"route": route_val, "name": rname, "ref": rref}
+                roper = clean_str(rel.tags.get("operator")) or ""
+                rnet = clean_str(rel.tags.get("network")) or ""
+                info = {"route": route_val, "name": rname, "ref": rref, "operator": roper, "network": rnet}
                 for m in rel.members:
                     if m.type == "w":
                         if m.ref not in ohv_rel_by_way:
@@ -1501,6 +1561,25 @@ def build_state_osm_pack(
     ensure_free_disk(out_dir, min_free_gb=MIN_SAFE_FREE_GB, context=f"osm build {st}")
 
     t0 = time.time()
+    # Defense-in-depth WV Hatfield-McCoy line exclusion (covers regional PBF extraction where state_code="")
+    if st == "wv":
+        mtb_features = [
+            f for f in mtb_features
+            if not is_excluded_hatfield_mccoy_line(
+                f"{f['properties'].get('name', '')} {f['properties'].get('trailSystem', '')} {f['properties'].get('agency', '')}",
+                state_code="wv",
+                is_ohv=False,
+            )
+        ]
+        ohv_features = [
+            f for f in ohv_features
+            if not is_excluded_hatfield_mccoy_line(
+                f"{f['properties'].get('name', '')} {f['properties'].get('trailSystem', '')} {f['properties'].get('agency', '')}",
+                state_code="wv",
+                is_ohv=True,
+            )
+        ]
+
     # Stamp stateCode cleanly on every feature copy
     for f in mtb_features:
         f["properties"]["stateCode"] = st

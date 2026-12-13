@@ -842,27 +842,63 @@ def compile_trails_pmtiles(
 # SQLite FTS5 Search DB Builder (Exact `{st}_search.db` DDL)
 # ---------------------------------------------------------------------------
 
+_ESRI_NULL_TOKEN_RE = re.compile(
+    r"<\s*(?:null|none|n/?a|nan|empty|blank)\s*>",
+    re.IGNORECASE,
+)
+_SENTINEL_TEXT_TOKENS: frozenset[str] = frozenset({
+    "", "null", "none", "n/a", "na", "nan", "unknown", "unnamed",
+    "un-named", "no name", "noname", "not named", "-", "--", "nd",
+})
+
+
+def sanitize_trail_text(raw: Any, max_len: int = 200) -> str:
+    """Remove ESRI `<Null>`/`<None>` tokens, reject null/blank sentinels, and normalize whitespace."""
+    if raw is None:
+        return ""
+    if isinstance(raw, float) and math.isnan(raw):
+        return ""
+    s = str(raw).strip()
+    if not s:
+        return ""
+    s = _ESRI_NULL_TOKEN_RE.sub(" ", s)
+    s = re.sub(r"\s+", " ", s).strip()
+    s = s.strip(" \t\r\n-–—•/:;,")
+    s = re.sub(r"\s+", " ", s).strip()
+    if not s or s.lower() in _SENTINEL_TEXT_TOKENS:
+        return ""
+    if max_len > 0 and len(s) > max_len:
+        s = s[: max_len - 3].rstrip() + "..."
+    return s
+
+
 def write_trails_search_db(
     db_path: Path,
     rows: Iterable[tuple[str, str, str, float, float]],
+    *,
+    state_geom: Any | None = None,
 ) -> dict[str, Any]:
     """Write `{st}_trails_{gov,osm}_search.db` with exact `places` + `places_fts` DDL.
 
-    Deduplicates `(title_lower, kind, rounded_lat, rounded_lon)` cleanly, rebuilds FTS5,
+    Sanitizes `<Null>` / `None` / `NULL` / blank strings, optionally clips coordinates to
+    `state_geom`, deduplicates `(title_lower, kind, rounded_lat, rounded_lon)`, rebuilds FTS5,
     runs `PRAGMA journal_mode=DELETE; VACUUM;`, and verifies `PRAGMA integrity_check == ok`.
     """
+    state_prep = prep(state_geom) if state_geom is not None else None
     deduped: list[tuple[str, str, str, float, float]] = []
     seen: set[tuple[str, str, int, int]] = set()
     for title, subtitle, kind, lat, lon in rows:
-        t = clean_str(title)
+        t = sanitize_trail_text(title, max_len=140)
         if not t or len(t) < 2:
             continue
         if not (isinstance(lat, (int, float)) and isinstance(lon, (int, float))):
             continue
         if not (-90.0 <= lat <= 90.0 and -180.0 <= lon <= 180.0) or (lat == 0.0 and lon == 0.0):
             continue
+        if state_prep is not None and not state_prep.intersects(Point(float(lon), float(lat))):
+            continue
         k = (kind or "PLACE").strip().upper()
-        sub = clean_str(subtitle) or k.replace("_", " ").title()
+        sub = sanitize_trail_text(subtitle, max_len=220) or k.replace("_", " ").title()
         # Spatial + name dedup key (~0.01 deg ~ 1 km cell for identical trail/POI names)
         key = (t.lower(), k, int(round(lat * 100)), int(round(lon * 100)))
         if key in seen:

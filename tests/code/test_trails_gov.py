@@ -455,12 +455,64 @@ class TestTrailsGovETL(unittest.TestCase):
                 conn.close()
 
     def test_helper_parsers(self) -> None:
+        from pipeline.trails_rec.common_trails import sanitize_trail_text, write_trails_search_db
+
         self.assertEqual(parse_usfs_grade_pct("TG04 - 8-12%"), 12.0)
         self.assertEqual(parse_usfs_grade_pct("TG05 - +12-20%"), 20.0)
         self.assertEqual(parse_usfs_grade_pct("TG06 - >20%"), 25.0)
         self.assertIsNone(parse_usfs_grade_pct(""))
         self.assertNotIn("<b>", strip_clean_text("<b>Hello</b> https://www.mtbproject.com/trail/1"))
         self.assertNotIn("mtbproject", strip_clean_text("See https://www.mtbproject.com/trail/1 for info"))
+
+        # DATA-10 regression: strip embedded ESRI <Null> / <None> tokens & reject sentinel-only titles
+        self.assertEqual(sanitize_trail_text("<Null> <Null> <Null>"), "")
+        self.assertEqual(sanitize_trail_text("Lower San Rafael <Null>"), "Lower San Rafael")
+        self.assertEqual(sanitize_trail_text("NONE"), "")
+        self.assertEqual(sanitize_trail_text("NULL"), "")
+        self.assertEqual(sanitize_trail_text("   "), "")
+
+        blm_null = normalize_blm_ohv_feature(
+            {
+                "type": "Feature",
+                "geometry": {"type": "LineString", "coordinates": [[-110.5, 38.8], [-110.45, 38.82]]},
+                "properties": {
+                    "ROUTE_PRMRY_NM": "Lower San Rafael <Null>",
+                    "ROUTE_PLAN_ID": "<Null>",
+                    "PLAN_ASSET_CLASS": "Transportation System - Primitive Road",
+                    "PLAN_OHV_ROUTE_DSGNTN": "OPEN",
+                    "PLAN_ALLOW_MODE_TRNSPRT": "ALL_MOTO_VEH",
+                },
+            },
+            default_route_type="road",
+            is_limited=False,
+            state_code="ut",
+        )
+        self.assertIsNotNone(blm_null)
+        assert blm_null is not None
+        self.assertEqual(blm_null["properties"]["name"], "Lower San Rafael")
+        self.assertEqual(blm_null["properties"]["routeId"], "")
+
+        # DATA-10 + DATA-11 regression in write_trails_search_db: strip <Null> & spatially clip OOB coords
+        with tempfile.TemporaryDirectory() as td:
+            dbp = Path(td) / "test_gov_search.db"
+            ut_box = Polygon([(-114.1, 36.9), (-109.0, 36.9), (-109.0, 42.1), (-114.1, 42.1), (-114.1, 36.9)])
+            summary = write_trails_search_db(
+                dbp,
+                [
+                    ("<Null> <Null> <Null>", "BLM", "OHV_TRAIL", 38.8, -110.5),
+                    ("None", "BLM", "OHV_TRAIL", 38.8, -110.5),
+                    ("Lower San Rafael <Null>", "BLM • UT", "OHV_TRAIL", 38.8, -110.5),
+                    ("Pacific Ocean Bug Campground", "USFS • CA", "CAMPGROUND", 31.14, -120.75),
+                ],
+                state_geom=ut_box,
+            )
+            self.assertEqual(summary["totalRows"], 1)
+            conn = sqlite3.connect(f"file:{dbp}?mode=ro", uri=True)
+            try:
+                rows = conn.execute("SELECT title FROM places").fetchall()
+                self.assertEqual(rows, [("Lower San Rafael",)])
+            finally:
+                conn.close()
 
 
 if __name__ == "__main__":

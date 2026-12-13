@@ -1336,13 +1336,6 @@
         "sizeMb": 1.89
       },
       {
-        "url": "https://files.hawaii.gov/dbedt/op/gis/data/gov_own_detailed.shp.zip",
-        "format": "SHP_ZIP",
-        "agency": "AUTO",
-        "name": "Government Land Ownership Detailed by TMK (Federal, State, County, DHHL)",
-        "sizeMb": 14.31
-      },
-      {
         "url": "https://files.hawaii.gov/dbedt/op/gis/data/gov_own.shp.zip",
         "format": "SHP_ZIP",
         "agency": "AUTO",

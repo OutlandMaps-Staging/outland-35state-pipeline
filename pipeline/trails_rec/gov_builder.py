@@ -77,6 +77,7 @@ from pipeline.trails_rec.common_trails import (
     ensure_free_disk,
     load_nwps_wilderness_geoms,
     load_state_polygons_50,
+    sanitize_trail_text,
     upload_to_state_r2,
     write_state_stats_json,
     write_trails_search_db,
@@ -206,16 +207,13 @@ _THIRD_PARTY_URL_RE = re.compile(
 
 
 def strip_clean_text(raw: Any, max_len: int = 200) -> str:
-    s = clean_str(raw)
+    s = sanitize_trail_text(raw, max_len=0)
     if not s:
         return ""
     s = html.unescape(s)
     s = _HTML_TAG_RE.sub(" ", s)
     s = _THIRD_PARTY_URL_RE.sub("", s)
-    s = re.sub(r"\s+", " ", s).strip()
-    if len(s) > max_len:
-        s = s[: max_len - 3].rstrip() + "..."
-    return s
+    return sanitize_trail_text(s, max_len=max_len)
 
 
 def is_mine_hazard(name: str, description: str = "") -> bool:
@@ -532,8 +530,8 @@ def normalize_blm_mtb_feature(
     if len_mi < 0.02:
         return None
 
-    name = clean_str(get_prop_ci(p, "ROUTE_PRMRY_NM", "ROUTE_PLAN_ID")) or "BLM Trail"
-    unit = clean_str(get_prop_ci(p, "UNIT_NAME")) or f"BLM {state_code.upper()}"
+    name = sanitize_trail_text(get_prop_ci(p, "ROUTE_PRMRY_NM", "ROUTE_PLAN_ID"), max_len=140) or "BLM Trail"
+    unit = sanitize_trail_text(get_prop_ci(p, "UNIT_NAME"), max_len=100) or f"BLM {state_code.upper()}"
     lim_note = strip_clean_text(get_prop_ci(p, "OHV_DSGNTN_LIM_EXPLAIN"), max_len=120)
     legal_note = f"BLM Non-Motorized Bike-Legal Trail ({lim_note})" if lim_note else "BLM Non-Motorized Bike-Legal Trail"
 
@@ -818,9 +816,9 @@ def normalize_blm_ohv_feature(
     )
     dates_open = lim_explain if seasonal else ""
 
-    route_id = clean_str(get_prop_ci(p, "ROUTE_PLAN_ID", "FAMS_ID")) or ""
-    raw_name = clean_str(get_prop_ci(p, "ROUTE_PRMRY_NM")) or ""
-    if raw_name.upper() in ("NO NAME", "UNNAMED", "UNKNOWN", "NONE", "N/A"):
+    route_id = sanitize_trail_text(get_prop_ci(p, "ROUTE_PLAN_ID", "FAMS_ID"), max_len=60)
+    raw_name = sanitize_trail_text(get_prop_ci(p, "ROUTE_PRMRY_NM"), max_len=140)
+    if raw_name.upper() in ("NO NAME", "UNNAMED", "UNKNOWN", "NONE", "N/A", "NULL"):
         raw_name = ""
     if raw_name:
         display_name = raw_name
@@ -1218,22 +1216,30 @@ def parse_ridb_zip_to_destinations(ridb_zip: Path, state_polys: dict[str, dict[s
     if not ridb_zip.exists():
         return by_state
 
-    # Build 50-state spatial lookup for facilities lacking AddressStateCode
+    # Build 50-state spatial lookup — ALWAYS verify coordinates fall inside the target state!
     st_list = list(state_polys.keys())
     st_geoms = [state_polys[s]["geom"] for s in st_list]
+    st_buf_prep = {s: prep(state_polys[s]["buffered"]) for s in st_list}
     st_tree = STRtree(st_geoms) if st_geoms else None
 
     def _resolve_state(raw_st: str, lon: float, lat: float) -> str | None:
+        pt = Point(lon, lat)
         s = (raw_st or "").strip().lower()
+        hint: str | None = None
         if s in STATE_NAMES:
-            return s
-        if s.upper() in STATE_NAME_TO_CODE:
-            return STATE_NAME_TO_CODE[s.upper()]
+            hint = s
+        elif s.upper() in STATE_NAME_TO_CODE:
+            hint = STATE_NAME_TO_CODE[s.upper()]
+        if hint and hint in st_buf_prep and st_buf_prep[hint].intersects(pt):
+            return hint
         if st_tree is not None:
-            pt = Point(lon, lat)
             for idx in st_tree.query(pt):
                 if st_geoms[int(idx)].contains(pt):
                     return st_list[int(idx)]
+            # Tiny coastal tolerance fallback to buffered state polygon
+            for s_code, sprep in st_buf_prep.items():
+                if sprep.intersects(pt):
+                    return s_code
         return None
 
     with zipfile.ZipFile(ridb_zip, "r") as zf:
@@ -1619,11 +1625,16 @@ def prepare_national_gov_cache(
         else:
             st_wilderness[st] = ([], None)
 
+    st_code_to_idx = {s: idx for idx, s in enumerate(st_codes)}
+
     def _matching_states_for_geom(shp: Any, hint_state: str | None = None, exact_point: bool = False) -> list[str]:
         if hint_state:
             hs = hint_state.strip().lower()
-            if hs in state_polys:
-                return [hs]
+            if hs in st_code_to_idx:
+                hi = st_code_to_idx[hs]
+                # Never trust state metadata blindly — confirm coordinates intersect the state's buffered polygon!
+                if st_prep_geoms[hi].intersects(shp):
+                    return [hs]
         idxs = st_tree.query(shp)
         hits: list[str] = []
         for idx in idxs:

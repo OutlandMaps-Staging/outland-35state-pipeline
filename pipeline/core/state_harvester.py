@@ -1028,7 +1028,12 @@ async def _harvest_public_hunt(
             if ctr:
                 num = nf["properties"]["districtNumber"]
                 dname = nf["properties"]["districtName"]
-                search_rows.append((f"{st_upper} {unit_label} {num}", f"{dname} \u2022 {agency_label}", "GMU", ctr[0], ctr[1]))
+                # Avoid double-prefixing titles like "HI Unit Unit D" when districtNumber already begins with unitLabel
+                if num.lower().startswith(unit_label.lower() + " ") or num.lower() == unit_label.lower():
+                    gmu_title = f"{st_upper} {num}"
+                else:
+                    gmu_title = f"{st_upper} {unit_label} {num}"
+                search_rows.append((gmu_title, f"{dname} \u2022 {agency_label}", "GMU", ctr[0], ctr[1]))
 
     # 3. `mt_bma`: Walk-In / Public-Private Hunting Access / AK 17(b) Easements
     if state_cfg.get("bmaUrl"):

@@ -4,7 +4,7 @@
   "metadata": {
     "title": "Adam's U.P. Adventure Guide",
     "stateCode": "mi",
-    "pinCount": 74,
+    "pinCount": 64,
     "source": "Adam's Adventure Guide — Michigan Upper Peninsula (Adam DiPietro)",
     "regions": [
       "Keweenaw Peninsula",
@@ -13,35 +13,6 @@
     ]
   },
   "features": [
-    {
-      "type": "Feature",
-      "geometry": {
-        "type": "Point",
-        "coordinates": [
-          -88.17375,
-          47.372733
-        ]
-      },
-      "properties": {
-        "id": "mi-up-01-665th-air-force-station",
-        "order": 1,
-        "title": "665th Air Force Radar Station",
-        "region": "Keweenaw Peninsula",
-        "category": "RESTRICTED",
-        "categoryLabel": "Restricted / Historic",
-        "guideSection": "Extreme / Restricted",
-        "guidePage": "p. 1",
-        "accessLevel": "Private / Restricted",
-        "highlights": "Cold War era abandoned Air Force radar base • Eerie hilltop ghost town and derelict structures",
-        "directions": "From Houghton, take Memorial Dr (M-26) across the Portage Lift Bridge into the Keweenaw and turn left onto US-41. Follow US-41 through Hancock and Calumet for 30.2 mi to Gratiot Lake Rd (about 2 mi past Eagle Harbor Cut-Off Rd) and turn right. Continue up Gratiot Lake Rd for 2.7 mi, then turn left on Horace Greeley Rd for 0.4 mi toward the former radar station.",
-        "notes": "Historic Cold War USAF radar station atop Mount Horace Greeley with abandoned military housing and operations buildings. Posted extensively with No Trespassing signs and monitored by on-site security cameras.",
-        "gearTips": "Verify property permissions before approaching; view from public road corridors only.",
-        "secondaryCoords": "",
-        "warning": "PRIVATE / MONITORED PROPERTY: Heavily posted with No Trespassing signs and active security cameras; citations are actively issued. Do not enter without explicit landowner authorization.",
-        "sourceCredit": "Adam's Adventure Guide (Michigan Upper Peninsula)",
-        "stateCode": "mi"
-      }
-    },
     {
       "type": "Feature",
       "geometry": {
@@ -67,7 +38,7 @@
         "gearTips": "Sturdy boots recommended around collapsed masonry and debris.",
         "secondaryCoords": "",
         "warning": "Check Outland parcel boundaries and respect posted private structures; unstable industrial ruins.",
-        "sourceCredit": "Adam's Adventure Guide (Michigan Upper Peninsula)",
+        "sourceCredit": "Adam's Adventure Guide by Adam DiPietro (Michigan Upper Peninsula)",
         "stateCode": "mi"
       }
     },
@@ -96,7 +67,7 @@
         "gearTips": "Sturdy hiking boots and water; Smith Fisheries Rd is rough seasonal dirt.",
         "secondaryCoords": "",
         "warning": "Sheer cliff edges overlooking Lake Superior; stay on marked MNA sanctuary trails and verify seasonal road access.",
-        "sourceCredit": "Adam's Adventure Guide (Michigan Upper Peninsula)",
+        "sourceCredit": "Adam's Adventure Guide by Adam DiPietro (Michigan Upper Peninsula)",
         "stateCode": "mi"
       }
     },
@@ -125,7 +96,7 @@
         "gearTips": "Picking buckets, bug spray, and check parcel ownership lines before picking.",
         "secondaryCoords": "Two-track turnoff: 47.17825, -88.26558 (N47 10.695 W88 15.935)",
         "warning": "Adam noted land ownership was uncertain — verify public/Commercial Forest vs. private parcel lines on Outland Maps.",
-        "sourceCredit": "Adam's Adventure Guide (Michigan Upper Peninsula)",
+        "sourceCredit": "Adam's Adventure Guide by Adam DiPietro (Michigan Upper Peninsula)",
         "stateCode": "mi"
       }
     },
@@ -154,36 +125,7 @@
         "gearTips": "Bring clean water jugs; treat/filter any untreated natural spring water per your comfort.",
         "secondaryCoords": "",
         "warning": "",
-        "sourceCredit": "Adam's Adventure Guide (Michigan Upper Peninsula)",
-        "stateCode": "mi"
-      }
-    },
-    {
-      "type": "Feature",
-      "geometry": {
-        "type": "Point",
-        "coordinates": [
-          -88.427683,
-          47.264817
-        ]
-      },
-      "properties": {
-        "id": "mi-up-06-centennial-no-6-hoist",
-        "order": 6,
-        "title": "Centennial No. 6 Shaft & Hoist",
-        "region": "Keweenaw Peninsula",
-        "category": "RUINS_MINE",
-        "categoryLabel": "Historic Mine",
-        "guideSection": "Abandoned Junk",
-        "guidePage": "p. 6",
-        "accessLevel": "Private / Restricted",
-        "highlights": "Historic copper mine shaft house & steam hoist • Abandoned mining relics • Centennial conglomerate copper collecting",
-        "directions": "From Houghton, cross the lift bridge and follow US-41 north through Hancock and Calumet for 14.3 mi to Centennial #6 Rd. Turn left on Centennial #6 Rd and continue 0.2 mi to the hoist and shaft-house site.",
-        "notes": "One of the iconic historic Calumet-area copper shafts. The steel rock hopper beneath the structure historically held rich Centennial conglomerate ore (best appreciated when slabbed with a diamond saw; breaking cobbles occasionally reveals native copper chunks). The surrounding poor-rock piles are also known for copper prospecting.",
-        "gearTips": "Rock hammer and safety glasses if prospecting legally permitted rock piles.",
-        "secondaryCoords": "",
-        "warning": "EXTREME HAZARD & PRIVATE PROPERTY: Adam warns entering the steel rock hopper involves stagnant dust-filled air, a 25-ft vertical drop / 15-ft climb through a tight opening, and likely trespassing. Stay out of unstable structures and verify landowner permission.",
-        "sourceCredit": "Adam's Adventure Guide (Michigan Upper Peninsula)",
+        "sourceCredit": "Adam's Adventure Guide by Adam DiPietro (Michigan Upper Peninsula)",
         "stateCode": "mi"
       }
     },
@@ -212,7 +154,7 @@
         "gearTips": "Crash pad and chalk for bouldering; watch for hidden mine foundations and old shafts.",
         "secondaryCoords": "",
         "warning": "Historic mining district — watch footing around capped shafts and verify current property signage.",
-        "sourceCredit": "Adam's Adventure Guide (Michigan Upper Peninsula)",
+        "sourceCredit": "Adam's Adventure Guide by Adam DiPietro (Michigan Upper Peninsula)",
         "stateCode": "mi"
       }
     },
@@ -241,7 +183,7 @@
         "gearTips": "Higher-clearance vehicle helpful on seasonal Route 135; metal detector or rock pick for surface prospecting where allowed.",
         "secondaryCoords": "",
         "warning": "",
-        "sourceCredit": "Adam's Adventure Guide (Michigan Upper Peninsula)",
+        "sourceCredit": "Adam's Adventure Guide by Adam DiPietro (Michigan Upper Peninsula)",
         "stateCode": "mi"
       }
     },
@@ -270,7 +212,7 @@
         "gearTips": "Rock hammer, gloves, and sturdy boots for steep loose rock piles.",
         "secondaryCoords": "Obsession Climbing Route & Bluff Camp: 47.371633, -88.318633 (N47 22.298 W88 19.118)",
         "warning": "Watch for steep rock talus, old mine pits, and posted private sections along Cliff Drive.",
-        "sourceCredit": "Adam's Adventure Guide (Michigan Upper Peninsula)",
+        "sourceCredit": "Adam's Adventure Guide by Adam DiPietro (Michigan Upper Peninsula)",
         "stateCode": "mi"
       }
     },
@@ -299,7 +241,7 @@
         "gearTips": "Full climbing rack/rope and helmet for routes; wind-resistant tent if camping near the ridge.",
         "secondaryCoords": "Cliff Mine Rock Piles: 47.373267, -88.315467 (N47 22.396 W88 18.928)",
         "warning": "Exposed cliff edges; check current climbing access status (Keweenaw Climbers Coalition) and land parcels.",
-        "sourceCredit": "Adam's Adventure Guide (Michigan Upper Peninsula)",
+        "sourceCredit": "Adam's Adventure Guide by Adam DiPietro (Michigan Upper Peninsula)",
         "stateCode": "mi"
       }
     },
@@ -328,7 +270,7 @@
         "gearTips": "Grippy water-tolerant boots; gorge rocks are extremely slick.",
         "secondaryCoords": "",
         "warning": "Historically closed/private with deadly steep gorge cliffs — verify current Michigan DNR public opening & closure postings before entering the gorge.",
-        "sourceCredit": "Adam's Adventure Guide (Michigan Upper Peninsula)",
+        "sourceCredit": "Adam's Adventure Guide by Adam DiPietro (Michigan Upper Peninsula)",
         "stateCode": "mi"
       }
     },
@@ -357,7 +299,7 @@
         "gearTips": "Windbreaker — exposed Lake Superior headland.",
         "secondaryCoords": "",
         "warning": "",
-        "sourceCredit": "Adam's Adventure Guide (Michigan Upper Peninsula)",
+        "sourceCredit": "Adam's Adventure Guide by Adam DiPietro (Michigan Upper Peninsula)",
         "stateCode": "mi"
       }
     },
@@ -386,7 +328,7 @@
         "gearTips": "Hiking boots and GPS if attempting the off-trail Fallen Giant spur.",
         "secondaryCoords": "Fallen Giant Tree: 47.431983, -87.882100 (N47 25.919 W87 52.926)",
         "warning": "",
-        "sourceCredit": "Adam's Adventure Guide (Michigan Upper Peninsula)",
+        "sourceCredit": "Adam's Adventure Guide by Adam DiPietro (Michigan Upper Peninsula)",
         "stateCode": "mi"
       }
     },
@@ -415,7 +357,7 @@
         "gearTips": "GPS navigation essential, waterproof boots, and bug protection.",
         "secondaryCoords": "Estivant Pines Parking: 47.445983, -87.877483 (N47 26.759 W87 52.649)",
         "warning": "Wet, disorienting cedar swamp — carry offline map/compass and waterproof footwear.",
-        "sourceCredit": "Adam's Adventure Guide (Michigan Upper Peninsula)",
+        "sourceCredit": "Adam's Adventure Guide by Adam DiPietro (Michigan Upper Peninsula)",
         "stateCode": "mi"
       }
     },
@@ -444,7 +386,7 @@
         "gearTips": "4WD/AWD advised if driving near soft stamp sands; warm layers for night sky viewing.",
         "secondaryCoords": "",
         "warning": "Soft sand traps 2WD vehicles easily; check local beach driving/fire rules.",
-        "sourceCredit": "Adam's Adventure Guide (Michigan Upper Peninsula)",
+        "sourceCredit": "Adam's Adventure Guide by Adam DiPietro (Michigan Upper Peninsula)",
         "stateCode": "mi"
       }
     },
@@ -473,7 +415,7 @@
         "gearTips": "Swimsuit, towel, and wind layers.",
         "secondaryCoords": "",
         "warning": "",
-        "sourceCredit": "Adam's Adventure Guide (Michigan Upper Peninsula)",
+        "sourceCredit": "Adam's Adventure Guide by Adam DiPietro (Michigan Upper Peninsula)",
         "stateCode": "mi"
       }
     },
@@ -502,7 +444,7 @@
         "gearTips": "High-clearance 4WD with recovery strap/tow points strongly recommended.",
         "secondaryCoords": "",
         "warning": "4WD ONLY ROAD: Deep hood-high mud pits and rocky ledges — impassable for low-clearance cars.",
-        "sourceCredit": "Adam's Adventure Guide (Michigan Upper Peninsula)",
+        "sourceCredit": "Adam's Adventure Guide by Adam DiPietro (Michigan Upper Peninsula)",
         "stateCode": "mi"
       }
     },
@@ -531,7 +473,7 @@
         "gearTips": "Sturdy shoes for slick shoreline cobbles; leave-no-trace preserve rules apply.",
         "secondaryCoords": "",
         "warning": "",
-        "sourceCredit": "Adam's Adventure Guide (Michigan Upper Peninsula)",
+        "sourceCredit": "Adam's Adventure Guide by Adam DiPietro (Michigan Upper Peninsula)",
         "stateCode": "mi"
       }
     },
@@ -560,7 +502,7 @@
         "gearTips": "Hiking shoes with solid traction; trail borders steep gorge walls.",
         "secondaryCoords": "",
         "warning": "Unfenced steep gorge ledges and slick rock near the main drops.",
-        "sourceCredit": "Adam's Adventure Guide (Michigan Upper Peninsula)",
+        "sourceCredit": "Adam's Adventure Guide by Adam DiPietro (Michigan Upper Peninsula)",
         "stateCode": "mi"
       }
     },
@@ -589,7 +531,7 @@
         "gearTips": "Waterproof shoes/boots if scrambling upstream to the upper tiers.",
         "secondaryCoords": "",
         "warning": "",
-        "sourceCredit": "Adam's Adventure Guide (Michigan Upper Peninsula)",
+        "sourceCredit": "Adam's Adventure Guide by Adam DiPietro (Michigan Upper Peninsula)",
         "stateCode": "mi"
       }
     },
@@ -618,7 +560,7 @@
         "gearTips": "Sturdy ankle-support boots, gloves, eye protection, and metal detector/rock hammer.",
         "secondaryCoords": "",
         "warning": "Loose shifting rock talus; verify current parcel ownership before collecting.",
-        "sourceCredit": "Adam's Adventure Guide (Michigan Upper Peninsula)",
+        "sourceCredit": "Adam's Adventure Guide by Adam DiPietro (Michigan Upper Peninsula)",
         "stateCode": "mi"
       }
     },
@@ -647,7 +589,7 @@
         "gearTips": "High-clearance 4WD required, or hike in along the beach from High Rock Bay.",
         "secondaryCoords": "",
         "warning": "4WD ONLY ROAD: Deep water-filled mud holes capable of swamping cars/vans.",
-        "sourceCredit": "Adam's Adventure Guide (Michigan Upper Peninsula)",
+        "sourceCredit": "Adam's Adventure Guide by Adam DiPietro (Michigan Upper Peninsula)",
         "stateCode": "mi"
       }
     },
@@ -676,7 +618,7 @@
         "gearTips": "High-clearance AWD/4WD recommended; pack out all trash.",
         "secondaryCoords": "",
         "warning": "Rough rocky two-tracks; check seasonal gate status along the final 1.1 mi spur.",
-        "sourceCredit": "Adam's Adventure Guide (Michigan Upper Peninsula)",
+        "sourceCredit": "Adam's Adventure Guide by Adam DiPietro (Michigan Upper Peninsula)",
         "stateCode": "mi"
       }
     },
@@ -705,7 +647,7 @@
         "gearTips": "4WD/high-clearance to gate; headlamp & wind layers for sunset/stargazing.",
         "secondaryCoords": "",
         "warning": "Steep loose sand hill on approach; park responsibly outside the steel gate.",
-        "sourceCredit": "Adam's Adventure Guide (Michigan Upper Peninsula)",
+        "sourceCredit": "Adam's Adventure Guide by Adam DiPietro (Michigan Upper Peninsula)",
         "stateCode": "mi"
       }
     },
@@ -734,7 +676,7 @@
         "gearTips": "High-clearance vehicle for bumpy Route 135; compass/GPS for the 0.4 mi off-trail hike north.",
         "secondaryCoords": "",
         "warning": "",
-        "sourceCredit": "Adam's Adventure Guide (Michigan Upper Peninsula)",
+        "sourceCredit": "Adam's Adventure Guide by Adam DiPietro (Michigan Upper Peninsula)",
         "stateCode": "mi"
       }
     },
@@ -763,7 +705,7 @@
         "gearTips": "Respect winter ski-trail etiquette; hiking/mountain biking boots in summer.",
         "secondaryCoords": "",
         "warning": "",
-        "sourceCredit": "Adam's Adventure Guide (Michigan Upper Peninsula)",
+        "sourceCredit": "Adam's Adventure Guide by Adam DiPietro (Michigan Upper Peninsula)",
         "stateCode": "mi"
       }
     },
@@ -792,7 +734,7 @@
         "gearTips": "Michigan Recreation Passport for vehicle entry.",
         "secondaryCoords": "",
         "warning": "Watch for strong rip currents along Lake Superior when waves are high.",
-        "sourceCredit": "Adam's Adventure Guide (Michigan Upper Peninsula)",
+        "sourceCredit": "Adam's Adventure Guide by Adam DiPietro (Michigan Upper Peninsula)",
         "stateCode": "mi"
       }
     },
@@ -821,7 +763,7 @@
         "gearTips": "Camera for historic industrial ruins; observe all fences and safety signs.",
         "secondaryCoords": "",
         "warning": "Fenced historic industrial site — do NOT climb rusted steel mine structures; check property lines.",
-        "sourceCredit": "Adam's Adventure Guide (Michigan Upper Peninsula)",
+        "sourceCredit": "Adam's Adventure Guide by Adam DiPietro (Michigan Upper Peninsula)",
         "stateCode": "mi"
       }
     },
@@ -850,7 +792,7 @@
         "gearTips": "4WD/AWD advised on loose sand tracks; verify fire and land-use regulations.",
         "secondaryCoords": "",
         "warning": "",
-        "sourceCredit": "Adam's Adventure Guide (Michigan Upper Peninsula)",
+        "sourceCredit": "Adam's Adventure Guide by Adam DiPietro (Michigan Upper Peninsula)",
         "stateCode": "mi"
       }
     },
@@ -879,7 +821,7 @@
         "gearTips": "Offline GPS track helpful to locate the subtle trailhead near the end of Cedar Bay Rd.",
         "secondaryCoords": "",
         "warning": "",
-        "sourceCredit": "Adam's Adventure Guide (Michigan Upper Peninsula)",
+        "sourceCredit": "Adam's Adventure Guide by Adam DiPietro (Michigan Upper Peninsula)",
         "stateCode": "mi"
       }
     },
@@ -908,7 +850,7 @@
         "gearTips": "High-clearance vehicle for Smith Fisheries Rd; sturdy boots (muddy in spots) or sea kayak on calm Lake Superior days.",
         "secondaryCoords": "",
         "warning": "Check Lake Superior wind/wave forecasts before kayaking; exercise extreme caution around cliff jumping or slick canyon rocks.",
-        "sourceCredit": "Adam's Adventure Guide (Michigan Upper Peninsula)",
+        "sourceCredit": "Adam's Adventure Guide by Adam DiPietro (Michigan Upper Peninsula)",
         "stateCode": "mi"
       }
     },
@@ -937,65 +879,7 @@
         "gearTips": "Higher-clearance vehicle recommended for seasonal Mandan Rd.",
         "secondaryCoords": "Mandan Rd Turnoff off US-41: 47.426767, -88.019550 (N47 25.606 W88 01.173)",
         "warning": "",
-        "sourceCredit": "Adam's Adventure Guide (Michigan Upper Peninsula)",
-        "stateCode": "mi"
-      }
-    },
-    {
-      "type": "Feature",
-      "geometry": {
-        "type": "Point",
-        "coordinates": [
-          -88.325456,
-          47.3849
-        ]
-      },
-      "properties": {
-        "id": "mi-up-31-north-cliff-mine",
-        "order": 33,
-        "title": "North Cliff Mine",
-        "region": "Keweenaw Peninsula",
-        "category": "RESTRICTED",
-        "categoryLabel": "Extreme Hazard / Mine",
-        "guideSection": "Extreme / Restricted",
-        "guidePage": "p. 34",
-        "accessLevel": "Extreme Hazard",
-        "highlights": "Historic abandoned North Cliff copper mine site • Remote logging-road approach",
-        "directions": "From Houghton, take US-41 north 26.2 mi to M-26; turn left on M-26 for 1.5 mi to a logging road on the left (47.404267, -88.295700). Continue straight 2.1 mi past a widening/right turn, then after 0.1 mi turn left uphill; at the top turn left 0.2 mi to a T-intersection (edge of public land — park here). The mine lies ~400 ft down the right spur and ~30 ft east into the woods on private property.",
-        "notes": "Historic flooded underground copper workings on private land adjacent to public forest.",
-        "gearTips": "Do not enter underground mine workings; stay on public forest perimeter.",
-        "secondaryCoords": "M-26 Logging Road Turnoff: 47.404267, -88.295700 (N47 24.256 W88 17.742)",
-        "warning": "PRIVATE PROPERTY & LETHAL MINE HAZARD: Flooded lower levels (12+ in water), deep mud, bats (hibernaculum protection), tight unstable tunnels, and private ownership. Do NOT enter abandoned mines.",
-        "sourceCredit": "Adam's Adventure Guide (Michigan Upper Peninsula)",
-        "stateCode": "mi"
-      }
-    },
-    {
-      "type": "Feature",
-      "geometry": {
-        "type": "Point",
-        "coordinates": [
-          -88.195167,
-          47.424467
-        ]
-      },
-      "properties": {
-        "id": "mi-up-32-owl-creek-mine",
-        "order": 34,
-        "title": "Owl Creek Mine (Copper Falls)",
-        "region": "Keweenaw Peninsula",
-        "category": "RESTRICTED",
-        "categoryLabel": "Extreme Hazard / Mine",
-        "guideSection": "Extreme / Restricted",
-        "guidePage": "p. 35",
-        "accessLevel": "Extreme Hazard",
-        "highlights": "Historic Copper Falls / Owl Creek copper mine complex • Near Owl Lake & Copper Falls Lake",
-        "directions": "From Houghton, take US-41 north 30.1 mi to Central Rd. Follow Central Rd 1.5 mi past a marshy area to a small trail on the right, then ~0.2 mi to a sharp right turn. The mine opening lies down the spur past the locked bat gate.",
-        "notes": "One of the largest historic copper mine workings in the Keweenaw, permanently gated to protect endangered bat colonies and prevent fatal falls down the 30-foot vertical shaft.",
-        "gearTips": "View historic Copper Falls / Owl Lake surface area only; never disturb wildlife gates.",
-        "secondaryCoords": "",
-        "warning": "LOCKED / RESTRICTED & LETHAL HAZARD: Gated bat cave and 30-ft vertical shaft on posted land. Tampering with mine/bat gates is a serious felony and underground mine entry can be fatal. Do NOT enter.",
-        "sourceCredit": "Adam's Adventure Guide (Michigan Upper Peninsula)",
+        "sourceCredit": "Adam's Adventure Guide by Adam DiPietro (Michigan Upper Peninsula)",
         "stateCode": "mi"
       }
     },
@@ -1024,7 +908,7 @@
         "gearTips": "High-clearance vehicle for rooty bumpy track; bring your own paddles/PFDs (or packable boat).",
         "secondaryCoords": "Access Road Turnoff: 47.430398, -87.730123 | Boat Launch Spur: 47.426500, -87.734157",
         "warning": "",
-        "sourceCredit": "Adam's Adventure Guide (Michigan Upper Peninsula)",
+        "sourceCredit": "Adam's Adventure Guide by Adam DiPietro (Michigan Upper Peninsula)",
         "stateCode": "mi"
       }
     },
@@ -1053,36 +937,7 @@
         "gearTips": "High-clearance vehicle; personal flotation devices and canoe/kayak recommended.",
         "secondaryCoords": "Island Campsite: 47.431472, -87.740176 | Access Turnoff: 47.430398, -87.730123",
         "warning": "",
-        "sourceCredit": "Adam's Adventure Guide (Michigan Upper Peninsula)",
-        "stateCode": "mi"
-      }
-    },
-    {
-      "type": "Feature",
-      "geometry": {
-        "type": "Point",
-        "coordinates": [
-          -88.344833,
-          47.314333
-        ]
-      },
-      "properties": {
-        "id": "mi-up-34-seneca-mine",
-        "order": 37,
-        "title": "Seneca Mine",
-        "region": "Keweenaw Peninsula",
-        "category": "RESTRICTED",
-        "categoryLabel": "Extreme Hazard / Mine",
-        "guideSection": "Extreme / Restricted",
-        "guidePage": "p. 37",
-        "accessLevel": "Extreme Hazard",
-        "highlights": "Historic Seneca copper mine site • Known for large native copper specimens on surrounding piles",
-        "directions": "From Houghton, cross the lift bridge and follow US-41 north through Hancock, Calumet, and Mohawk for 20.1 mi to a clearing on your right about 1 mile northeast of Mohawk.",
-        "notes": "Historic Keweenaw copper mine just past Mohawk with substantial surface rock piles and an underground bat-gated shaft.",
-        "gearTips": "Do NOT enter bat tubes or underground shafts; verify parcel permission before surface rockhounding.",
-        "secondaryCoords": "",
-        "warning": "TRESPASSING & LETHAL MINE HAZARD: Crawling into bat tubes/shafts is illegal, disturbs protected bats, and carries extreme risk of collapse, hypoxia, or falls.",
-        "sourceCredit": "Adam's Adventure Guide (Michigan Upper Peninsula)",
+        "sourceCredit": "Adam's Adventure Guide by Adam DiPietro (Michigan Upper Peninsula)",
         "stateCode": "mi"
       }
     },
@@ -1111,7 +966,7 @@
         "gearTips": "Snowshoes/pulks in winter; verify seasonal plowing (unplowed in deep winter).",
         "secondaryCoords": "",
         "warning": "Note: From US-41 northbound in Mohawk, Gay-Mohawk Rd heads southeast (right off US-41); follow map routing carefully.",
-        "sourceCredit": "Adam's Adventure Guide (Michigan Upper Peninsula)",
+        "sourceCredit": "Adam's Adventure Guide by Adam DiPietro (Michigan Upper Peninsula)",
         "stateCode": "mi"
       }
     },
@@ -1140,7 +995,7 @@
         "gearTips": "Water sandals and headlamp for the culvert creek; camera for the Torch Lake dredge.",
         "secondaryCoords": "",
         "warning": "Posted industrial ruins & fragile sunken steel dredge — admire from shore, do not climb unstable rusted structures, and respect private signage.",
-        "sourceCredit": "Adam's Adventure Guide (Michigan Upper Peninsula)",
+        "sourceCredit": "Adam's Adventure Guide by Adam DiPietro (Michigan Upper Peninsula)",
         "stateCode": "mi"
       }
     },
@@ -1169,36 +1024,7 @@
         "gearTips": "Hiking boots and insect repellent in early summer.",
         "secondaryCoords": "",
         "warning": "Verify public road/county park corridor vs. adjacent private parcels on Outland Maps.",
-        "sourceCredit": "Adam's Adventure Guide (Michigan Upper Peninsula)",
-        "stateCode": "mi"
-      }
-    },
-    {
-      "type": "Feature",
-      "geometry": {
-        "type": "Point",
-        "coordinates": [
-          -89.119933,
-          46.993933
-        ]
-      },
-      "properties": {
-        "id": "mi-up-38-14-mile-point-lighthouse",
-        "order": 41,
-        "title": "Fourteen Mile Point Lighthouse",
-        "region": "South of Houghton",
-        "category": "RESTRICTED",
-        "categoryLabel": "Historic Lighthouse (Private)",
-        "guideSection": "Extreme / Restricted",
-        "guidePage": "p. 41–42",
-        "accessLevel": "Private / Restricted",
-        "highlights": "Remote 1894 red-brick abandoned Lake Superior lighthouse • ~4-mile wild beach hike • Far off the beaten path",
-        "directions": "From Houghton, take M-26 west 23.8 mi to Twin Lakes; turn right on Polyhonen Rd and follow the winding backroads 9.7 mi (many unmarked side spurs) to Camp 18 Rd. Turn left on Camp 18 Rd for 2.1 mi to a rough track heading north (or ~1 mi farther for another north two-track), bushwhack to Sleeping Bay beach, and hike west ~4 miles along the Lake Superior shoreline to 14 Mile Point.",
-        "notes": "Dramatic brick lighthouse ruin on a remote Lake Superior headland northeast of Ontonagon. Adam stresses packing a raincoat for unpredictable Lake Superior squalls and navigating the maze of logging roads with offline GPS.",
-        "gearTips": "Offline GPS mandatory for logging spurs, raincoat, and high-clearance 4WD.",
-        "secondaryCoords": "",
-        "warning": "PRIVATE PROPERTY (Hatch Family): Adam strongly emphasizes respecting the land and destroying nothing. Verify landowner permission before visiting and stay below the ordinary high-water mark if walking public Great Lakes shoreline.",
-        "sourceCredit": "Adam's Adventure Guide (Michigan Upper Peninsula)",
+        "sourceCredit": "Adam's Adventure Guide by Adam DiPietro (Michigan Upper Peninsula)",
         "stateCode": "mi"
       }
     },
@@ -1227,7 +1053,7 @@
         "gearTips": "Sleeping pad, broom, and headlamp.",
         "secondaryCoords": "USFS Rd 2500 Parking: 46.520583, -88.648933 (N46 31.235 W88 38.936)",
         "warning": "Verify railroad right-of-way status and never light fires inside enclosed metal railcars (carbon monoxide/smoke hazard).",
-        "sourceCredit": "Adam's Adventure Guide (Michigan Upper Peninsula)",
+        "sourceCredit": "Adam's Adventure Guide by Adam DiPietro (Michigan Upper Peninsula)",
         "stateCode": "mi"
       }
     },
@@ -1256,7 +1082,7 @@
         "gearTips": "Sturdy boots and flashlight; respect gated property lines.",
         "secondaryCoords": "",
         "warning": "Gated property with decaying buildings and capped mine shafts — verify landowner permission and stay clear of shaft caps.",
-        "sourceCredit": "Adam's Adventure Guide (Michigan Upper Peninsula)",
+        "sourceCredit": "Adam's Adventure Guide by Adam DiPietro (Michigan Upper Peninsula)",
         "stateCode": "mi"
       }
     },
@@ -1285,7 +1111,7 @@
         "gearTips": "Windproof jacket and firewood for beach fires (follow local fire safety).",
         "secondaryCoords": "",
         "warning": "Breakwall waves can sweep concrete piers suddenly during storms — stay off the wall in heavy surf.",
-        "sourceCredit": "Adam's Adventure Guide (Michigan Upper Peninsula)",
+        "sourceCredit": "Adam's Adventure Guide by Adam DiPietro (Michigan Upper Peninsula)",
         "stateCode": "mi"
       }
     },
@@ -1314,7 +1140,7 @@
         "gearTips": "Camera and sturdy footwear for wet canyon rock ledges.",
         "secondaryCoords": "",
         "warning": "CLIFF HAZARD: High 45-ft canyon walls and submerged ledges — cliff jumping carries severe injury risk; never jump blind.",
-        "sourceCredit": "Adam's Adventure Guide (Michigan Upper Peninsula)",
+        "sourceCredit": "Adam's Adventure Guide by Adam DiPietro (Michigan Upper Peninsula)",
         "stateCode": "mi"
       }
     },
@@ -1343,7 +1169,7 @@
         "gearTips": "Strapped water sandals (Teva/Chaco style) and dry bag for phone/keys.",
         "secondaryCoords": "",
         "warning": "Fast current and slick slate bedrock — avoid wading during spring snowmelt or heavy flood flow.",
-        "sourceCredit": "Adam's Adventure Guide (Michigan Upper Peninsula)",
+        "sourceCredit": "Adam's Adventure Guide by Adam DiPietro (Michigan Upper Peninsula)",
         "stateCode": "mi"
       }
     },
@@ -1372,94 +1198,7 @@
         "gearTips": "Sturdy shoes for concrete rubble; watch cliff edges above the surf.",
         "secondaryCoords": "",
         "warning": "Crumbling concrete ruins and exposed rebar; respect local private signage around Freda.",
-        "sourceCredit": "Adam's Adventure Guide (Michigan Upper Peninsula)",
-        "stateCode": "mi"
-      }
-    },
-    {
-      "type": "Feature",
-      "geometry": {
-        "type": "Point",
-        "coordinates": [
-          -87.951483,
-          46.8168
-        ]
-      },
-      "properties": {
-        "id": "mi-up-45-huron-mountain-club",
-        "order": 48,
-        "title": "Huron Mountain Club Boundary (South)",
-        "region": "South of Houghton",
-        "category": "RESTRICTED",
-        "categoryLabel": "Private / Patrolled Land",
-        "guideSection": "Extreme / Restricted",
-        "guidePage": "p. 50",
-        "accessLevel": "Private / Restricted",
-        "highlights": "Wild Huron Mountains backcountry edge • Remote forest roads north of Arvon/Skanee",
-        "directions": "From Houghton, take US-41 south/east 32.4 mi to L'Anse; left on L'Anse Ave 0.2 mi, left on E Broad St 0.4 mi, right on Main St / Skanee Rd for 19.8 mi to Erick Rd. Turn right on Erick Rd for 5.3 mi, slight left onto Northwestern Rd for 2.2 mi, right to stay on Northwestern Rd for 2.3 mi, then follow public forest roads north toward the boundary.",
-        "notes": "Pin marks the southern approach parking area outside the heavily patrolled private Huron Mountain Club preserve (Mountain Lake / Cliff River area). Surrounding public Baraga / Marquette forest land offers rugged East-Coast-like mountain scenery without crossing onto private Club holdings.",
-        "gearTips": "4WD and offline Outland parcel boundaries strictly needed to stay on public land.",
-        "secondaryCoords": "",
-        "warning": "STRICTLY PRIVATE PATROLLED PROPERTY: Huron Mountain Club employs armed security patrols and prosecutes trespassers. Use Outland Maps parcel boundaries to remain strictly on public lands outside Club property.",
-        "sourceCredit": "Adam's Adventure Guide (Michigan Upper Peninsula)",
-        "stateCode": "mi"
-      }
-    },
-    {
-      "type": "Feature",
-      "geometry": {
-        "type": "Point",
-        "coordinates": [
-          -89.0456,
-          46.777167
-        ]
-      },
-      "properties": {
-        "id": "mi-up-46a-lake-mine-north",
-        "order": 49,
-        "title": "Lake Mine — North Mine Adit",
-        "region": "South of Houghton",
-        "category": "RESTRICTED",
-        "categoryLabel": "Historic Mine / Hazard",
-        "guideSection": "Extreme / Restricted",
-        "guidePage": "p. 51–52",
-        "accessLevel": "Extreme Hazard",
-        "highlights": "Historic Lake Copper Mine tunnels & rock slopes • Off the Bill Nicholls Trail near M-38",
-        "directions": "From Houghton, take M-26 west 37.0 mi, turn left on M-38 for 0.3 mi, then take the second turn right onto the Bill Nicholls Trail (rubberized snowmobile crossing). Go ~0.3 mi until a large concrete block appears on the right; a tiny 1-car pullout sits just past it on the left. Hike across the trail through marshy ground to the concrete wall and rock slope behind it leading toward the historic mine workings.",
-        "notes": "Historic early-1900s Ontonagon County copper mine site right off the Bill Nicholls Trail, near both South Lake Mine and a roadside flowing fresh-water spring.",
-        "gearTips": "Waterproof boots for marshy trail crossing; stay out of unsafe underground mine tunnels.",
-        "secondaryCoords": "South Lake Mine: 46.774150, -89.053417 | Fresh Water Spring: 46.776033, -89.045167",
-        "warning": "EXTREME MINE HAZARD: Unstabilized underground mine labyrinths carry severe risks of rockfall, deep shafts, foul air, and hypothermia. Verify access/closures and never enter mines alone or unequipped.",
-        "sourceCredit": "Adam's Adventure Guide (Michigan Upper Peninsula)",
-        "stateCode": "mi"
-      }
-    },
-    {
-      "type": "Feature",
-      "geometry": {
-        "type": "Point",
-        "coordinates": [
-          -89.053417,
-          46.77415
-        ]
-      },
-      "properties": {
-        "id": "mi-up-46b-lake-mine-south",
-        "order": 50,
-        "title": "Lake Mine — South Mine Adit",
-        "region": "South of Houghton",
-        "category": "RESTRICTED",
-        "categoryLabel": "Historic Mine / Hazard",
-        "guideSection": "Extreme / Restricted",
-        "guidePage": "p. 51–52",
-        "accessLevel": "Extreme Hazard",
-        "highlights": "South Lake Copper Mine poor-rock pile & hillside adit • Paired with North Lake Mine & spring",
-        "directions": "From Houghton, take M-26 west 37.0 mi and turn left on M-38 for 0.3 mi. Take the first left turn onto a small two-track; park at the base of the large rock pile immediately on your left and hike up the slope veering slightly east.",
-        "notes": "Smaller historic adit and copper poor-rock slope across M-38 from the North Lake Mine complex.",
-        "gearTips": "Sturdy boots for loose mine rock slopes.",
-        "secondaryCoords": "North Lake Mine: 46.777167, -89.045600 | Fresh Water Spring: 46.776033, -89.045167",
-        "warning": "UNDERGROUND MINE HAZARD: Loose rock and unmonitored mine openings — observe closures and avoid underground entry.",
-        "sourceCredit": "Adam's Adventure Guide (Michigan Upper Peninsula)",
+        "sourceCredit": "Adam's Adventure Guide by Adam DiPietro (Michigan Upper Peninsula)",
         "stateCode": "mi"
       }
     },
@@ -1488,7 +1227,7 @@
         "gearTips": "Bring water bottles/jugs; filter untreated natural water as desired.",
         "secondaryCoords": "North Lake Mine: 46.777167, -89.045600 | South Lake Mine: 46.774150, -89.053417",
         "warning": "",
-        "sourceCredit": "Adam's Adventure Guide (Michigan Upper Peninsula)",
+        "sourceCredit": "Adam's Adventure Guide by Adam DiPietro (Michigan Upper Peninsula)",
         "stateCode": "mi"
       }
     },
@@ -1517,7 +1256,7 @@
         "gearTips": "Rock pick, gloves, safety glasses, and check parcel permission before digging.",
         "secondaryCoords": "",
         "warning": "Verify private vs. public mine property boundaries on Outland Maps before collecting.",
-        "sourceCredit": "Adam's Adventure Guide (Michigan Upper Peninsula)",
+        "sourceCredit": "Adam's Adventure Guide by Adam DiPietro (Michigan Upper Peninsula)",
         "stateCode": "mi"
       }
     },
@@ -1546,7 +1285,7 @@
         "gearTips": "Higher-clearance vehicle helpful on seasonal logging roads (unplowed in winter).",
         "secondaryCoords": "",
         "warning": "Active logging trucks on forest roads — stay right on blind curves and check winter road closure.",
-        "sourceCredit": "Adam's Adventure Guide (Michigan Upper Peninsula)",
+        "sourceCredit": "Adam's Adventure Guide by Adam DiPietro (Michigan Upper Peninsula)",
         "stateCode": "mi"
       }
     },
@@ -1575,7 +1314,7 @@
         "gearTips": "Backpacking/winter camping kit; offline maps from Outland + Peter Wolfe NCT chapter data.",
         "secondaryCoords": "O-Kun-De-Kun Falls (1.3 mi east on NCT): 46.651317, -89.152433",
         "warning": "",
-        "sourceCredit": "Adam's Adventure Guide (Michigan Upper Peninsula)",
+        "sourceCredit": "Adam's Adventure Guide by Adam DiPietro (Michigan Upper Peninsula)",
         "stateCode": "mi"
       }
     },
@@ -1604,36 +1343,7 @@
         "gearTips": "Microspikes/snowshoes in winter; swimsuit & water shoes in summer.",
         "secondaryCoords": "NCT Trailhead Parking: 46.646600, -89.175450 (N46 38.796 W89 10.527)",
         "warning": "Watch for falling icicles and slick ice shelves if visiting the winter curtain.",
-        "sourceCredit": "Adam's Adventure Guide (Michigan Upper Peninsula)",
-        "stateCode": "mi"
-      }
-    },
-    {
-      "type": "Feature",
-      "geometry": {
-        "type": "Point",
-        "coordinates": [
-          -88.685117,
-          46.87405
-        ]
-      },
-      "properties": {
-        "id": "mi-up-51-otter-river-cabin",
-        "order": 56,
-        "title": "Otter River Cabin (MTU Forestry)",
-        "region": "South of Houghton",
-        "category": "CAMP_TRAIL",
-        "categoryLabel": "Backcountry Cabin",
-        "guideSection": "General Cool Places",
-        "guidePage": "p. 59",
-        "accessLevel": "Private / Restricted",
-        "highlights": "Rustic secluded backcountry forestry cabin • No tent required • Quiet Otter River woods",
-        "directions": "From Houghton, take Bridge St 0.3 mi to Military Rd (0.3 mi), cross Sharon Ave onto Superior Rd (1.9 mi), turn left to stay on Superior Rd (4.8 mi). Turn right on Chassell-Painesdale Rd for 9.1 mi, right on Askel Rd 0.5 mi, first left onto Otter Lake-Tapiola Rd for 1.5 mi, then turn right on Fish Hatchery Rd and drive 2.3 mi to the end at the cabin.",
-        "notes": "Owned and managed by the Michigan Tech (MTU) Forestry Department. Advance reservations are required (especially early for fall weekends) and restricted to eligible MTU forestry program affiliates.",
-        "gearTips": "Reservation required through MTU Forestry before use.",
-        "secondaryCoords": "",
-        "warning": "RESTRICTED ACCESS: MTU Forestry Department facility — authorized reservations required.",
-        "sourceCredit": "Adam's Adventure Guide (Michigan Upper Peninsula)",
+        "sourceCredit": "Adam's Adventure Guide by Adam DiPietro (Michigan Upper Peninsula)",
         "stateCode": "mi"
       }
     },
@@ -1662,7 +1372,7 @@
         "gearTips": "4WD truck for deep mud pits, offline GPS, waterproof boots/river sandals, and compass.",
         "secondaryCoords": "",
         "warning": "No marked trail and deep road mud pits; verify parcel access lines before bushwhacking.",
-        "sourceCredit": "Adam's Adventure Guide (Michigan Upper Peninsula)",
+        "sourceCredit": "Adam's Adventure Guide by Adam DiPietro (Michigan Upper Peninsula)",
         "stateCode": "mi"
       }
     },
@@ -1691,7 +1401,7 @@
         "gearTips": "Higher-clearance vehicle helpful on the final gravel miles; pack out all waste.",
         "secondaryCoords": "",
         "warning": "",
-        "sourceCredit": "Adam's Adventure Guide (Michigan Upper Peninsula)",
+        "sourceCredit": "Adam's Adventure Guide by Adam DiPietro (Michigan Upper Peninsula)",
         "stateCode": "mi"
       }
     },
@@ -1720,7 +1430,7 @@
         "gearTips": "Great lunch stop when exploring L'Anse / Falls River / Mt. Arvon.",
         "secondaryCoords": "",
         "warning": "",
-        "sourceCredit": "Adam's Adventure Guide (Michigan Upper Peninsula)",
+        "sourceCredit": "Adam's Adventure Guide by Adam DiPietro (Michigan Upper Peninsula)",
         "stateCode": "mi"
       }
     },
@@ -1749,7 +1459,7 @@
         "gearTips": "Camera and walking shoes; watch dam safety buoys and discharge warnings.",
         "secondaryCoords": "",
         "warning": "Stay clear of active dam spillways and fast tailrace discharges.",
-        "sourceCredit": "Adam's Adventure Guide (Michigan Upper Peninsula)",
+        "sourceCredit": "Adam's Adventure Guide by Adam DiPietro (Michigan Upper Peninsula)",
         "stateCode": "mi"
       }
     },
@@ -1778,7 +1488,7 @@
         "gearTips": "Sturdy boots and camera; pair with the nearby Redridge Ruins & Shoreline hike.",
         "secondaryCoords": "Redridge Ruins & Shoreline Trailhead: 47.150300, -88.775817 (N47 09.018 W88 46.549)",
         "warning": "High drop-offs and aged steel — stay off the top beam of the dam.",
-        "sourceCredit": "Adam's Adventure Guide (Michigan Upper Peninsula)",
+        "sourceCredit": "Adam's Adventure Guide by Adam DiPietro (Michigan Upper Peninsula)",
         "stateCode": "mi"
       }
     },
@@ -1807,7 +1517,7 @@
         "gearTips": "Water shoes/sandals, dry bag, and swimsuit if attempting the shoreline segment; ONLY attempt on calm, warm-water Lake Superior days.",
         "secondaryCoords": "Redridge Steel Dam: 47.149217, -88.764200 (N47 08.953 W88 45.852)",
         "warning": "WAVE & COLD-WATER HAZARD: Lake Superior surf against sheer cliffs can trap or sweep hikers. Never attempt the shoreline wade in high waves or cold water.",
-        "sourceCredit": "Adam's Adventure Guide (Michigan Upper Peninsula)",
+        "sourceCredit": "Adam's Adventure Guide by Adam DiPietro (Michigan Upper Peninsula)",
         "stateCode": "mi"
       }
     },
@@ -1836,7 +1546,7 @@
         "gearTips": "Technical trad/sport climbing gear if climbing; headlamp for sunset descent down the stairs.",
         "secondaryCoords": "",
         "warning": "Sheer 100+ ft unfenced summit cliffs.",
-        "sourceCredit": "Adam's Adventure Guide (Michigan Upper Peninsula)",
+        "sourceCredit": "Adam's Adventure Guide by Adam DiPietro (Michigan Upper Peninsula)",
         "stateCode": "mi"
       }
     },
@@ -1865,7 +1575,7 @@
         "gearTips": "Easy add-on stop when driving out to Point Abbaye, Slate River, or Mt. Arvon.",
         "secondaryCoords": "",
         "warning": "",
-        "sourceCredit": "Adam's Adventure Guide (Michigan Upper Peninsula)",
+        "sourceCredit": "Adam's Adventure Guide by Adam DiPietro (Michigan Upper Peninsula)",
         "stateCode": "mi"
       }
     },
@@ -1894,7 +1604,7 @@
         "gearTips": "4WD/high-clearance for the two swamp-side mud puddles; sturdy boots for razor-sharp slate.",
         "secondaryCoords": "",
         "warning": "Sharp loose slate piles and deep cold water-filled quarry pits; follow all state forest fire/safety regulations.",
-        "sourceCredit": "Adam's Adventure Guide (Michigan Upper Peninsula)",
+        "sourceCredit": "Adam's Adventure Guide by Adam DiPietro (Michigan Upper Peninsula)",
         "stateCode": "mi"
       }
     },
@@ -1923,7 +1633,7 @@
         "gearTips": "PACK STRAPPED WATER SANDALS! Dry bag and swimsuit strongly recommended.",
         "secondaryCoords": "",
         "warning": "Check plunge-pool depth for submerged branches/rocks before sliding; slick slate in high water.",
-        "sourceCredit": "Adam's Adventure Guide (Michigan Upper Peninsula)",
+        "sourceCredit": "Adam's Adventure Guide by Adam DiPietro (Michigan Upper Peninsula)",
         "stateCode": "mi"
       }
     },
@@ -1952,7 +1662,7 @@
         "gearTips": "PACK STRAPPED WATER SANDALS for wading the slate riverbed.",
         "secondaryCoords": "",
         "warning": "",
-        "sourceCredit": "Adam's Adventure Guide (Michigan Upper Peninsula)",
+        "sourceCredit": "Adam's Adventure Guide by Adam DiPietro (Michigan Upper Peninsula)",
         "stateCode": "mi"
       }
     },
@@ -1981,7 +1691,7 @@
         "gearTips": "Sturdy boots for the steep switchback descent into the gorge; wilderness non-motorized rules apply.",
         "secondaryCoords": "",
         "warning": "",
-        "sourceCredit": "Adam's Adventure Guide (Michigan Upper Peninsula)",
+        "sourceCredit": "Adam's Adventure Guide by Adam DiPietro (Michigan Upper Peninsula)",
         "stateCode": "mi"
       }
     },
@@ -2010,7 +1720,7 @@
         "gearTips": "Capable 4WD/Jeep or hike up the final rough stretch on foot.",
         "secondaryCoords": "",
         "warning": "Very rough eroded track; verify private vs. public parcels at the summit.",
-        "sourceCredit": "Adam's Adventure Guide (Michigan Upper Peninsula)",
+        "sourceCredit": "Adam's Adventure Guide by Adam DiPietro (Michigan Upper Peninsula)",
         "stateCode": "mi"
       }
     },
@@ -2039,7 +1749,7 @@
         "gearTips": "Grippy footwear for mossy river boulders; pair with nearby Victoria Sauna & Historic Old Victoria.",
         "secondaryCoords": "",
         "warning": "HYDROELECTRIC SPILLWAY HAZARD: Water releases can flood the canyon riverbed rapidly without much warning — heed all utility sirens/signs.",
-        "sourceCredit": "Adam's Adventure Guide (Michigan Upper Peninsula)",
+        "sourceCredit": "Adam's Adventure Guide by Adam DiPietro (Michigan Upper Peninsula)",
         "stateCode": "mi"
       }
     },
@@ -2068,7 +1778,7 @@
         "gearTips": "Bring seasoned firewood, axe/hatchet, matches, towel, and water jugs for Victoria Flowing Springs.",
         "secondaryCoords": "",
         "warning": "Practice strict stove/fire safety and leave the sauna and shelter cleaner than you found them.",
-        "sourceCredit": "Adam's Adventure Guide (Michigan Upper Peninsula)",
+        "sourceCredit": "Adam's Adventure Guide by Adam DiPietro (Michigan Upper Peninsula)",
         "stateCode": "mi"
       }
     },
@@ -2097,7 +1807,7 @@
         "gearTips": "Grippy boots (steep sandy/muddy canyon trail) and microspikes in winter.",
         "secondaryCoords": "Memorial Falls (0.1 mi north): 46.417517, -86.627267 (N46 25.051 W86 37.636)",
         "warning": "Steep wet sandstone steps and hanging winter ice.",
-        "sourceCredit": "Adam's Adventure Guide (Michigan Upper Peninsula)",
+        "sourceCredit": "Adam's Adventure Guide by Adam DiPietro (Michigan Upper Peninsula)",
         "stateCode": "mi"
       }
     },
@@ -2126,7 +1836,7 @@
         "gearTips": "Sturdy hiking shoes; traction cleats recommended in winter.",
         "secondaryCoords": "Tannery Falls (0.1 mi south): 46.415817, -86.626933 (N46 24.949 W86 37.616)",
         "warning": "",
-        "sourceCredit": "Adam's Adventure Guide (Michigan Upper Peninsula)",
+        "sourceCredit": "Adam's Adventure Guide by Adam DiPietro (Michigan Upper Peninsula)",
         "stateCode": "mi"
       }
     },
@@ -2155,7 +1865,7 @@
         "gearTips": "Crampons / microspikes, helmet, warm layers, and ice axe/trekking poles in winter.",
         "secondaryCoords": "",
         "warning": "WINTER ICE HAZARD: Overhead icicles and thawing curtains can shear off without warning, especially in late winter or warm spells.",
-        "sourceCredit": "Adam's Adventure Guide (Michigan Upper Peninsula)",
+        "sourceCredit": "Adam's Adventure Guide by Adam DiPietro (Michigan Upper Peninsula)",
         "stateCode": "mi"
       }
     }

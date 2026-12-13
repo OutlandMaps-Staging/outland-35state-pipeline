@@ -69,6 +69,27 @@ class TestEngCoreStaticAndSafety(unittest.TestCase):
             state_name="South Carolina",
         ))
 
+        # DATA-02 regression: Private individual landowners & non-public entities MUST NEVER leak into public_lands
+        hi_poly = {"type": "Polygon", "coordinates": [[[-155.5, 19.6], [-155.4, 19.6], [-155.4, 19.7], [-155.5, 19.7], [-155.5, 19.6]]]}
+        for bad_owner in ("AKI THOMAS G", "TAVARES JOSEPH JR", "REED DORIS M ETAL", "KAMEHAMEHA SCHOOLS", "PARKER RANCH", "US POSTAL SERVICE", "ROAD", "HART", "NORTH SHORE VISTAS"):
+            self.assertIsNone(
+                schema.normalize_public_land_feature(
+                    {"type": "Feature", "geometry": hi_poly, "properties": {"OWNER": bad_owner}},
+                    state_name="Hawaii",
+                    agency_override="AUTO",
+                ),
+                f"Private/non-public owner leaked into public_lands: {bad_owner}",
+            )
+        # Valid HI public agencies pass and normalize cleanly
+        hi_ok = schema.normalize_public_land_feature(
+            {"type": "Feature", "geometry": hi_poly, "properties": {"OWNER": "SOFH DLNR", "Unit_Nm": "Puu Waawaa Forest Reserve"}},
+            state_name="Hawaii",
+            agency_override="AUTO",
+        )
+        self.assertIsNotNone(hi_ok)
+        self.assertEqual(hi_ok["properties"]["agencyCode"], "DLNR")
+        self.assertEqual(hi_ok["properties"]["unitName"], "Puu Waawaa Forest Reserve")
+
         # USFS trails geodesic lengthMiles populated
         tr = schema.normalize_trail_feature({
             "type": "Feature",
@@ -342,6 +363,80 @@ class TestEngCoreContractAndBugChecks(unittest.TestCase):
             seen_keys,
             f"_sync_national_from_r2_if_needed omitted national/usfs/edw_mvum_trails.parquet! Pulled: {seen_keys}",
         )
+
+    def test_mi_adventure_guide_catalog_clean_and_strips_removed_pins(self):
+        """R3-01 / DATA-16 regression: catalog/mi_adventure_guide.json has 64 clean Adam DiPietro pins,
+        and merge_adventure_guide_into_pmtiles strips removed pins from tiles even when no remaining pin sits in that tile."""
+        import gzip
+        import json
+        from pmtiles.reader import MmapSource, Reader, all_tiles
+        from pmtiles.tile import Compression, TileType, zxy_to_tileid
+        from pmtiles.writer import Writer as PMTilesWriter
+        from pipeline.core.inject_mi_adventure_guide import merge_adventure_guide_into_pmtiles
+
+        cat_path = Path(__file__).resolve().parents[2] / "catalog" / "mi_adventure_guide.json"
+        fc = json.loads(cat_path.read_text(encoding="utf-8"))
+        self.assertEqual(len(fc["features"]), 64)
+        for feat in fc["features"]:
+            p = feat["properties"]
+            self.assertIn("Adam DiPietro", str(p.get("sourceCredit", "")))
+            self.assertNotIn("restrict", str(p.get("accessLevel", "")).lower())
+            self.assertNotIn("665th", str(p.get("title", "")).lower())
+
+        with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as td:
+            work = Path(td)
+            src_pm = work / "base.pmtiles"
+            mid_pm = work / "with_two.pmtiles"
+            dst_pm = work / "with_one.pmtiles"
+            # Build minimal valid PMTiles with a dummy public_lands tile at z10 covering Keweenaw
+            with src_pm.open("wb") as fh:
+                w = PMTilesWriter(fh)
+                w.write_tile(zxy_to_tileid(10, 261, 358), gzip.compress(b""))
+                w.finalize(
+                    {
+                        "tile_type": TileType.MVT,
+                        "tile_compression": Compression.GZIP,
+                        "min_zoom": 10,
+                        "max_zoom": 12,
+                        "min_lon_e7": -905000000,
+                        "min_lat_e7": 416000000,
+                        "max_lon_e7": -821000000,
+                        "max_lat_e7": 484000000,
+                        "center_zoom": 10,
+                        "center_lon_e7": -880000000,
+                        "center_lat_e7": 473000000,
+                    },
+                    {"vector_layers": [{"id": "public_lands", "minzoom": 10, "maxzoom": 12, "fields": {}}]},
+                )
+            g2 = work / "g2.json"
+            g2.write_text(json.dumps({
+                "type": "FeatureCollection",
+                "features": [
+                    {"type": "Feature", "geometry": {"type": "Point", "coordinates": [-87.91165, 47.397083]},
+                     "properties": {"id": "keep-1", "title": "Bare Bluff", "sourceCredit": "Adam DiPietro"}},
+                    {"type": "Feature", "geometry": {"type": "Point", "coordinates": [-88.17375, 47.37273]},
+                     "properties": {"id": "drop-665", "title": "665th Air Force Radar Station", "accessLevel": "Private / Restricted"}},
+                ],
+            }), encoding="utf-8")
+            g1 = work / "g1.json"
+            g1.write_text(json.dumps({
+                "type": "FeatureCollection",
+                "features": [
+                    {"type": "Feature", "geometry": {"type": "Point", "coordinates": [-87.91165, 47.397083]},
+                     "properties": {"id": "keep-1", "title": "Bare Bluff", "sourceCredit": "Adam DiPietro"}},
+                ],
+            }), encoding="utf-8")
+            merge_adventure_guide_into_pmtiles(src_pm, g2, mid_pm)
+            merge_adventure_guide_into_pmtiles(mid_pm, g1, dst_pm)
+            with dst_pm.open("rb") as fh:
+                ms = MmapSource(fh)
+                try:
+                    for _, tb in all_tiles(ms):
+                        dec = gzip.decompress(tb)
+                        self.assertNotIn(b"665th", dec)
+                finally:
+                    if getattr(ms, "mmap", None) is not None:
+                        ms.mmap.close()
 
     def test_rest_parcel_slice_failure_over_2pct_fails_qa_and_preserves_resume_file(self):
         """When REST harvest raises >2% slice failure, QA-CORE-PARCELS MUST fail AND partial .geojsonl must stay for resume."""

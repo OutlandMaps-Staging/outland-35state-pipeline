@@ -228,8 +228,18 @@ def merge_adventure_guide_into_pmtiles(
             pts_here = guide_tiles.get(coord)
 
             if pts_here is None:
-                # Preserve untouched tile bit-for-bit
+                # Strip any stale mi_adventure_guide layer even on tiles that no longer contain any
+                # guide pin (e.g., after removing quarantined/restricted pins), while preserving all
+                # other layers bit-for-bit.
                 assert orig_bytes is not None
+                raw = gzip.decompress(orig_bytes) if is_gzip else orig_bytes
+                if layer_name in _list_mvt_layer_names(raw):
+                    stripped = _strip_mvt_layer(raw, layer_name)
+                    if stripped:
+                        out_payload = gzip.compress(stripped, compresslevel=6) if is_gzip else stripped
+                        writer.write_tile(tid, out_payload)
+                        updated_tiles += 1
+                    continue
                 writer.write_tile(tid, orig_bytes)
                 continue
 
@@ -259,12 +269,39 @@ def merge_adventure_guide_into_pmtiles(
         ]
         vlayers.append({
             "id": layer_name,
-            "description": "Adam's Upper Peninsula Adventure Guide (74 curated Michigan U.P. pins & field notes)",
+            "description": f"Adam's Upper Peninsula Adventure Guide ({len(points)} curated Michigan U.P. pins by Adam DiPietro)",
             "minzoom": min_z,
             "maxzoom": max_z,
             "fields": field_types,
         })
         new_meta["vector_layers"] = vlayers
+
+        # Keep tilestats synchronized so removed pins/stale counts never leak in metadata
+        ts = new_meta.get("tilestats")
+        if isinstance(ts, dict) and isinstance(ts.get("layers"), list):
+            ts_layers = [l for l in ts["layers"] if isinstance(l, dict) and l.get("layer") != layer_name]
+            attr_vals: dict[str, set[Any]] = {}
+            for _, _, p in points:
+                for k, v in p.items():
+                    if v is not None:
+                        attr_vals.setdefault(k, set()).add(v)
+            ts_attrs = []
+            for k in sorted(attr_vals.keys()):
+                vals = sorted(attr_vals[k], key=lambda x: str(x))
+                ts_attrs.append({
+                    "attribute": k,
+                    "count": len(vals),
+                    "type": field_types.get(k, "String").lower(),
+                    "values": vals[:100],
+                })
+            ts_layers.append({
+                "layer": layer_name,
+                "count": len(points),
+                "geometry": "Point",
+                "attributeCount": len(ts_attrs),
+                "attributes": ts_attrs,
+            })
+            new_meta["tilestats"] = {**ts, "layerCount": len(ts_layers), "layers": ts_layers}
 
         new_header = {
             "tile_type": TileType.MVT,

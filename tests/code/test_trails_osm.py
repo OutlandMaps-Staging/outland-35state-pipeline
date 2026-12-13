@@ -174,12 +174,53 @@ class TestOhvTrespassGateAndVehicleClasses(unittest.TestCase):
             # Paved surface or highway road
             {"highway": "track", "atv": "yes", "surface": "asphalt"},
             {"highway": "residential", "4wd_only": "yes", "surface": "dirt"},
-            # Copyrighted/leased WV Hatfield-McCoy lines excluded
+            # Copyrighted/leased WV Hatfield-McCoy lines excluded (ASCII, Unicode en-dash/em-dash, HMRRA & WV HMT systems)
             {"highway": "track", "atv": "designated", "name": "Hatfield-McCoy Trail 12", "surface": "dirt"},
+            {"highway": "track", "atv": "designated", "name": "BUF-#14-Easy", "operator": "Hatfield\u2013McCoy Regional Recreation Authority", "surface": "dirt"},
+            {"highway": "track", "atv": "yes", "name": "Trail 7", "operator": "Hatfield\u2014McCoy Trails", "surface": "dirt"},
+            {"highway": "track", "atv": "yes", "name": "Connector", "operator": "HMRRA", "surface": "dirt"},
+            {"highway": "track", "atv": "designated", "name": "Rockhouse Trail", "surface": "dirt"},
+            {"highway": "track", "atv": "yes", "name": "Buffalo Mountain Trail 19", "surface": "dirt"},
+            {"highway": "track", "atv": "yes", "name": "Pinnacle Creek Spur", "surface": "dirt"},
+            {"highway": "track", "atv": "yes", "name": "Bearwallow Loop", "surface": "dirt"},
+            {"highway": "track", "atv": "yes", "name": "Devil Anse Trail", "surface": "dirt"},
+            {"highway": "track", "atv": "yes", "name": "Ivy Branch Trail 3", "surface": "dirt"},
+            {"highway": "track", "atv": "yes", "name": "Pocahontas Trail System Loop", "surface": "dirt"},
+            {"highway": "track", "atv": "yes", "name": "Indian Ridge Trail System (Med)", "surface": "dirt"},
+            {"highway": "track", "atv": "yes", "name": "BW-#15-Easy", "surface": "dirt"},
+            {"highway": "track", "ohv": "yes", "name": "BH-EASY", "surface": "dirt"},
         ]
         for tags in banned_cases:
             with self.subTest(tags=tags):
                 self.assertIsNone(classify_ohv_way(tags, state_code="wv"))
+
+    def test_hatfield_mccoy_unicode_dash_and_wv_scope(self) -> None:
+        """R4-02 regression: Unicode en-dash Hatfield–McCoy dropped on BOTH MTB & OHV; non-WV Rockhouse allowed."""
+        # BUF-#14-Easy tagged bicycle=yes with Unicode en-dash operator MUST drop from mtb_trails too!
+        self.assertIsNone(
+            classify_mtb_way(
+                {
+                    "highway": "path",
+                    "bicycle": "yes",
+                    "name": "BUF-#14-Easy",
+                    "operator": "Hatfield\u2013McCoy Regional Recreation Authority",
+                    "surface": "dirt",
+                },
+                state_code="wv",
+            )
+        )
+        # Non-HMT WV OHV road stays included
+        wv_ok = classify_ohv_way(
+            {"highway": "track", "4wd_only": "yes", "name": "McKendree Road", "surface": "dirt"},
+            state_code="wv",
+        )
+        self.assertIsNotNone(wv_ok)
+        # Non-WV "Rockhouse Trail" (e.g., Utah) is NOT falsely blocked by WV HMT system rule
+        ut_ok = classify_ohv_way(
+            {"highway": "track", "atv": "designated", "name": "Rockhouse Trail", "surface": "dirt"},
+            state_code="ut",
+        )
+        self.assertIsNotNone(ut_ok)
 
     def test_five_canonical_vehicle_classes(self) -> None:
         # 1. highway_4x4

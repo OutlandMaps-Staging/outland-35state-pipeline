@@ -52,10 +52,14 @@ AGENCY_MAP: dict[str, str] = {
     "BOR": "USBR", "USBR": "USBR", "RECLAMATION": "USBR", "BUREAU OF RECLAMATION": "USBR",
     "ST": "STATE", "STAT": "STATE", "STATE": "STATE", "ASLD": "STATE", "TRUST": "STATE",
     "SDNR": "STATE", "SFW": "STATE", "SPRK": "STATE", "SPR": "STATE", "SLB": "STATE",
-    "SDOL": "STATE", "SDOT": "STATE", "OTHS": "STATE",
+    "SDOL": "STATE", "SDOT": "STATE", "OTHS": "STATE", "STATE OF HAWAII": "STATE",
+    "DLNR": "DLNR", "DLNR_DOFAW": "DLNR", "DOFAW": "DLNR", "SOFHDLNR": "DLNR",
+    "SOFH DLNR": "DLNR", "SOFHDLNRLANDDIV": "DLNR", "SOFH DLNR LAND DIV": "DLNR",
+    "DHHL": "DHHL", "HAWAIIAN HOME LANDS": "DHHL", "DEPT OF HAWAIIAN HOME LANDS": "DHHL",
+    "TVA": "TVA", "TENNESSEE VALLEY AUTHORITY": "TVA",
     "LOCAL": "LOCAL", "LG": "LOCAL", "LOC": "LOCAL", "COUNTY": "LOCAL",
     "CNTY": "LOCAL", "CITY": "LOCAL", "REG": "LOCAL", "MUNI": "LOCAL",
-    "DIST": "LOCAL", "UNKL": "LOCAL",
+    "DIST": "LOCAL", "UNKL": "LOCAL", "COUNTYOFKAUAI": "LOCAL",
     "NGO": "NGO", "TNC": "NGO", "PVT_NGO": "NGO",
 }
 
@@ -64,7 +68,16 @@ _AGENCY_PATTERNS = [
     for k, v in sorted(AGENCY_MAP.items(), key=lambda kv: len(kv[0]), reverse=True)
 ]
 
-PRIVATE_CODES: frozenset[str] = frozenset({"PVT", "PRI", "PRIVATE", "UND", "UNKNOWN", "UNK", ""})
+PRIVATE_CODES: frozenset[str] = frozenset({
+    "PVT", "PRI", "PRIVATE", "UND", "UNKNOWN", "UNK", "",
+    "USPOSTALSERVICE", "USPS", "ROAD", "HART", "NORTHSHOREVISTAS",
+})
+_PRIVATE_OWNER_TOKENS: tuple[str, ...] = (
+    "PRIVATE", "KAMEHAMEHA", "PARKER RANCH", "BISHOP ESTATE", "POSTAL SERVICE",
+    "USPOSTALSERVICE", "ETAL", "ET AL", "TRUSTEE", "ESTATE OF", "HOLDINGS",
+    "SUBDIVISION", "VISTAS", "HOMEOWNERS", "INVESTMENTS", "DEVELOPMENT",
+    "LLC", "INC.", "CORP.", "CORPORATION", "LTD", "LIMITED PARTNERSHIP",
+)
 CLOSED_ACCESS_VALUES: frozenset[str] = frozenset({
     "XA", "CLOSED", "NO ACCESS", "NO PUBLIC ACCESS", "RESTRICTED_PRIVATE", "PRIVATE",
 })
@@ -79,6 +92,20 @@ STATE_WILDLIFE_AGENCY_CODES: dict[str, str] = {
     "ok": "ODWC", "or": "ODFW", "pa": "PGC", "ri": "RIDEM", "sc": "SCDNR",
     "tn": "TWRA", "tx": "TPWD", "vt": "VTFW", "wa": "WDFW", "wv": "WVDNR",
 }
+
+# Verified public-land agency allowlist (blocks individual private names from leaking into agencyCode)
+VERIFIED_PUBLIC_AGENCY_CODES: frozenset[str] = frozenset(
+    set(AGENCY_MAP.values())
+    | set(STATE_WILDLIFE_AGENCY_CODES.values())
+    | {
+        "FWP", "MFWP", "IDFG", "WGFD", "CPW", "NMDGF", "UDWR", "WDNR",
+        "AZGFD", "NDOW", "SDGFP", "IADNR", "INDNR", "ODNR", "FWC", "VDWR",
+        "IDL", "DNRC", "STL", "STATE_TRUST", "AKDNR", "AKMHT", "KYDF", "MEBPL",
+        "NDFS", "NDTRUST", "NEBELF", "ORDSL", "PADCNR", "TNDOF", "VTANR", "WADNR",
+        "WVDOF", "MDNR_CFA", "KYPARKS", "KNP", "MODNR", "NDPRD", "NYOPRHP", "OPRD",
+        "TDEC", "ANHC", "BIA", "EBCI", "ANCSA", "USACE", "COE", "MILITARY", "DOE",
+    }
+)
 
 # Exact 10 legacy public_hunt source layers (audit_core.md §1.4)
 PUBLIC_HUNT_LAYERS: tuple[str, ...] = (
@@ -228,14 +255,18 @@ def normalize_agency(raw: str | None, fallback: str = "PUBLIC") -> str:
     up = (raw or "").upper().strip()
     if not up:
         return fallback
+    compact = re.sub(r"[^A-Z0-9_]+", "", up)
+    if up in PRIVATE_CODES or compact in PRIVATE_CODES:
+        return fallback
     if up in AGENCY_MAP:
         return AGENCY_MAP[up]
+    if compact in AGENCY_MAP:
+        return AGENCY_MAP[compact]
     for pat, code in _AGENCY_PATTERNS:
         if pat.search(up):
             return code
-    # Preserve valid short agency codes (e.g., TPWD, NCWRC, CTDEEP, AGFC)
-    compact = re.sub(r"[^A-Z0-9_]+", "", up)
-    if 2 <= len(compact) <= 16 and compact not in PRIVATE_CODES:
+    # Only preserve explicitly verified public-land agency codes (never raw private landowner names!)
+    if compact in VERIFIED_PUBLIC_AGENCY_CODES:
         return compact
     return fallback
 
@@ -249,6 +280,18 @@ def is_closed_or_private_public_land(props: dict[str, Any]) -> bool:
     if can_hunt and can_hunt.upper() in ("NO", "N", "CLOSED", "FALSE", "0"):
         # Only reject if explicitly marked closed AND it's a private easement/access record
         if pub_access and "CLOSED" in pub_access.upper():
+            return True
+    for key in ("Own_Type", "OWN_TYPE", "Mang_Type", "MANG_TYPE", "Own_Name", "OWN_NAME", "Mang_Name", "MANG_NAME", "OWNER", "LANDOWNER"):
+        val = clean_str(get_prop_ci(props, key))
+        if not val:
+            continue
+        up = val.upper()
+        compact = re.sub(r"[^A-Z0-9_]+", "", up)
+        if up in PRIVATE_CODES or compact in PRIVATE_CODES:
+            # Allow if another explicit managing agency field identifies a verified public agency (e.g. PAD-US joint)
+            if key in ("Own_Type", "OWN_TYPE", "Mang_Type", "MANG_TYPE"):
+                return True
+        if any(tok in up for tok in _PRIVATE_OWNER_TOKENS):
             return True
     return False
 
@@ -633,9 +676,11 @@ def normalize_public_land_feature(
         )
     ) or ""
     if agency_override == "AUTO":
-        if raw_ag.upper() in PRIVATE_CODES:
+        if not raw_ag or raw_ag.upper() in PRIVATE_CODES:
             return None
-        code = normalize_agency(raw_ag, "PUBLIC")
+        code = normalize_agency(raw_ag, "")
+        if not code:
+            return None
     else:
         code = normalize_agency(agency_override, agency_override)
 
