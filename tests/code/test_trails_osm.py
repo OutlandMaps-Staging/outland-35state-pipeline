@@ -659,6 +659,58 @@ class TestEndToEndSyntheticPbfAndArtifacts(unittest.TestCase):
         self.assertEqual(len(srows), 1)
         self.assertIn("Green", srows[0][1])
 
+    def test_wave4_trnp_baxter_its_ct_nj_and_poi_hardening(self) -> None:
+        from pipeline.trails_rec.osm_builder import is_osm_strict_no_bike_park_tags
+
+        # W4L1-02 & W4L3-02: Strict bike-ban parks (TRNP & Baxter SP) override bicycle=designated!
+        self.assertTrue(is_osm_strict_no_bike_park_tags({"boundary": "protected_area", "name": "Baxter State Park"}))
+        self.assertTrue(is_osm_strict_no_bike_park_tags({"boundary": "national_park", "name": "Theodore Roosevelt National Park"}))
+        trnp_poly = Polygon([(-103.6, 46.9), (-103.4, 46.9), (-103.4, 47.0), (-103.6, 47.0)])
+        mdh = {
+            "type": "Feature",
+            "geometry": mapping(LineString([(-103.55, 46.94), (-103.50, 46.96)])),
+            "properties": classify_mtb_way({"highway": "path", "bicycle": "designated", "surface": "dirt", "name": "Maah Daah Hey Trail"}, state_code="nd"),
+        }
+        c_mtb, _, _ = apply_spatial_masks([mdh], [], [], wilderness_polys=[trnp_poly], nps_polys=[])
+        self.assertEqual(c_mtb, [])
+
+        # W4L3-02 / W4L3-06 / W4L2-04 / W4L3-09: Exclude ME ITS snowmobile, IAT, Narragansett, Kiawah Boardwalk,
+        # closed trails, horse trails plural, ATV trails, and suppress raw rwn/lwn network codes
+        for bad_mtb in (
+            "Snowmobile ITS 82", "ITS 89", "International Appalachian Trail", "Narragansett Trail",
+            "Boardwalk 14", "Stoner Road (closed)", "Ladder (To be closed)",
+            "Choctaw Creek Park Horse Trails", "Collie Ridge Trail", "ATV Trail",
+        ):
+            self.assertIsNone(
+                classify_mtb_way({"highway": "path", "bicycle": "yes", "surface": "dirt", "name": bad_mtb}, state_code="me"),
+                f"Should exclude OSM MTB: {bad_mtb}",
+            )
+        rwn_ok = classify_mtb_way({"highway": "path", "bicycle": "yes", "surface": "dirt", "name": "Palmetto Trail", "network": "rwn"}, state_code="sc")
+        assert rwn_ok is not None
+        self.assertEqual(rwn_ok["trailSystem"], "")
+
+        # W4L3-06: CT Pachaug Enduro -> moto_singletrack (never atv_50); NJ Wharton SF -> highway_4x4 (never all_vehicles);
+        # ME ITS 92 & NJ Worthington Yellow Trail & OK Admin Road excluded from OHV
+        ct_pachaug = classify_ohv_way({"highway": "path", "atv": "yes", "motorcycle": "yes", "surface": "dirt", "name": "Pachaug Enduro Trail"}, state_code="ct")
+        assert ct_pachaug is not None
+        self.assertEqual(ct_pachaug["vehicleClass"], "moto_singletrack")
+
+        nj_wharton = classify_ohv_way({"highway": "track", "ohv": "yes", "surface": "sand", "name": "County Line Road"}, state_code="nj")
+        assert nj_wharton is not None
+        self.assertEqual(nj_wharton["vehicleClass"], "highway_4x4")
+
+        self.assertIsNone(classify_ohv_way({"highway": "track", "atv": "yes", "surface": "dirt", "name": "Snowmobile ITS 92"}, state_code="me"))
+        self.assertIsNone(classify_ohv_way({"highway": "track", "4wd_only": "yes", "surface": "dirt", "name": "Yellow Trail"}, state_code="nj"))
+        self.assertIsNone(classify_ohv_way({"highway": "track", "4wd_only": "yes", "surface": "dirt", "name": "Picture Canyon Admin Road"}, state_code="ok"))
+
+        # W4L2-04 / W4L2-12 / W4L2-13: Equestrian staging NOT OHV_STAGING; hot spring hiking trail NOT HOT_SPRING; radio/TV tower NOT OVERLOOK
+        kiwanis = classify_poi_tags({"highway": "trailhead", "name": "Camp Kiwanis Equestrian Staging Area Trail Access"}, state_code="il")
+        if kiwanis is not None:
+            self.assertNotEqual(kiwanis["category"], "ohv_staging")
+        self.assertIsNone(classify_poi_tags({"natural": "hot_spring", "name": "Hot spring hiking trails"}, state_code="la"))
+        self.assertIsNone(classify_poi_tags({"tourism": "viewpoint", "man_made": "tower", "name": "WEBQ-AM (Harrisburg)"}, state_code="il"))
+        self.assertIsNone(classify_poi_tags({"tourism": "viewpoint", "name": "WSILTV 3 (Harrisburg) Tower"}, state_code="il"))
+
 
 if __name__ == "__main__":
     unittest.main()

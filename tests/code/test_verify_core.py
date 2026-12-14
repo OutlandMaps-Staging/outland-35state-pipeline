@@ -633,6 +633,45 @@ class TestEngCoreLiveSmoke(unittest.TestCase):
         self.assertEqual(len(AZ_COUNTY_MAP), 15)
         self.assertEqual(AZ_COUNTY_MAP["11"], "Pinal")
 
+    def test_wave4_public_lands_gmu_and_parcel_guards(self):
+        from pipeline.core.heal_parcel_gov_flags import VERIFIED_PUB_AGENCIES, is_unambiguous_gov_owner
+
+        poly = {"type": "Polygon", "coordinates": [[[-100.4, 44.4], [-100.3, 44.4], [-100.3, 44.5], [-100.4, 44.5], [-100.4, 44.4]]]}
+
+        # W4L1-01 / W4L2-01: DOD USACE civil-works reservoirs -> USACE + "Oaha"->"Oahe"; Fort Knox stays DOD
+        oahe = schema.normalize_public_land_feature({"type": "Feature", "geometry": poly, "properties": {"Mang_Name": "DOD", "Unit_Nm": "Oaha Recreation Area"}}, state_name="South Dakota")
+        self.assertEqual(oahe["properties"]["agencyCode"], "USACE")
+        self.assertEqual(oahe["properties"]["unitName"], "Oahe Recreation Area")
+
+        knox = schema.normalize_public_land_feature({"type": "Feature", "geometry": poly, "properties": {"Mang_Name": "DOD", "Unit_Nm": "Fort Knox"}}, state_name="Kentucky")
+        self.assertEqual(knox["properties"]["agencyCode"], "DOD")
+
+        # W4L3-04 / W4L1-08: MD/ME/CT/KS normalizations & XML/private stripping
+        nps_md = schema.normalize_public_land_feature({"type": "Feature", "geometry": poly, "properties": {"Mang_Name": "USPARKSERV", "Unit_Nm": "Antietam"}}, state_name="Maryland")
+        self.assertEqual(nps_md["properties"]["agencyCode"], "NPS")
+        usfws_md = schema.normalize_public_land_feature({"type": "Feature", "geometry": poly, "properties": {"Mang_Name": "USFW", "Unit_Nm": "Blackwater NWR"}}, state_name="Maryland")
+        self.assertEqual(usfws_md["properties"]["agencyCode"], "USFWS")
+        patapsco = schema.normalize_public_land_feature({"type": "Feature", "geometry": poly, "properties": {"Mang_Name": "MDDNR", "Des_Tp": "SP", "Unit_Nm": "Patapsco Valley State Park"}}, state_name="Maryland")
+        self.assertEqual(patapsco["properties"]["agencyCode"], "SPR")
+        baxter = schema.normalize_public_land_feature({"type": "Feature", "geometry": poly, "properties": {"Mang_Name": "MEBPL", "Unit_Nm": "Baxter State Park"}}, state_name="Maine")
+        self.assertEqual(baxter["properties"]["agencyCode"], "SPR")
+        ct_xml = schema.normalize_public_land_feature({"type": "Feature", "geometry": poly, "properties": {"Mang_Name": "CTDEEP", "Unit_Nm": "<ArcGIS Type=\"Editing\"><ArrayOfPropertySet/>"}}, state_name="Connecticut")
+        self.assertNotIn("<ArcGIS", ct_xml["properties"]["unitName"])
+        for bad_ag in ("GIRLSCOUTCOUNCIL", "DUCKSUNLIMITED", "FEDEASEM", "SPLIT"):
+            self.assertIsNone(schema.normalize_public_land_feature({"type": "Feature", "geometry": poly, "properties": {"Mang_Name": bad_ag, "Unit_Nm": "Private Tract"}}, state_name="Kansas"))
+
+        # W4L3-05 / W4L2-06: RI DeerMU & LA Area_ID GMU parsing
+        ri_g = schema.normalize_gmu_feature({"type": "Feature", "geometry": poly, "properties": {"DeerMU": 2, "TWNCODE": "BU"}}, unit_label="DMZ")
+        self.assertEqual(ri_g["properties"]["districtNumber"], "2")
+        la_g = schema.normalize_gmu_feature({"type": "Feature", "geometry": poly, "properties": {"OBJECTID": 15, "Area_ID": 2}}, unit_label="Area")
+        self.assertEqual(la_g["properties"]["districtNumber"], "2")
+
+        # Wave-4 agencies in heal_parcel_gov_flags + MS USA/DEPT OF INT explicit gov rule
+        for ag in ("SDGFP", "NDGF", "IADNR", "CTDEEP", "MEBPL", "NJDEP", "DNREC", "MDDNR"):
+            self.assertIn(ag, VERIFIED_PUB_AGENCIES)
+        self.assertTrue(is_unambiguous_gov_owner("USA/DEPT OF INT(US F & W SERV)"))
+        self.assertTrue(is_unambiguous_gov_owner("STATE OF SOUTH DAKOTA"))
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)

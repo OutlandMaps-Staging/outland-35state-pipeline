@@ -407,6 +407,13 @@ def validate_pmtiles(
         missing_layers = [l for l in req_layers if l not in present_layers]
         if missing_layers:
             res.fail(f"PMTiles metadata missing required vector_layers: {missing_layers}")
+        # W4L3-01 P0 regression guard: parcel archives MUST have Polygon geometry, NEVER Point centroids!
+        if "parcels" in req_layers:
+            for tsl in ((meta.get("tilestats") or {}).get("layers") or []):
+                if isinstance(tsl, dict) and tsl.get("layer") == "parcels":
+                    gtype = str(tsl.get("geometry") or "").strip().lower()
+                    if gtype and "polygon" not in gtype and int(tsl.get("count") or 0) > 0:
+                        res.fail(f"Parcels layer has non-Polygon geometry={tsl.get('geometry')!r} (W4L3-01 centroid bug!)")
 
     try:
         from pmtiles.reader import Reader, MmapSource, all_tiles

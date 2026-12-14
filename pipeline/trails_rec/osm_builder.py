@@ -66,6 +66,7 @@ from pipeline.trails_rec.common_trails import (
     is_horse_only_trailhead,
     load_nwps_wilderness_geoms,
     load_state_polygons_50,
+    load_strict_bike_ban_geoms,
     point_in_wilderness,
     r2_target_for_state,
     upload_to_state_r2,
@@ -83,7 +84,14 @@ DEFAULT_TIGER_STATE_ZIP: Path = (
 DEFAULT_NWPS_PARQUET: Path = (
     PROJECT_ROOT / "runs" / "scratch" / "nat_out" / "usfws" / "nwps_wilderness.parquet"
 )
+DEFAULT_PADUS_PARQUET: Path = (
+    PROJECT_ROOT / "runs" / "scratch" / "nat_out" / "padus" / "padus_4_1_fee.parquet"
+)
 DEFAULT_OSM_WORK_DIR: Path = PROJECT_ROOT / "runs" / "scratch" / "trails_osm_work"
+
+_RAW_OSM_NETWORK_CODES: frozenset[str] = frozenset({
+    "lwn", "rwn", "nwn", "iwn", "lcn", "rcn", "ncn", "icn", "lhn", "rhn", "nhn",
+})
 
 GEOFABRIK_STATE_SLUGS: dict[str, str] = {
     st: name.lower().replace(" ", "-") for st, name in STATE_NAMES.items()
@@ -438,6 +446,19 @@ _KNOWN_OHV_STATE_PARK_TOKENS: tuple[str, ...] = (
 )
 
 
+def is_osm_strict_no_bike_park_tags(tags: dict[str, str]) -> bool:
+    """Return True for OSM park polygons where bicycles are strictly prohibited on ALL unpaved trails
+    even if individual ways are mistagged `bicycle=designated` (e.g. ME Baxter SP incl. SFMA, ND TRNP)."""
+    boundary = _tag_low(tags, "boundary")
+    leisure = _tag_low(tags, "leisure")
+    if boundary not in ("protected_area", "national_park") and leisure not in ("park", "nature_reserve"):
+        return False
+    combined = " ".join(_tag_low(tags, k) for k in ("name", "official_name", "protect_title", "operator"))
+    if "baxter state park" in combined or "theodore roosevelt national park" in combined:
+        return True
+    return False
+
+
 def is_osm_non_ohv_state_park_tags(tags: dict[str, str]) -> bool:
     """Return True for OSM State Park polygons where general off-road OHV riding is banned (W3L3-04 / W3L2-03)."""
     if is_osm_wilderness_tags(tags) or is_osm_nps_tags(tags):
@@ -447,6 +468,8 @@ def is_osm_non_ohv_state_park_tags(tags: dict[str, str]) -> bool:
     if boundary not in ("protected_area", "national_park") and leisure not in ("park", "nature_reserve"):
         return False
     combined = " ".join(_tag_low(tags, k) for k in ("name", "official_name", "protect_title", "designation"))
+    if "worthington state forest" in combined or "baxter state park" in combined:
+        return True
     if "state park" not in combined:
         return False
     if any(ok in combined for ok in _KNOWN_OHV_STATE_PARK_TOKENS):
@@ -607,10 +630,16 @@ def classify_mtb_way(
             break
 
     name = _tag_raw(tags, "name") or _tag_raw(tags, "alt_name") or _tag_raw(tags, "ref")
+    raw_net = _tag_raw(tags, "network")
+    if raw_net.lower() in _RAW_OSM_NETWORK_CODES:
+        raw_net = ""
+    raw_rel_sys = (clean_str(rel_info.get("trailSystem")) if rel_info else None) or ""
+    if raw_rel_sys.lower() in _RAW_OSM_NETWORK_CODES:
+        raw_rel_sys = ""
     trail_system = (
-        (clean_str(rel_info.get("trailSystem")) if rel_info else None)
+        raw_rel_sys
         or _tag_raw(tags, "operator")
-        or _tag_raw(tags, "network")
+        or raw_net
         or ""
     )
     surface_clean = surface_raw if surface_raw else "unpaved"
@@ -806,7 +835,7 @@ def classify_ohv_way(
 
     surface_clean = surface_raw if surface_raw else "unpaved"
 
-    return {
+    props_out = {
         "name": name,
         "routeId": route_id,
         "routeType": route_type,
@@ -823,6 +852,33 @@ def classify_ohv_way(
         "stateCode": state_code.lower(),
         "permitNote": "Community-mapped (OSM) — verify official MVUM, permits & gate signage",
     }
+    return apply_state_ohv_props_legality(props_out, state_code)
+
+
+def apply_state_ohv_props_legality(props: dict[str, Any], state_code: str) -> dict[str, Any]:
+    """Enforce state-statutory vehicle-class rules on OSM OHV trails (W4L3-06 CT & NJ)."""
+    st = (state_code or "").strip().lower()
+    if st == "ct":
+        # Under C.G.S. § 14-387 / CT DEEP rules, ATVs are strictly illegal on CT State Forests;
+        # Pachaug Enduro & Thomaston Dam are motorcycle-only singletrack!
+        if props.get("vehicleClass") in ("atv_50", "utv_sxs", "all_vehicles"):
+            props = dict(props)
+            props["vehicleClass"] = "moto_singletrack"
+            props["routeType"] = "trail"
+            props["allowedVehicles"] = "Motorcycle Singletrack Only (No ATVs — CT Law)"
+            props["designation"] = "CT Motorcycle-Only Trail (OSM)"
+            props["permitNote"] = "CT State Forest / USACE Moto-Only — ATVs & 4-wheelers strictly illegal on CT public lands"
+    elif st == "nj":
+        # Under N.J.A.C. 7:2-3.4, ATVs & unplated dirt bikes are strictly illegal on NJ State Forests;
+        # Wharton SF / Pine Barrens sand roads are street-legal registered 4x4 ONLY!
+        if props.get("vehicleClass") != "highway_4x4":
+            props = dict(props)
+            props["vehicleClass"] = "highway_4x4"
+            props["routeType"] = "road"
+            props["allowedVehicles"] = "Street-Legal Licensed 4x4 Only (No ATVs/Dirt Bikes)"
+            props["designation"] = "NJ Street-Legal 4x4 Sand Road (N.J.A.C. 7:2-3.4)"
+            props["permitNote"] = "NJ Street-Legal Registered 4x4 ONLY — ATVs & unlicensed dirt bikes strictly prohibited (N.J.A.C. 7:2-3.4)"
+    return props
 
 
 def classify_poi_tags(tags: dict[str, str], state_code: str = "") -> dict[str, Any] | None:
@@ -887,7 +943,12 @@ def classify_poi_tags(tags: dict[str, str], state_code: str = "") -> dict[str, A
             or "mtb" in sport
             or any(k in name_low for k in ("mtb", "mountain bike", "bike trail", "singletrack"))
         )
-        if has_ohv_intent and not is_excluded_ohv_staging_poi(name):
+        if (
+            has_ohv_intent
+            and not is_excluded_ohv_staging_poi(name)
+            and not is_horse_only_trailhead(name)
+            and not (horse in YES_LIKE and atv not in YES_LIKE and ohv not in YES_LIKE and moto not in YES_LIKE and fourwd != "yes")
+        ):
             category = "ohv_staging"
             base_score = 62
         elif (
@@ -910,6 +971,9 @@ def classify_poi_tags(tags: dict[str, str], state_code: str = "") -> dict[str, A
         base_score = 60
         if not name or is_generic_unnamed_poi(name):
             return None
+        # W4L2-12: Reject hiking trails or buildings mistagged natural=hot_spring (e.g. LA "Hot spring hiking trails")
+        if re.search(r"\b(?:trail|trails|hiking|path|road|park|campground|motel|hotel|resort|spa|inn)\b", name_low):
+            return None
         if not desc:
             desc = "Natural hot spring — verify water temperature and public land access before entering."
     elif tourism == "camp_site":
@@ -925,6 +989,13 @@ def classify_poi_tags(tags: dict[str, str], state_code: str = "") -> dict[str, A
             return None
     elif tourism == "viewpoint":
         if not name or is_generic_unnamed_poi(name):
+            return None
+        # W4L2-13: Reject commercial radio/TV broadcast towers mistagged tourism=viewpoint
+        if _tag_low(tags, "man_made") in ("tower", "mast", "communications_tower", "water_tower"):
+            return None
+        if _tag_low(tags, "tower:type") in ("communication", "radio", "television", "broadcast"):
+            return None
+        if re.search(r"\b(?:radio|tv|television|broadcast|cell|antenna|transmitter)\s+tower\b|\b[wk][a-z]{2,4}[- ]?(?:am|fm|tv)\b", name_low):
             return None
         category = "overlook"
         base_score = 46
@@ -1074,7 +1145,7 @@ def extract_osm_from_pbf(pbf_path: Path, *, state_code: str = "") -> dict[str, A
                         rel_way_ids.add(m.ref)
         elif rtype in ("multipolygon", "boundary"):
             tags = {k: v for k, v in rel.tags}
-            is_w = is_osm_wilderness_tags(tags)
+            is_w = is_osm_wilderness_tags(tags) or is_osm_strict_no_bike_park_tags(tags)
             is_n = False if is_w else is_osm_nps_tags(tags)
             is_sp = False if (is_w or is_n) else is_osm_non_ohv_state_park_tags(tags)
             if is_w or is_n or is_sp:
@@ -1134,7 +1205,7 @@ def extract_osm_from_pbf(pbf_path: Path, *, state_code: str = "") -> dict[str, A
         if tags:
             # Standalone closed-way Wilderness or NPS polygon
             if w.is_closed() and len(w.nodes) >= 4:
-                if is_osm_wilderness_tags(tags):
+                if is_osm_wilderness_tags(tags) or is_osm_strict_no_bike_park_tags(tags):
                     refs = _get_refs()
                     wilderness_closed_ways.append(refs)
                     for nid in refs:
@@ -1705,6 +1776,14 @@ def build_state_osm_pack(
                 is_ohv=True,
             )
         ]
+    mtb_features = [
+        f for f in mtb_features
+        if not is_excluded_mtb_trail(
+            str(f["properties"].get("name") or ""),
+            str(f["properties"].get("trailSystem") or ""),
+            is_bike_managed=(f["properties"].get("difficulty", "unrated") != "unrated"),
+        )
+    ]
     ohv_features = [
         f for f in ohv_features
         if not is_excluded_ohv_trail(
@@ -1713,6 +1792,26 @@ def build_state_osm_pack(
             trail_system=str(f["properties"].get("trailSystem") or ""),
         )
     ]
+    # W4L2-09: Drop KY Turkey Bay OHV Area motorized trails & Wranglers horse trails from mtb_trails
+    if st == "ky":
+        filtered_ky_mtb = []
+        for f in mtb_features:
+            sb = shape(f["geometry"]).bounds
+            if sb[1] >= 36.71 and sb[3] <= 36.81 and sb[0] >= -88.12 and sb[2] <= -88.005:
+                continue
+            filtered_ky_mtb.append(f)
+        mtb_features = filtered_ky_mtb
+    # W4L3-06: Drop Worthington SF / Delaware Water Gap OHV leaks in NW NJ & apply state OHV legality
+    if st == "nj":
+        filtered_nj = []
+        for f in ohv_features:
+            sb = shape(f["geometry"]).bounds
+            if sb[1] >= 40.95 and sb[2] <= -74.82:
+                continue
+            filtered_nj.append(f)
+        ohv_features = filtered_nj
+    for f in ohv_features:
+        f["properties"] = apply_state_ohv_props_legality(f["properties"], st)
 
     # Stamp stateCode cleanly on every feature copy
     for f in mtb_features:
@@ -2198,11 +2297,13 @@ def main(argv: list[str] | None = None) -> int:
     work_dir = Path(args.work_dir)
     work_dir.mkdir(parents=True, exist_ok=True)
 
-    print("[OSM] Loading 50-state TIGER polygons & NWPS Wilderness mask...", flush=True)
+    print("[OSM] Loading 50-state TIGER polygons, NWPS Wilderness & strict bike-ban park masks...", flush=True)
     state_polys = load_state_polygons_50(DEFAULT_TIGER_STATE_ZIP, scratch_dir=work_dir / "tiger_tmp")
     nwps_geoms, _ = load_nwps_wilderness_geoms(DEFAULT_NWPS_PARQUET)
+    ban_geoms, _ = load_strict_bike_ban_geoms(DEFAULT_PADUS_PARQUET)
+    nwps_geoms = nwps_geoms + ban_geoms
     print(
-        f"[OSM] Loaded {len(state_polys)} states & {len(nwps_geoms)} NWPS Wilderness polygons "
+        f"[OSM] Loaded {len(state_polys)} states, {len(nwps_geoms)} Wilderness + strict bike-ban polygons "
         f"(free={get_free_disk_gb(PROJECT_ROOT):.1f} GiB)",
         flush=True,
     )

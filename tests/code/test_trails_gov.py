@@ -636,6 +636,73 @@ class TestTrailsGovETL(unittest.TestCase):
         self.assertEqual(len(deduped), 1)
         self.assertEqual(deduped[0]["properties"]["accessType"], "public_fee")
 
+    def test_wave4_mtb_ohv_poi_hardening_and_curated_coords(self) -> None:
+        from pipeline.trails_rec.common_trails import sanitize_trail_text
+
+        line_geom = {"type": "LineString", "coordinates": [[-81.70, 34.48], [-81.68, 34.50]]}
+
+        # W4L3-02 / W4L1-06 / W4L2-04: Hard-exclude ME AT/WMNF/ITS, SC Foothills/Chattooga/Willis Knob,
+        # MO Chadwick motorized, KY Turkey Bay motorized, LA Foot/Nature/Horse trails from mtb_trails
+        for bad_nm, st, moto in (
+            ("MAHOOSUC", "me", False),
+            ("ALBANY MOUNTAIN", "me", False),
+            ("International Appalachian Trail", "me", False),
+            ("Snowmobile ITS 82", "me", False),
+            ("FOOTHILLS", "sc", False),
+            ("CHATTOOGA RIVER TRAIL", "sc", False),
+            ("WILLIS KNOB HORSE TRAIL", "sc", False),
+            ("CHADWICK 106", "mo", True),
+            ("SALINE BAYOU FOOT TRAIL", "la", False),
+            ("STUART LAKE NATURE TRAIL", "la", False),
+            ("GUM SPRINGS HORSE TRAIL", "la", False),
+            ("Narragansett Trail", "ri", False),
+        ):
+            feat = {
+                "type": "Feature",
+                "geometry": line_geom,
+                "properties": {
+                    "TRAIL_NAME": bad_nm,
+                    "TRAIL_TYPE": "TERRA",
+                    "BICYCLE_MANAGED": "01/01-12/31",
+                    "TERRA_MOTORIZED": "Y" if moto else "N",
+                    "SEGMENT_LENGTH": 2.5,
+                },
+            }
+            self.assertIsNone(normalize_usfs_mtb_feature(feat, state_code=st), f"Should exclude Gov MTB: {bad_nm}")
+
+        # W4L2-04: KY Turkey Bay OHV bbox hard-excluded from mtb_trails even if TERRA_MOTORIZED='N'
+        tb_feat = {
+            "type": "Feature",
+            "geometry": {"type": "LineString", "coordinates": [[-88.07, 36.75], [-88.05, 36.77]]},
+            "properties": {"TRAIL_NAME": "3204", "TRAIL_TYPE": "TERRA", "BICYCLE_MANAGED": "01/01-12/31", "SEGMENT_LENGTH": 1.2},
+        }
+        self.assertIsNone(normalize_usfs_mtb_feature(tb_feat, state_code="ky"))
+
+        # W4L1-10 / W4L2-10 / W4L3-09: Unbalanced parens fixed; Saylorville/boat landings/Ranger Districts/MS Rattle Snake Bay blocked from OHV_STAGING
+        self.assertEqual(sanitize_trail_text("Sutton Bluff Atv 11 Th (Ohv Staging Area"), "Sutton Bluff Atv 11 Th (Ohv Staging Area)")
+        for bad_ohv_site in ("Lake View Recreation Area", "CHERRY GLEN CAMPGROUND", "WATER VALLEY LANDING", "Enoree Ranger District", "Francis Marion National Forest"):
+            r_site = normalize_usfs_rec_site(
+                {"type": "Feature", "geometry": {"type": "Point", "coordinates": [-93.7, 41.7]}, "properties": {"RECAREA_NAME": bad_ohv_site, "MARKERACTIVITY": "OHV Riding"}},
+                state_code="ia",
+            )
+            if r_site is not None:
+                self.assertNotEqual(r_site["properties"]["category"], "ohv_staging")
+        self.assertIsNone(
+            normalize_usfs_rec_site(
+                {"type": "Feature", "geometry": {"type": "Point", "coordinates": [-88.92417, 31.16530]}, "properties": {"RECAREA_NAME": "Rattle Snake Bay", "SITE_TYPE": "OHV STAGING"}},
+                state_code="ms",
+            )
+        )
+
+        # W4L3-09 / W4L3-12: Exact curated coordinates for SC Enoree, SC FATS, CT Rockland Preserve
+        curated = load_curated_ohv_destinations(DEFAULT_OHV_DIRECTORY_PATH)
+        sc_enoree = [f for f in curated["sc"] if "enoree" in f["properties"]["name"].lower()]
+        sc_fats = [f for f in curated["sc"] if "fats" in f["properties"]["name"].lower()]
+        ct_rock = [f for f in curated["ct"] if "rockland" in f["properties"]["name"].lower()]
+        self.assertAlmostEqual(sc_enoree[0]["geometry"]["coordinates"][1], 34.48259, places=3)
+        self.assertAlmostEqual(sc_fats[0]["geometry"]["coordinates"][1], 33.60795, places=3)
+        self.assertAlmostEqual(ct_rock[0]["geometry"]["coordinates"][1], 41.4250, places=3)
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -570,6 +570,9 @@ async def _harvest_state_parcels(
             shp = shape(geom)
             if shp.is_empty:
                 return False
+            # W4L3-01 P0 guard: Parcel boundaries MUST be Polygon/MultiPolygon — NEVER Point centroids!
+            if shp.geom_type not in ("Polygon", "MultiPolygon"):
+                return False
             if clip_shp is not None and not shp.intersects(clip_shp):
                 return False
         except Exception:
@@ -645,6 +648,7 @@ async def _harvest_state_parcels(
                         feat_iter = iter_vector_features_4326(
                             local_bulk,
                             scratch_dir=work_dir,
+                            prefer_geometry="Polygon",
                             bbox_4326=clip_bbox,
                             columns=relevant_cols,
                             max_features=rem_limit,

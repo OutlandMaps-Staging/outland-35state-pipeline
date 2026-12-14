@@ -44,22 +44,25 @@ AGENCY_MAP: dict[str, str] = {
     "USFS": "USFS", "FS": "USFS", "FOREST SERVICE": "USFS", "USDA FOREST SERVICE": "USFS",
     "BLM": "BLM", "BUREAU OF LAND MANAGEMENT": "BLM",
     "NPS": "NPS", "NATIONAL PARK": "NPS", "NATIONAL PARK SERVICE": "NPS",
-    "FWS": "USFWS", "USFWS": "USFWS", "FISH AND WILDLIFE": "USFWS",
+    "USPARKSERV": "NPS", "US PARK SERVICE": "NPS", "U.S. NATIONAL PARK SERVICE": "NPS",
+    "FWS": "USFWS", "USFWS": "USFWS", "USFW": "USFWS", "FISH AND WILDLIFE": "USFWS",
     "U.S. FISH AND WILDLIFE SERVICE": "USFWS",
+    "USDEPTOFAG": "USFS", "USDA": "USFS", "US DEPT OF AGRICULTURE": "USFS",
     "DOD": "DOD", "MIL": "DOD", "MILITARY": "DOD", "ARMY": "DOD", "AIR FORCE": "DOD",
     "NAVY": "DOD", "DOE": "DOD",
     "USACE": "USACE", "CORPS OF ENGINEERS": "USACE", "ARMY CORPS OF ENGINEERS": "USACE",
+    "SERC": "FED", "SMITHSONIAN": "FED", "ARS": "FED", "OTHF": "FED",
     "BIA": "TRIBAL", "TRIB": "TRIBAL", "TRIBAL": "TRIBAL", "INDIAN": "TRIBAL", "NATIVE": "TRIBAL",
     "BOR": "USBR", "USBR": "USBR", "RECLAMATION": "USBR", "BUREAU OF RECLAMATION": "USBR",
     "ST": "STATE", "STAT": "STATE", "STATE": "STATE", "ASLD": "STATE", "TRUST": "STATE",
-    "SDNR": "STATE", "SFW": "STATE", "SPRK": "STATE", "SPR": "STATE", "SLB": "STATE",
+    "SDNR": "STATE", "SFW": "STATE", "SPRK": "SPR", "SPR": "SPR", "SLB": "STATE",
     "SDOL": "STATE", "SDOT": "STATE", "OTHS": "STATE", "STATE OF HAWAII": "STATE",
     "DNRUPLANDS": "WADNR", "DNRAQUATICS": "WADNR", "WASHINGTON DNR": "WADNR",
     "DLNR": "DLNR", "DLNR_DOFAW": "DLNR", "DOFAW": "DLNR", "SOFHDLNR": "DLNR",
     "SOFH DLNR": "DLNR", "SOFHDLNRLANDDIV": "DLNR", "SOFH DLNR LAND DIV": "DLNR",
     "DHHL": "DHHL", "HAWAIIAN HOME LANDS": "DHHL", "DEPT OF HAWAIIAN HOME LANDS": "DHHL",
     "TVA": "TVA", "TENNESSEE VALLEY AUTHORITY": "TVA",
-    "LOCAL": "LOCAL", "LG": "LOCAL", "LOC": "LOCAL", "COUNTY": "LOCAL",
+    "LOCAL": "LOCAL", "LG": "LOCAL", "LOC": "LOCAL", "COUNTY": "LOCAL", "SDC": "LOCAL",
     "CNTY": "LOCAL", "CITY": "LOCAL", "REG": "LOCAL", "MUNI": "LOCAL",
     "DIST": "LOCAL", "UNKL": "LOCAL", "COUNTYOFKAUAI": "LOCAL",
 }
@@ -72,6 +75,7 @@ _AGENCY_PATTERNS = [
 PRIVATE_CODES: frozenset[str] = frozenset({
     "PVT", "PRI", "PRIVATE", "UND", "UNKNOWN", "UNK", "",
     "NGO", "TNC", "PVT_NGO", "JNT", "RWD", "OTHER",
+    "GIRLSCOUTCOUNCIL", "DUCKSUNLIMITED", "FEDEASEM", "SPLIT", "AMERICASKESWICK",
     "USPOSTALSERVICE", "USPS", "ROAD", "HART", "NORTHSHOREVISTAS",
 })
 _PRIVATE_OWNER_TOKENS: tuple[str, ...] = (
@@ -696,11 +700,37 @@ def normalize_public_land_feature(
         )
         or f"{state_name} {code} Land"
     )
-    # W3L3-03 / W3L1-04 guard: National Forests misclassified as STATE/PUBLIC/FEDERAL/OTHF/LOCAL -> USFS
-    if code in ("STATE", "PUBLIC", "FEDERAL", "OTHF", "OTHS", "LOCAL") and re.search(
+    # W4L3-04: Strip ArcGIS XML blobs & pure 9-12 digit parcel account IDs leaking into unitName
+    if "<arcgis" in unit.lower() or "arrayofpropertyset" in unit.lower() or re.fullmatch(r"\d{8,14}", unit.strip()):
+        alt_u = clean_str(get_prop_ci(p, "Loc_Nm", "NAME", "SITE_NAME", "PROP_NAME"))
+        if alt_u and "<arcgis" not in alt_u.lower() and not re.fullmatch(r"\d{8,14}", alt_u.strip()):
+            unit = alt_u
+        else:
+            unit = f"{state_name} {code} Land"
+    # Fix upstream PAD-US typo "Oaha" -> "Oahe"
+    unit = re.sub(r"\bOaha\b", "Oahe", unit)
+    # W3L3-03 / W3L1-04 / W4L2-02 guard: National Forests misclassified as STATE/PUBLIC/FEDERAL/OTHF/LOCAL -> USFS
+    if code in ("STATE", "PUBLIC", "FEDERAL", "OTHF", "OTHS", "LOCAL", "FED", "SCDNR", "KDFWR") and re.search(
         r"\bnational\s+forest\b", unit, re.IGNORECASE
     ):
         code = "USFS"
+    # W4L3-04: Baxter State Park & MD/state parks classified as wildlife/trust -> SPR
+    des_tp = (clean_str(get_prop_ci(p, "Des_Tp", "DESIG", "DESIGNATION")) or "").upper()
+    if re.search(r"\bbaxter\s+state\s+park\b", unit, re.IGNORECASE):
+        code = "SPR"
+    elif code in ("MDDNR", "MEBPL", "STATE") and (des_tp == "SP" or re.search(r"\bstate\s+park\b", unit, re.IGNORECASE)):
+        code = "SPR"
+    # W4L1-01 / W4L2-01: USACE civil-works reservoirs misclassified as DOD -> USACE
+    if code == "DOD" and re.search(
+        r"\b(?:recreation\s+area|public\s+use\s+area|reservoir|lake|dam|lock\s+and\s+dam|rv\s+recreation)\b",
+        unit,
+        re.IGNORECASE,
+    ) and not re.search(
+        r"\b(?:fort|base|afb|air\s+force|arsenal|proving\s+ground|depot|range|camp|naval|navy|ammunition|missile|marine\s+corps|armory|guard|radar|test\s+site)\b",
+        unit,
+        re.IGNORECASE,
+    ):
+        code = "USACE"
     return {
         "type": "Feature",
         "geometry": geom,
@@ -721,7 +751,7 @@ def normalize_gmu_feature(
     raw_num = clean_str(
         get_prop_ci(
             p,
-            "SUBLABEL", "UNITSUB", "ZONE_NAM", "ZONE_LTR", "DMZ", "DISTRICT_N",
+            "SUBLABEL", "UNITSUB", "ZONE_NAM", "ZONE_LTR", "DMZ", "DEERMU", "AREA_ID", "DISTRICT_N",
             "DEERMANAGEMENTUNIT", "BOUNDARY", "IDENTIFIER", "UNITNAME",
             "GISDB_DIR", "COUNTY_NAME", "COUNTY",
             "GMU", "WMU", "WMU_ID", "DMU", "WMD", "UNIT", "UNIT_ID", "ZONE", "ZONE_ID",

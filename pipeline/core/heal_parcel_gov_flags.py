@@ -74,6 +74,9 @@ VERIFIED_PUB_AGENCIES: frozenset[str] = frozenset({
     "DLNR", "DHHL", "STATE", "STATE_PARK", "SPR", "MDNR", "WGFD", "WADNR", "WDFW",
     "PADCNR", "PGC", "AZGFD", "NDOW", "GADNR", "TPWD", "NYSDEC", "MNDNR", "MASSWILDLIFE",
     "WMA", "DNR", "FWP", "IDFG", "WDNR", "VDWR", "FWC", "ODFW", "CPW", "UDWR", "NMDGF",
+    "SDGFP", "NDGF", "NDTRUST", "NDFS", "NDPRD", "IADNR", "CTDEEP", "MEBPL", "MDIFW",
+    "NJDEP", "DNREC", "MDDNR", "INDNR", "MDWFP", "NGPC", "NEBELF", "KDWP", "MDC", "MODNR",
+    "KDFWR", "KYDF", "KYPARKS", "KNP", "LDWF", "ODWC", "SCDNR", "RIDEM", "IDNR",
     "LOCAL", "COUNTY", "MUNI", "CITY", "PARKS",
 })
 
@@ -81,6 +84,9 @@ HIGH_PRIORITY_AGENCIES: frozenset[str] = frozenset({
     "NPS", "USFWS", "USFS", "BLM", "USBR", "DOD", "USACE", "FED", "TVA",
     "DLNR", "DHHL", "SPR", "STATE_PARK", "MDNR", "WGFD", "WADNR", "WDFW",
     "PADCNR", "PGC", "WDNR", "AZGFD", "NDOW", "WMA", "DNR",
+    "SDGFP", "NDGF", "NDTRUST", "NDFS", "NDPRD", "IADNR", "CTDEEP", "MEBPL", "MDIFW",
+    "NJDEP", "DNREC", "MDDNR", "INDNR", "MDWFP", "NGPC", "NEBELF", "KDWP", "MDC", "MODNR",
+    "KDFWR", "KYDF", "KYPARKS", "KNP", "LDWF", "ODWC", "SCDNR", "RIDEM", "IDNR",
 })
 
 AGENCY_DISPLAY_NAMES: dict[str, str] = {
@@ -103,6 +109,31 @@ AGENCY_DISPLAY_NAMES: dict[str, str] = {
     "PGC": "Pennsylvania Game Commission",
     "AZGFD": "Arizona Game & Fish Dept.",
     "NDOW": "Nevada Dept. of Wildlife",
+    "SDGFP": "South Dakota Game, Fish & Parks",
+    "NDGF": "North Dakota Game & Fish",
+    "NDTRUST": "North Dakota State Trust Land",
+    "NDFS": "North Dakota Forest Service",
+    "NDPRD": "North Dakota Parks & Recreation",
+    "IADNR": "Iowa DNR",
+    "CTDEEP": "Connecticut DEEP",
+    "MEBPL": "Maine Bureau of Parks & Lands",
+    "MDIFW": "Maine Dept. of Inland Fisheries & Wildlife",
+    "NJDEP": "New Jersey DEP",
+    "DNREC": "Delaware DNREC",
+    "MDDNR": "Maryland DNR",
+    "INDNR": "Indiana DNR",
+    "MDWFP": "Mississippi DWFP",
+    "NGPC": "Nebraska Game & Parks",
+    "NEBELF": "Nebraska School Trust (BELF)",
+    "KDWP": "Kansas Dept. of Wildlife & Parks",
+    "MDC": "Missouri Dept. of Conservation",
+    "MODNR": "Missouri DNR",
+    "KDFWR": "Kentucky DFWR",
+    "LDWF": "Louisiana DWF",
+    "ODWC": "Oklahoma DWC",
+    "SCDNR": "South Carolina DNR",
+    "RIDEM": "Rhode Island DEM",
+    "IDNR": "Illinois DNR",
     "SPR": "State Parks & Recreation",
     "STATE_PARK": "State Park",
     "WGFD": "Wyoming Game & Fish Dept.",
@@ -137,7 +168,7 @@ AZ_COUNTY_MAP: dict[str, str] = {
 # isGov=true even along public-land boundary slivers where spatial overlap < threshold.
 EXPLICIT_UNAMBIGUOUS_GOV_RE = re.compile(
     r"^(?:"
-    r"U\.?\s*S\.?\s*(?:A\.?|GOVERNMENT|GOVT\.?|FOREST\s+SERVICE|"
+    r"U\.?\s*S\.?\s*(?:A\.?(?:/DEPT\.?\s*OF\s+INT.*)?|GOVERNMENT|GOVT\.?|FOREST\s+SERVICE|"
     r"DEPARTMENT\s+OF\s+(?:AGRICULTURE|THE\s+INTERIOR|DEFENSE)|"
     r"DEPT\.?\s+OF\s+(?:AGRICULTURE|THE\s+INTERIOR|DEFENSE)|"
     r"FISH\s*(?:&|AND)\s*WILDLIFE(?:\s+SERVICE)?|"
@@ -147,11 +178,13 @@ EXPLICIT_UNAMBIGUOUS_GOV_RE = re.compile(
     r"USDA\s+FOREST\s+SERVICE|"
     r"BUREAU\s+OF\s+(?:LAND\s+MANAGEMENT|RECLAMATION)|"
     r"NATIONAL\s+PARK\s+SERVICE|"
-    r"STATE\s+OF\s+(?:WISCONSIN|ARIZONA|NEVADA|WASHINGTON|PENNSYLVANIA|MASSACHUSETTS|MICHIGAN|WYOMING|HAWAII)"
-    r"(?:\s+(?:DNR|DCNR|DEPT\.?.*|DEPARTMENT.*|BOARD.*|LAND.*|PARKS.*|FOREST.*|GAME.*|WILDLIFE.*|TRUST.*|NATURAL\s+RESOURCES.*))?|"
-    r"COMMONWEALTH\s+OF\s+(?:PENNSYLVANIA|MASSACHUSETTS)"
+    r"STATE\s+OF\s+(?:WISCONSIN|ARIZONA|NEVADA|WASHINGTON|PENNSYLVANIA|MASSACHUSETTS|MICHIGAN|WYOMING|HAWAII|"
+    r"SOUTH\s+DAKOTA|NORTH\s+DAKOTA|NEBRASKA|KANSAS|IOWA|MISSOURI|ILLINOIS|INDIANA|KENTUCKY|LOUISIANA|"
+    r"MISSISSIPPI|OKLAHOMA|SOUTH\s+CAROLINA|MARYLAND|DELAWARE|NEW\s+JERSEY|CONNECTICUT|RHODE\s+ISLAND|MAINE)"
+    r"(?:\s+(?:DNR|DCNR|DEEP|DEP|DEM|DNREC|DEPT\.?.*|DEPARTMENT.*|BOARD.*|LAND.*|PARKS.*|FOREST.*|GAME.*|WILDLIFE.*|TRUST.*|NATURAL\s+RESOURCES.*))?|"
+    r"COMMONWEALTH\s+OF\s+(?:PENNSYLVANIA|MASSACHUSETTS|KENTUCKY|VIRGINIA)"
     r"(?:\s+(?:DCNR|DEPT\.?.*|DEPARTMENT.*|GAME.*|FISH.*|PARKS.*|FOREST.*|CONSERVATION.*))?|"
-    r"(?:WISCONSIN|MICHIGAN|WASHINGTON)\s+(?:DNR|DEPT\.?\s+OF\s+NATURAL\s+RESOURCES|DEPARTMENT\s+OF\s+NATURAL\s+RESOURCES)|"
+    r"(?:WISCONSIN|MICHIGAN|WASHINGTON|IOWA|INDIANA|ILLINOIS|MARYLAND|SOUTH\s+CAROLINA)\s+(?:DNR|DEPT\.?\s+OF\s+NATURAL\s+RESOURCES|DEPARTMENT\s+OF\s+NATURAL\s+RESOURCES)|"
     r"BOARD\s+OF\s+COMMISSIONERS\s+OF\s+PUBLIC\s+LANDS|"
     r"ARIZONA\s+STATE\s+LAND\s+DEPARTMENT|"
     r"PENNSYLVANIA\s+(?:GAME\s+COMMISSION|DCNR|FISH\s*(?:&|AND)\s*BOAT\s+COMMISSION)"
@@ -792,6 +825,7 @@ def _rewrite_parcels_layer(
     default_owner: str = "",
     flip_explicit_gov: bool = False,
     clean_az: bool = False,
+    fix_dup_pids: bool = False,
 ) -> tuple[bytes, int, list[str]]:
     """Rewrite ONLY `isGov`, `ownerName` (and `countyName` under `clean_az`) on matched features.
     Returns `(new_layer_bytes, modified_feature_count, sample_new_owners)`."""
@@ -849,6 +883,11 @@ def _rewrite_parcels_layer(
         keys.append("ownerName")
     k_isgov = key_idx["isGov"]
     k_owner = key_idx["ownerName"]
+    k_pid = key_idx.get("parcelId")
+    if fix_dup_pids and k_pid is None:
+        key_idx["parcelId"] = len(keys)
+        keys.append("parcelId")
+        k_pid = key_idx["parcelId"]
     k_county = key_idx.get("countyName")
     if clean_az and k_county is None:
         key_idx["countyName"] = len(keys)
@@ -1013,7 +1052,19 @@ def _rewrite_parcels_layer(
                 if APN_ONLY_OWNER_RE.match(raw_own):
                     clean_priv_owner = "Private Landowner"
 
-        if new_owner is None and new_county is None and clean_priv_owner is None:
+        # Optional SD duplicate batch-counter parcelId repair (W4L1-04):
+        # Derive deterministic cross-zoom/cross-tile unique parcelId from bbox + situs + acres
+        new_pid: str | None = None
+        if fix_dup_pids:
+            raw_pid = str(props.get("parcelId") or "").strip()
+            st_u = state_code.upper()
+            if not raw_pid or PLACEHOLDER_PID_RE.match(raw_pid) or re.fullmatch(rf"{st_u}-\d+", raw_pid, re.IGNORECASE):
+                bb_str = str(props.get("bbox") or "").strip()
+                seed_str = f"{bb_str}|{props.get('situsAddress') or ''}|{props.get('acres') or ''}" if bb_str else geom_raw.hex()[:64]
+                h12 = hashlib.blake2b(seed_str.encode("utf-8"), digest_size=6).hexdigest().upper()
+                new_pid = f"{st_u}-{h12}"
+
+        if new_owner is None and new_county is None and clean_priv_owner is None and new_pid is None:
             new_features.append(feat)
             continue
 
@@ -1023,11 +1074,13 @@ def _rewrite_parcels_layer(
             v_true_idx = get_val_idx_bytes(MVT_BOOL_TRUE_BYTES)
         v_owner_idx = get_val_idx_bytes(_encode_mvt_value(final_owner)) if final_owner is not None else None
         v_county_idx = get_val_idx_bytes(_encode_mvt_value(new_county)) if new_county is not None else None
+        v_pid_idx = get_val_idx_bytes(_encode_mvt_value(new_pid)) if new_pid is not None else None
 
         new_tags: list[int] = []
         saw_isgov = False
         saw_owner = False
         saw_county = False
+        saw_pid = False
         for ti in range(0, len(old_tag_ints) - 1, 2):
             ki, vi = old_tag_ints[ti], old_tag_ints[ti + 1]
             if set_gov_true and ki == k_isgov:
@@ -1039,6 +1092,9 @@ def _rewrite_parcels_layer(
             elif v_county_idx is not None and k_county is not None and ki == k_county:
                 new_tags.extend((k_county, v_county_idx))
                 saw_county = True
+            elif v_pid_idx is not None and k_pid is not None and ki == k_pid:
+                new_tags.extend((k_pid, v_pid_idx))
+                saw_pid = True
             else:
                 new_tags.extend((ki, vi))
         if set_gov_true and not saw_isgov:
@@ -1047,6 +1103,8 @@ def _rewrite_parcels_layer(
             new_tags.extend((k_owner, v_owner_idx))
         if v_county_idx is not None and k_county is not None and not saw_county:
             new_tags.extend((k_county, v_county_idx))
+        if v_pid_idx is not None and k_pid is not None and not saw_pid:
+            new_tags.extend((k_pid, v_pid_idx))
 
         nf = bytearray()
         if fid_bytes:
@@ -1095,6 +1153,7 @@ def _rewrite_tile_chunk(args):
         default_owner,
         flip_explicit_gov,
         clean_az,
+        fix_dup_pids,
     ) = args
 
     pub_cache = {}
@@ -1194,6 +1253,7 @@ def _rewrite_tile_chunk(args):
                             default_owner=default_owner,
                             flip_explicit_gov=flip_explicit_gov,
                             clean_az=clean_az,
+                            fix_dup_pids=fix_dup_pids,
                         )
                         if fl > 0:
                             out.extend(_pb_bytes(3, rew))
@@ -1431,6 +1491,7 @@ def heal_state(
     default_owner: str = "",
     flip_explicit_gov: bool = False,
     clean_az: bool = False,
+    fix_dup_pids: bool = False,
     analyze_only: bool = False,
     upload: bool = False,
     spot_checks: list[tuple[str, float, float, bool]] = (),
@@ -1638,7 +1699,7 @@ def heal_state(
             rw_chunks.append((
                 ch, is_gzip, st, flip_map, needed_pub, pub_max_z,
                 ov_strict, ov_rep, force_all_gov, default_owner,
-                flip_explicit_gov, clean_az,
+                flip_explicit_gov, clean_az, fix_dup_pids,
             ))
 
         batch_out: list[tuple[int, bytes]] = []
@@ -1702,6 +1763,9 @@ def heal_state(
                         elif clean_az and attr.get("attribute") == "countyName":
                             attr["values"] = sorted(set(AZ_COUNTY_MAP.values()))
                             attr["count"] = len(AZ_COUNTY_MAP)
+                        elif fix_dup_pids and attr.get("attribute") == "parcelId":
+                            attr["count"] = int(tsl.get("count") or 1000)
+                            attr["values"] = []
 
         new_header = {
             "tile_type": TileType.MVT,
@@ -1801,6 +1865,7 @@ def main():
     ap.add_argument("--default-owner", default="")
     ap.add_argument("--flip-explicit-gov", action="store_true", help="Flip strictly unambiguous federal/state government owners (e.g. US GOVERNMENT, STATE OF WISCONSIN) even on boundary slivers")
     ap.add_argument("--clean-az", action="store_true", help="Decode AZ numeric countyName (1..15) and rewrite raw APN private ownerName to 'Private Landowner'")
+    ap.add_argument("--fix-dup-pids", action="store_true", help="Replace broken batch-counter duplicate parcelIds (e.g. SD-0, SD-7166) with deterministic bbox-hashed unique parcelIds")
     ap.add_argument("--analyze-only", action="store_true")
     ap.add_argument("--upload", action="store_true")
     ap.add_argument("--cleanup", action="store_true", help="Delete work_dir after successful upload+verify")
@@ -1853,6 +1918,7 @@ def main():
         default_owner=args.default_owner,
         flip_explicit_gov=args.flip_explicit_gov,
         clean_az=args.clean_az,
+        fix_dup_pids=args.fix_dup_pids,
         analyze_only=args.analyze_only,
         upload=args.upload,
         spot_checks=spot_map.get(args.state, []),

@@ -82,6 +82,7 @@ from pipeline.trails_rec.common_trails import (
     is_horse_only_trailhead,
     load_nwps_wilderness_geoms,
     load_state_polygons_50,
+    load_strict_bike_ban_geoms,
     sanitize_trail_text,
     upload_to_state_r2,
     write_state_stats_json,
@@ -463,6 +464,11 @@ def normalize_usfs_mtb_feature(
         shp = geom_shp if geom_shp is not None else shape(feat["geometry"])
     except Exception:
         return None
+    # W4L2-04: Hard-exclude KY Land Between the Lakes Turkey Bay OHV Area motorized trails from mtb_trails
+    if state_code.lower() == "ky":
+        sb = shp.bounds
+        if sb[2] >= -88.11 and sb[0] <= -88.01 and sb[3] >= 36.71 and sb[1] <= 36.81:
+            return None
     clipped = clip_out_wilderness_line(shp, list(wilderness_geoms), wilderness_tree)
     if clipped is None:
         return None
@@ -669,6 +675,11 @@ def normalize_usfs_ohv_feature(
         shp = geom_shp if geom_shp is not None else shape(feat["geometry"])
     except Exception:
         return None
+    # W4L2-04: Hard-exclude KY Land Between the Lakes Turkey Bay OHV Area motorized trails from mtb_trails
+    if state_code.lower() == "ky":
+        sb = shp.bounds
+        if sb[2] >= -88.11 and sb[0] <= -88.01 and sb[3] >= 36.71 and sb[1] <= 36.81:
+            return None
     clipped = clip_out_wilderness_line(shp, list(wilderness_geoms), wilderness_tree)
     if clipped is None:
         return None
@@ -1112,7 +1123,10 @@ def normalize_usfs_rec_site(feat: dict[str, Any], *, state_code: str) -> dict[st
 
     if any(k in site_type for k in ("ADMINISTRATIVE", "OFFICE", "VISITOR CENTER", "INTERPRETIVE")):
         return None
-    if re.search(r"\b(?:ranger\s+district(?:\s+office)?|district\s+(?:office|ranger)|supervisor'?s?\s+office|visitor\s+center|headquarters|administrative\s+site)\b", name, re.IGNORECASE):
+    if re.search(r"\b(?:ranger\s+district(?:\s+office)?|district\s+(?:office|ranger)|supervisor'?s?\s+office|visitor\s+center|headquarters|administrative\s+site)\b|\bdistrict\s*$|\bnational\s+forest\s*$", name, re.IGNORECASE):
+        return None
+    # W4L2-10: Reject mislocated MS Rattle Snake Bay downtown Beaumont town-hall coordinate
+    if state_code.lower() == "ms" and "rattle" in name.lower() and "bay" in name.lower() and (31.160 <= lat <= 31.175 and -88.932 <= lon <= -88.918):
         return None
 
     if ("OHV STAGING" in site_type or "OHV" in site_type or ("TRAILHEAD" in site_type and any(k in acts for k in ("OHV", "ATV", "MOTORCYCLE", "4WD")))) and not is_excluded_ohv_staging_poi(name, site_type):
@@ -1468,6 +1482,9 @@ def parse_ridb_zip_to_destinations(ridb_zip: Path, state_polys: dict[str, dict[s
                     # Drop administrative Ranger District offices, Visitor Centers & generic multi-city area wrappers
                     if is_excluded_ohv_staging_poi(name, ftype) and not any(k in nm_up for k in ("CAMPGROUND", "TRAILHEAD", "OVERLOOK", "LOOKOUT", "WATERFALL")):
                         continue
+                    # W4L2-10: Reject mislocated MS Rattle Snake Bay downtown Beaumont coordinate
+                    if st == "ms" and "rattle" in nm_up.lower() and "bay" in nm_up.lower() and (31.160 <= lat <= 31.175 and -88.932 <= lon <= -88.918):
+                        continue
 
                     acts = fac_acts.get(fid, set())
                     acts_blob = " ".join(acts)
@@ -1746,7 +1763,9 @@ def prepare_national_gov_cache(
     state_polys = load_state_polygons_50(cb_zip, scratch_dir=cache_dir)
     nwps_pq = nat_out_dir / "usfws" / "nwps_wilderness.parquet"
     w_geoms, w_tree = load_nwps_wilderness_geoms(nwps_pq)
-    print(f"[gov_cache] loaded {len(state_polys)} state polygons & {len(w_geoms)} NWPS Wilderness polygons", flush=True)
+    padus_pq = nat_out_dir / "padus" / "padus_4_1_fee.parquet"
+    ban_geoms, ban_tree = load_strict_bike_ban_geoms(padus_pq)
+    print(f"[gov_cache] loaded {len(state_polys)} state polygons, {len(w_geoms)} NWPS Wilderness & {len(ban_geoms)} strict bike-ban park polygons", flush=True)
 
     # Spatial index for fast 50-state assignment (prepared GEOS polygons = ~100x faster!)
     st_codes = sorted(state_polys.keys())
@@ -1756,15 +1775,16 @@ def prepare_national_gov_cache(
     st_prep_exact = [prep(g) for g in st_exact_geoms]
     st_tree = STRtree(st_geoms)
 
-    # Per-state Wilderness slices for ultra-fast local clipping
+    # Per-state Wilderness (+ strict park bike-ban for MTB) slices for ultra-fast local clipping
     st_wilderness: dict[str, tuple[list[Any], STRtree | None]] = {}
+    st_wilderness_mtb: dict[str, tuple[list[Any], STRtree | None]] = {}
     for st in st_codes:
         sg = state_polys[st]["buffered"]
-        if w_tree is not None:
-            w_hits = [w_geoms[int(i)] for i in w_tree.query(sg) if w_geoms[int(i)].intersects(sg)]
-            st_wilderness[st] = (w_hits, STRtree(w_hits) if w_hits else None)
-        else:
-            st_wilderness[st] = ([], None)
+        w_hits = [w_geoms[int(i)] for i in w_tree.query(sg) if w_geoms[int(i)].intersects(sg)] if w_tree is not None else []
+        b_hits = [ban_geoms[int(i)] for i in ban_tree.query(sg) if ban_geoms[int(i)].intersects(sg)] if ban_tree is not None else []
+        st_wilderness[st] = (w_hits, STRtree(w_hits) if w_hits else None)
+        mtb_hits = w_hits + b_hits
+        st_wilderness_mtb[st] = (mtb_hits, STRtree(mtb_hits) if mtb_hits else None)
 
     st_code_to_idx = {s: idx for idx, s in enumerate(st_codes)}
 
@@ -1897,7 +1917,7 @@ def prepare_national_gov_cache(
                 st_shp = _clip_line_to_state(shp, st)
                 if st_shp is None:
                     continue
-                wg, wt = st_wilderness[st]
+                wg, wt = st_wilderness_mtb[st]
                 nf = normalize_usfs_mtb_feature(
                     feat,
                     state_code=st,
@@ -2108,7 +2128,7 @@ def prepare_national_gov_cache(
                         continue
                     hint = clean_str((feat.get("properties") or {}).get("ADMIN_ST"))
                     for st in _matching_states_for_geom(shp, hint_state=hint):
-                        wg, wt = st_wilderness[st]
+                        wg, wt = st_wilderness_mtb[st]
                         nf = normalize_blm_mtb_feature(feat, state_code=st, wilderness_geoms=wg, wilderness_tree=wt)
                         if nf is not None:
                             mtb_handles[st].write(json.dumps(nf, separators=(",", ":")) + "\n")
@@ -2126,7 +2146,7 @@ def prepare_national_gov_cache(
                     except Exception:
                         continue
                     for st in _matching_states_for_geom(shp):
-                        wg, wt = st_wilderness[st]
+                        wg, wt = st_wilderness_mtb[st]
                         nf = normalize_nps_mtb_feature(feat, state_code=st, wilderness_geoms=wg, wilderness_tree=wt)
                         if nf is not None:
                             mtb_handles[st].write(json.dumps(nf, separators=(",", ":")) + "\n")

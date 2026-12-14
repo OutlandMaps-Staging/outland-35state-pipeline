@@ -393,6 +393,47 @@ def load_nwps_wilderness_geoms(nwps_parquet: Path) -> tuple[list[Any], STRtree |
     return geoms, (STRtree(geoms) if geoms else None)
 
 
+def load_strict_bike_ban_geoms(padus_parquet: Path) -> tuple[list[Any], STRtree | None]:
+    """Load Public-Domain PAD-US 4.1 polygons for strict park-wide bike-ban areas
+    (e.g., Maine Baxter State Park incl. northern SFMA, ND Theodore Roosevelt NP South/Elkhorn/North Units)
+    used strictly as negative legal exclusion masks in Gov & OSM trail builders."""
+    if not Path(padus_parquet).exists():
+        return [], None
+    import pyarrow.compute as pc
+    import pyarrow.parquet as pq
+
+    pf = pq.ParquetFile(padus_parquet)
+    names = set(pf.schema_arrow.names)
+    gcol = "SHAPE" if "SHAPE" in names else ("geometry" if "geometry" in names else "")
+    if not gcol or "Unit_Nm" not in names or "State_Nm" not in names:
+        return [], None
+    tbl = pq.read_table(padus_parquet, columns=["State_Nm", "Unit_Nm", gcol])
+    mask_me_baxter = pc.and_(
+        pc.equal(tbl["State_Nm"], "ME"),
+        pc.match_substring_regex(tbl["Unit_Nm"], r"(?i)\bbaxter\s+state\s+park\b"),
+    )
+    mask_nd_trnp = pc.and_(
+        pc.equal(tbl["State_Nm"], "ND"),
+        pc.match_substring_regex(tbl["Unit_Nm"], r"(?i)\btheodore\s+roosevelt\s+national\s+park\b"),
+    )
+    sub = tbl.filter(pc.or_(mask_me_baxter, mask_nd_trnp))
+    if sub.num_rows == 0:
+        return [], None
+    wkbs = [w for w in sub[gcol].to_pylist() if w]
+    if not wkbs:
+        return [], None
+    arr = shapely.from_wkb(wkbs, on_invalid="ignore")
+    geoms: list[Any] = []
+    for shp in arr:
+        if shp is None or shp.is_empty:
+            continue
+        if not shp.is_valid:
+            shp = shp.buffer(0)
+        if shp is not None and not shp.is_empty:
+            geoms.append(shp)
+    return geoms, (STRtree(geoms) if geoms else None)
+
+
 def clip_out_wilderness_line(
     geom: Any,
     wilderness_geoms: list[Any],
@@ -860,8 +901,15 @@ _SENTINEL_TEXT_TOKENS: frozenset[str] = frozenset({
 _HARD_NON_BIKE_TRAIL_RE = re.compile(
     r"(?:"
     r"\bappalachian(?:\s+(?:national\s+scenic|approach))?\s*(?:trail)?\b"
+    r"|\binternational\s+appalachian\b|\biat\s+trail\b"
     r"|\banst\b"
     r"|\ba\.t\.?\s*(?:[-–—]|trail|approach|spur)\b"
+    r"|\bmahoosuc\b"
+    r"|\balbany\s+mountain\b|\bgoose\s+eye\b|\bcarlo\s+col\b|\bmount\s+meader\b|\beast\s+royce\b|\bwhite\s+cairn\b|\bburnt\s+mill\s+brook\b"
+    r"|\bfoothills\s+trail\b|^\s*foothills\s*$"
+    r"|\bchattooga\s+river\b|\bwillis\s+knob\b"
+    r"|\bnarragansett\s+trail\b|\bhandicapped\s+access\s+trail\b|\bwheelchair\s+trail\b"
+    r"|\bcollie\s+ridge\b"
     r"|\bpacific\s+crest\b|\bpct\b"
     r"|\bsuperior\s+hiking\b"
     r"|\bborder\s+route\b|\bmain\s+brt\b|\bbrt\s*$"
@@ -869,15 +917,18 @@ _HARD_NON_BIKE_TRAIL_RE = re.compile(
     r"|\bbenton\s+mackaye\b"
     r"|\bice\s+age\s+(?:national\s+scenic\s+)?trail\b"
     r"|\bsnowmobile\b|\bsnow\s*machine\b|\bover[- ]?snow\b|\bwinter\s+atv\b"
+    r"|\b(?:snowmobile\s+)?its\s*\d+\b|\binterconnected\s+trail\s+system\b|\bnorthern\s+timber\s+cruisers\b|\bkatahdin\s+region\s+multi[- ]?use\b"
     r"|\bhunter\s+walking\b|\bhwt\b"
     r"|\bboardwalk\b|\bportage\b|\bcanoe\s+(?:portage|route|landing)\b"
     r"|\bxc\s+ski\b|\bcross[- ]?country\s+ski\b|\bski\s+(?:trail|loop|loops|run|track)\b"
-    r"|\bhorse\s+(?:trail|loop|path|bypass|alternative|alt|only|camp|spur|connector)\b"
+    r"|\bhorse\s+(?:trails?|loops?|paths?|bypass|alternative|alt|only|camp|spur|connector)\b"
     r"|\bhorse-shoe\s+trail\b"
     r"|\bequestrian\b|\bpack\s+and\s+saddle\b|\bbridle\s+(?:trail|path)\b"
     r"|^\s*horse\s*$"
-    r"|\bmotorized\b|\bmotocross\b"
-    r"|\b(?:atv|ohv|orv)\s+(?:trail|loop|route|bypass|connector|spur)\b"
+    r"|\bfoot\s+trails?\b|\bhiking\s+trails?\b|\bnature\s+trails?\b"
+    r"|\bmotorized\b|\bmotocross\b|\bchadwick\b|\bturkey\s+bay\b|\bwranglers\s+(?:campground|horse)\b|^yqmy"
+    r"|\b(?:atv|ohv|orv)\s+(?:trails?|loops?|routes?|bypass|connector|spur)\b"
+    r"|\(\s*(?:to\s+be\s+)?closed\s*\)"
     r")",
     re.IGNORECASE,
 )
@@ -901,6 +952,9 @@ _EXCLUDED_OHV_TRAIL_RE = re.compile(
     r"(?:"
     r"\bcemetery\b|\bgraveyard\b|\bgrave_yard\b|\bmemorial\s+garden\b"
     r"|\bsnowmobile\b|\bsnow\s*machine\b|\bover[- ]?snow\b|\bwinter\s+atv\b"
+    r"|\b(?:snowmobile\s+)?its\s*\d+\b|\binterconnected\s+trail\s+system\b|\bnorthern\s+timber\s+cruisers\b|\bkatahdin\s+region\s+multi[- ]?use\b"
+    r"|\badmin(?:istrative)?\s+road\b"
+    r"|\(\s*(?:to\s+be\s+)?closed\s*\)"
     r"|\bletchworth\b"
     r"|\brancherias\b"
     r"|\bboardwalk\b|\bportage\b"
@@ -908,8 +962,8 @@ _EXCLUDED_OHV_TRAIL_RE = re.compile(
     re.IGNORECASE,
 )
 
-# Administrative offices, visitor centers, wilderness canoe entry points & generic area hubs
-# that MUST NEVER be classified as OHV_STAGING.
+# Administrative offices, visitor centers, wilderness canoe entry points, equestrian/boat ramps,
+# family campgrounds & generic area hubs that MUST NEVER be classified as OHV_STAGING.
 _EXCLUDED_OHV_STAGING_RE = re.compile(
     r"(?:"
     r"\branger\s+district(?:\s+office)?\b"
@@ -920,6 +974,11 @@ _EXCLUDED_OHV_STAGING_RE = re.compile(
     r"|\binformation\s+center\b|\bfield\s+office\b|\badministrative\s+site\b|\bwork\s+center\b"
     r"|\bbwca\b|\bbwca[w]?\b|\bboundary\s+waters\b"
     r"|\bentry\s+point\b|\bcanoe\s+(?:entry|landing|launch|portage)\b"
+    r"|\bequestrian\b|\bhorse\s+(?:camp|staging|trailhead|corral)\b"
+    r"|\bforest\s+preserve\b"
+    r"|\bboat\s+(?:ramp|launch|landing)\b|\bfishing\s+access\b|\bwater\s+valley\s+landing\b|\blanding\s*$"
+    r"|\bsaylorville\b|\blake\s+view\s+recreation\s+area\b|\bacorn\s+valley\b|\bbob\s+shetler\b|\bcherry\s+glen\b|\bprairie\s+flower\s+recreation\s+area\b"
+    r"|\bnational\s+forest\s*$"
     r"|\bnational\s+conservation\s+area\s*$"
     r"|\bdistrict\s*$"
     r"|\branger\s+station\s*$"
@@ -994,16 +1053,16 @@ def is_excluded_mtb_trail(
         return False
     if is_junk_trail_name(nm):
         return True
-    if _HARD_NON_BIKE_TRAIL_RE.search(blob):
+    if _HARD_NON_BIKE_TRAIL_RE.search(nm) or _HARD_NON_BIKE_TRAIL_RE.search(blob):
         return True
     if _TRAILING_HORSE_USE_RE.search(nm) and not _GEOGRAPHIC_HORSE_EXCEPT_RE.search(nm) and not is_bike_managed:
         return True
     if re.search(r"\bcemetery\b|\bgraveyard\b|\bgrave_yard\b", nm, re.IGNORECASE) and not is_bike_managed:
         return True
+    if motorized:
+        return True
     if not is_bike_managed:
         if _FOOT_HIKING_ONLY_RE.search(nm):
-            return True
-        if motorized:
             return True
         # USFS NATIONAL_TRAIL_DESIGNATION == 3 -> National Scenic Trail (e.g. AT, PCT, Ice Age, NCT)
         if str(national_trail_designation or "").strip() == "3":
@@ -1028,6 +1087,8 @@ def is_excluded_ohv_trail(
     if st == "ny" and re.search(r"\bbig\s+bend\s+trail\b", nm, re.IGNORECASE):
         return True
     if st == "tx" and re.search(r"\brancherias\b", nm, re.IGNORECASE):
+        return True
+    if st == "nj" and re.search(r"\b(?:worthington|yellow\s+trail)\b", blob, re.IGNORECASE):
         return True
     return False
 
@@ -1075,6 +1136,8 @@ def sanitize_trail_text(raw: Any, max_len: int = 200) -> str:
     s = re.sub(r"\s+", " ", s).strip()
     if not s or s.lower() in _SENTINEL_TEXT_TOKENS:
         return ""
+    if s.count("(") == s.count(")") + 1 and not s.endswith("("):
+        s = s.rstrip() + ")"
     if max_len > 0 and len(s) > max_len:
         s = s[: max_len - 3].rstrip() + "..."
     return s

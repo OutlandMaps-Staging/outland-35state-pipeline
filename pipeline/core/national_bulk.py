@@ -282,6 +282,7 @@ def iter_vector_features_4326(
     *,
     scratch_dir: Path,
     layer: str | None = None,
+    prefer_geometry: str | None = None,
     bbox_4326: tuple[float, float, float, float] | None = None,
     columns: list[str] | None = None,
     max_features: int | None = None,
@@ -297,8 +298,13 @@ def iter_vector_features_4326(
     try:
         layers = pyogrio.list_layers(ds_path)
         if layer is None and len(layers) > 0:
-            spatial = [str(row[0]) for row in layers if row[1] not in (None, "None", "")]
-            layer = spatial[0] if spatial else str(layers[0][0])
+            spatial = [(str(row[0]), str(row[1] or "")) for row in layers if row[1] not in (None, "None", "")]
+            if prefer_geometry and spatial:
+                pref_low = prefer_geometry.lower()
+                matched = [nm for nm, gt in spatial if pref_low in gt.lower()]
+                layer = matched[0] if matched else spatial[0][0]
+            else:
+                layer = spatial[0][0] if spatial else str(layers[0][0])
 
         info = pyogrio.read_info(ds_path, layer=layer)
         src_crs = info.get("crs")
@@ -387,6 +393,7 @@ def read_vector_features_4326(
     *,
     scratch_dir: Path,
     layer: str | None = None,
+    prefer_geometry: str | None = None,
     bbox_4326: tuple[float, float, float, float] | None = None,
     columns: list[str] | None = None,
     max_features: int | None = None,
@@ -397,6 +404,7 @@ def read_vector_features_4326(
             src_path,
             scratch_dir=scratch_dir,
             layer=layer,
+            prefer_geometry=prefer_geometry,
             bbox_4326=bbox_4326,
             columns=columns,
             max_features=max_features,
