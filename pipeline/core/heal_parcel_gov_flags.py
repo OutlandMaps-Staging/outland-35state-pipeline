@@ -211,11 +211,31 @@ EXTRA_GOV_PATTERNS = re.compile(
 PLACEHOLDER_PID_RE = re.compile(r"^(?:0+\d{0,4}|none|null|na|n/a|unknown|[-_\s]*)$", re.IGNORECASE)
 
 GENERIC_UNIT_RE = re.compile(
-    r"^(?:state\s+of\s+\w+\s+land.*|.*\bpublic\s+land$|govt\.?\s+.*|state\s+trust\s+land.*|"
+    r"^(?:state\s+of\s+[a-z\s]+(?:\s+land.*)?|.*\bpublic\s+land$|govt\.?\s+.*|state\s+trust\s+land.*|"
     r"federal\s+land.*|blm\s+land.*|usfs\s+land.*|wyoming\s+state\s+trust.*|michigan\s+m?dnr\s+land.*|"
-    r"hawaii\s+local\s+public\s+land.*|state\s+department\s+of\s+land.*|unknown|none|)$",
+    r"[a-z\s]+\s+(?:local|state|public|federal|mddnr|dnr|dep|deep|dem|dnrec|dcnr|dfw|dwfp|dwc|fwp|gfp|gf|dwf|wrc|twra|tpwd|odfw|wdfw|cpw|udwr|wgfd|idfg|agfc|adfg|adcnr|cdfw|gadnr|idnr|kdwp|kdfwr|ldwf|mdc|mdifw|mdnr|mndnr|ngpc|nhfg|nysdec|odwc|pgc|ridem|scdnr|vtfw|wvdnr)\s+land.*|"
+    r"lp\d+|maryland\s+dnr|hawaii\s+local\s+public\s+land.*|state\s+department\s+of\s+land.*|unknown|none|)$",
     re.IGNORECASE,
 )
+
+GENERIC_GOV_DISPLAY_OWNERS: frozenset[str] = frozenset(
+    {v.strip().lower() for v in AGENCY_DISPLAY_NAMES.values()}
+    | {f"state of {v.strip().lower()}" for v in STATE_NAMES.values()}
+    | {"maryland mddnr land", "state land", "public land", "government"}
+)
+
+
+def is_generic_gov_owner(owner: str) -> bool:
+    """Return True iff an already-isGov=true ownerName is only a generic agency/state placeholder
+    (e.g., 'Maryland DNR', 'State of Maryland', 'Maryland MDDNR Land') that can be upgraded to a
+    specific authoritative park/WMA/forest unit name."""
+    s = re.sub(r"\s+", " ", (owner or "").strip())
+    if not s:
+        return True
+    low = s.lower()
+    if low in GENERIC_GOV_DISPLAY_OWNERS:
+        return True
+    return bool(GENERIC_UNIT_RE.match(s))
 
 SELF_DESCRIBING_UNIT_RE = re.compile(
     r"\b(national|forest|park|refuge|reserve|game|wildlife|wma|whma|blm|usfs|nps|usfws|"
@@ -603,7 +623,13 @@ def pick_clean_owner_name(
         return (tier, area)
 
     best_ag, best_un, _ = max(cands, key=_score)
-    if best_un and len(best_un) >= 3 and best_un.upper() != best_ag and not re.fullmatch(r"unknown|none", best_un, re.I):
+    if (
+        best_un
+        and len(best_un) >= 3
+        and best_un.upper() != best_ag
+        and not GENERIC_UNIT_RE.match(best_un)
+        and not re.fullmatch(r"unknown|none", best_un, re.I)
+    ):
         if best_ag == "MDNR" and re.fullmatch(r"michigan\s+m?dnr\s+land", best_un, re.I):
             return "Michigan DNR State Land"
         if SELF_DESCRIBING_UNIT_RE.search(best_un):
@@ -652,9 +678,13 @@ def _decode_pub_tile_geoms(pub_tb: bytes) -> tuple[list[tuple[str, str, Any, tup
 
 
 def _analyze_pub_group_chunk(args):
-    groups, state_code, ov_strict, ov_rep = args
+    if len(args) == 5:
+        groups, state_code, ov_strict, ov_rep, refresh_generic_gov = args
+    else:
+        groups, state_code, ov_strict, ov_rep = args
+        refresh_generic_gov = False
     clip4096 = box(0, 0, 4096, 4096)
-    key_stats = {}  # pkey -> [tot_area, pub_area, max_frag_area, rep_in, acres, crosses, ag_dict, existing_owner]
+    key_stats = {}  # pkey -> [tot_area, pub_area, max_frag_area, rep_in, acres, crosses, ag_dict, existing_owner, was_already_gov]
     counted_tiles = set()  # (pkey, x, y)
     unkeyed_hits = 0
     unkeyed_checked = 0
@@ -692,10 +722,12 @@ def _analyze_pub_group_chunk(args):
             for props, gtype, graw, ext in feats:
                 if gtype != 3 or not graw:
                     continue
-                if props.get("isGov") is True or str(props.get("isGov", "")).lower() == "true":
+                is_already = props.get("isGov") is True or str(props.get("isGov", "")).lower() == "true"
+                if is_already:
                     already_gov += 1
-                    continue
-                if not is_eligible_for_gov_heal(props, state_code=state_code):
+                    if not (refresh_generic_gov and is_generic_gov_owner(str(props.get("ownerName") or ""))):
+                        continue
+                elif not is_eligible_for_gov_heal(props, state_code=state_code):
                     skipped_named_private += 1
                     continue
 
@@ -763,8 +795,10 @@ def _analyze_pub_group_chunk(args):
                 counted_tiles.add((pkey, x, y))
                 st = key_stats.get(pkey)
                 if st is None:
-                    st = [0.0, 0.0, 0.0, False, props.get("acres"), False, {}, str(props.get("ownerName") or "")]
+                    st = [0.0, 0.0, 0.0, False, props.get("acres"), False, {}, str(props.get("ownerName") or ""), is_already]
                     key_stats[pkey] = st
+                elif is_already:
+                    st[8] = True
                 st[0] += area
                 st[1] += pub_hit_area
                 if area > st[2]:
@@ -826,6 +860,7 @@ def _rewrite_parcels_layer(
     flip_explicit_gov: bool = False,
     clean_az: bool = False,
     fix_dup_pids: bool = False,
+    refresh_generic_gov: bool = False,
 ) -> tuple[bytes, int, list[str]]:
     """Rewrite ONLY `isGov`, `ownerName` (and `countyName` under `clean_az`) on matched features.
     Returns `(new_layer_bytes, modified_feature_count, sample_new_owners)`."""
@@ -971,7 +1006,13 @@ def _rewrite_parcels_layer(
         new_owner: str | None = None
         already = props.get("isGov") is True or str(props.get("isGov", "")).lower() == "true"
 
-        if not already:
+        if already and refresh_generic_gov:
+            cur_own = str(props.get("ownerName") or "").strip()
+            if is_generic_gov_owner(cur_own):
+                pkey = parcel_unique_key(props)
+                if pkey and pkey in flip_map and flip_map[pkey] != cur_own:
+                    new_owner = flip_map[pkey]
+        elif not already:
             pkey = parcel_unique_key(props)
             if pkey and pkey in flip_map:
                 new_owner = flip_map[pkey]
@@ -1140,21 +1181,40 @@ def _rewrite_parcels_layer(
 
 
 def _rewrite_tile_chunk(args):
-    (
-        tile_items,
-        is_gzip,
-        state_code,
-        flip_map,
-        pub_raw_sub,
-        pub_max_z,
-        ov_strict,
-        ov_rep,
-        force_all_gov,
-        default_owner,
-        flip_explicit_gov,
-        clean_az,
-        fix_dup_pids,
-    ) = args
+    if len(args) == 14:
+        (
+            tile_items,
+            is_gzip,
+            state_code,
+            flip_map,
+            pub_raw_sub,
+            pub_max_z,
+            ov_strict,
+            ov_rep,
+            force_all_gov,
+            default_owner,
+            flip_explicit_gov,
+            clean_az,
+            fix_dup_pids,
+            refresh_generic_gov,
+        ) = args
+    else:
+        (
+            tile_items,
+            is_gzip,
+            state_code,
+            flip_map,
+            pub_raw_sub,
+            pub_max_z,
+            ov_strict,
+            ov_rep,
+            force_all_gov,
+            default_owner,
+            flip_explicit_gov,
+            clean_az,
+            fix_dup_pids,
+        ) = args
+        refresh_generic_gov = False
 
     pub_cache = {}
     results = []
@@ -1254,6 +1314,7 @@ def _rewrite_tile_chunk(args):
                             flip_explicit_gov=flip_explicit_gov,
                             clean_az=clean_az,
                             fix_dup_pids=fix_dup_pids,
+                            refresh_generic_gov=refresh_generic_gov,
                         )
                         if fl > 0:
                             out.extend(_pb_bytes(3, rew))
@@ -1492,6 +1553,7 @@ def heal_state(
     flip_explicit_gov: bool = False,
     clean_az: bool = False,
     fix_dup_pids: bool = False,
+    refresh_generic_gov: bool = False,
     analyze_only: bool = False,
     upload: bool = False,
     spot_checks: list[tuple[str, float, float, bool]] = (),
@@ -1560,7 +1622,7 @@ def heal_state(
 
     groups = [(pz, px, py, pub_raw[(pz, px, py)], kids) for (pz, px, py), kids in groups_map.items()]
     groups.sort(key=lambda g: -sum(len(k[3]) for k in g[4]))
-    g_chunks = [(groups[i::workers], st, ov_strict, ov_rep) for i in range(workers)]
+    g_chunks = [(groups[i::workers], st, ov_strict, ov_rep, refresh_generic_gov) for i in range(workers)]
     print(f"[{st.upper()}] Pass 1A: {len(groups)} pub groups over {len(max_z_tiles)} z{par_max_z} tiles...", flush=True)
 
     merged = {}
@@ -1589,6 +1651,8 @@ def heal_state(
                         cur[3] = sst[3]
                     if sst[5]:
                         cur[5] = True
+                    if len(sst) > 8 and sst[8]:
+                        cur[8] = True
                     for k, v in sst[6].items():
                         cur[6][k] = cur[6].get(k, 0.0) + v
 
@@ -1618,8 +1682,10 @@ def heal_state(
     flip_map: dict[str, str] = {}
     buckets = Counter()
     owner_dist = Counter()
+    refreshed_gov_count = 0
     for pkey, sst in merged.items():
-        tot, pub, _, rep_in, acres, _, agd, existing_owner = sst
+        tot, pub, _, rep_in, acres, _, agd, existing_owner = sst[:8]
+        was_already_gov = bool(sst[8]) if len(sst) > 8 else False
         ov = pub / tot if tot > 0 else 0.0
         if ov < 0.25: b = "0-25%"
         elif ov < 0.50: b = "25-50%"
@@ -1630,13 +1696,17 @@ def heal_state(
         buckets[b] += 1
         if ov >= ov_strict or (rep_in and ov >= ov_rep):
             new_own = pick_clean_owner_name(agd, st, existing_owner)
+            if was_already_gov:
+                if is_generic_gov_owner(new_own) or new_own == existing_owner.strip():
+                    continue
+                refreshed_gov_count += 1
             flip_map[pkey] = new_own
             owner_dist[new_own] += 1
 
     print(f"[{st.upper()}] Overlap buckets: {dict(buckets)}", flush=True)
     print(
-        f"[{st.upper()}] Keyed parcels to flip: {len(flip_map):,} "
-        f"(+ {total_unkeyed_hits:,} unkeyed z{par_max_z} hits; force_all_gov={force_all_gov})",
+        f"[{st.upper()}] Keyed parcels to flip/refresh: {len(flip_map):,} "
+        f"(refreshed_generic_gov={refreshed_gov_count:,}, + {total_unkeyed_hits:,} unkeyed z{par_max_z} hits; force_all_gov={force_all_gov})",
         flush=True,
     )
     print(f"[{st.upper()}] Top 15 new ownerNames: {owner_dist.most_common(15)}", flush=True)
@@ -1699,7 +1769,7 @@ def heal_state(
             rw_chunks.append((
                 ch, is_gzip, st, flip_map, needed_pub, pub_max_z,
                 ov_strict, ov_rep, force_all_gov, default_owner,
-                flip_explicit_gov, clean_az, fix_dup_pids,
+                flip_explicit_gov, clean_az, fix_dup_pids, refresh_generic_gov,
             ))
 
         batch_out: list[tuple[int, bytes]] = []
@@ -1866,6 +1936,7 @@ def main():
     ap.add_argument("--flip-explicit-gov", action="store_true", help="Flip strictly unambiguous federal/state government owners (e.g. US GOVERNMENT, STATE OF WISCONSIN) even on boundary slivers")
     ap.add_argument("--clean-az", action="store_true", help="Decode AZ numeric countyName (1..15) and rewrite raw APN private ownerName to 'Private Landowner'")
     ap.add_argument("--fix-dup-pids", action="store_true", help="Replace broken batch-counter duplicate parcelIds (e.g. SD-0, SD-7166) with deterministic bbox-hashed unique parcelIds")
+    ap.add_argument("--refresh-generic-gov", action="store_true", help="Upgrade already-isGov=true parcels carrying generic agency names (e.g. 'Maryland DNR') to specific overlapping public unit names (e.g. 'Patapsco Valley State Park')")
     ap.add_argument("--analyze-only", action="store_true")
     ap.add_argument("--upload", action="store_true")
     ap.add_argument("--cleanup", action="store_true", help="Delete work_dir after successful upload+verify")
@@ -1919,6 +1990,7 @@ def main():
         flip_explicit_gov=args.flip_explicit_gov,
         clean_az=args.clean_az,
         fix_dup_pids=args.fix_dup_pids,
+        refresh_generic_gov=args.refresh_generic_gov,
         analyze_only=args.analyze_only,
         upload=args.upload,
         spot_checks=spot_map.get(args.state, []),

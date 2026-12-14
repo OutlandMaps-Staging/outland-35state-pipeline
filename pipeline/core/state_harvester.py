@@ -74,6 +74,7 @@ from .schema import (
     normalize_wilderness_feature,
     parcel_relevant_column_names,
     parse_gnis_zip_for_states,
+    suppress_generic_overlaps_on_state_parks,
     write_geoparquet,
 )
 from .vector_tiler import compile_parcels_pmtiles, compile_public_hunt_pmtiles
@@ -1008,6 +1009,10 @@ async def _harvest_public_hunt(
                 nf = normalize_public_land_feature(ft, state_name=state_cfg["name"], agency_override=ag)
                 if nf:
                     layers_data["public_lands"].append(nf)
+
+    # W5L3-01 permanent guard: prevent unnamed/generic MDDNR/STATE or Wildland polygons from obscuring SPR State Parks
+    if layers_data["public_lands"]:
+        layers_data["public_lands"] = suppress_generic_overlaps_on_state_parks(layers_data["public_lands"])
 
     # 2. `mt_gmu`: State Big Game Hunt Units / WMUs / DMUs
     gmu_raw, gmu_urls = await _fetch_bulk_or_rest_features(

@@ -28,7 +28,9 @@ from typing import Any, Iterable
 import pyarrow as pa
 import pyarrow.parquet as pq
 from shapely import from_wkb, to_wkb
-from shapely.geometry import Point, mapping, shape
+from shapely.geometry import MultiPolygon, Point, mapping, shape
+from shapely.ops import unary_union
+from shapely.prepared import prep
 
 CURRENT_YEAR = datetime.datetime.now(datetime.timezone.utc).year
 
@@ -278,9 +280,16 @@ def normalize_agency(raw: str | None, fallback: str = "PUBLIC") -> str:
 
 
 def is_closed_or_private_public_land(props: dict[str, Any]) -> bool:
-    """Reject private/unknown land or explicitly closed conservation easements (PAD-US XA, SC Closed)."""
+    """Reject private/unknown land or explicitly closed conservation easements (PAD-US XA, SC Closed, MD CREP/CE)."""
     pub_access = clean_str(get_prop_ci(props, "Pub_Access", "PUB_ACCESS", "PUBLIC_ACCESS", "ACCESS"))
     if pub_access and pub_access.upper() in CLOSED_ACCESS_VALUES:
+        return True
+    # W5L3-01: Reject private-land DNR conservation easements (e.g., MD CREP / Forest Legacy / CEDNR)
+    dnr_type = clean_str(get_prop_ci(props, "DNRType", "DNR_TYPE", "LAND_TYPE"))
+    if dnr_type and "conservation easement" in dnr_type.lower():
+        return True
+    raw_desig = clean_str(get_prop_ci(props, "DESIG", "Des_Tp"))
+    if raw_desig and raw_desig.strip().upper() in ("CREP", "CEDNR"):
         return True
     can_hunt = clean_str(get_prop_ci(props, "CanHunt", "HUNTING_PERMITTED", "HUNTING"))
     if can_hunt and can_hunt.upper() in ("NO", "N", "CLOSED", "FALSE", "0"):
@@ -660,6 +669,155 @@ def normalize_parcel_properties(
     return ({k: v for k, v in out_props.items() if v is not None}, bb)
 
 
+_UPPER_KEEP_ACRONYMS: frozenset[str] = frozenset({
+    "WMA", "NRMA", "NEA", "FMA", "PFA", "HCF", "FT", "NWR", "NF", "NP", "NRA",
+    "BLM", "USFS", "USACE", "USFWS", "NPS", "DOD", "MD", "DNR", "MDDNR", "MET",
+    "C&O", "C&D", "USA", "SP", "SF", "SB", "FPA", "A.M.", "E.A.",
+})
+_TITLE_LOWER_WORDS: frozenset[str] = frozenset({"of", "the", "and", "at", "in", "on", "for", "to", "de"})
+_MC_FIXES: dict[str, str] = {
+    "MCKEE": "McKee",
+    "MCINTOSH": "McIntosh",
+    "MCCLELLANS": "McClellans",
+    "MCCOOLE": "McCoole",
+}
+_GENERIC_PUBLIC_UNIT_RE = re.compile(
+    r"^(?:"
+    r"|unknown|none|public\s+land|state\s+land|state\s+of\s+[a-z\s]+\s+land"
+    r"|[a-z\s]+\s+(?:mddnr|dnr|dep|deep|dem|dnrec|dcnr|state|public|federal|local)\s+land"
+    r"|maryland\s+dnr|\d{8,14}"
+    r")$",
+    re.IGNORECASE,
+)
+
+
+def is_generic_public_land_unit(unit_name: str | None) -> bool:
+    """Return True iff `unit_name` is blank, numeric account ID, or a generic placeholder name."""
+    s = re.sub(r"\s+", " ", (unit_name or "").strip())
+    return bool(_GENERIC_PUBLIC_UNIT_RE.match(s))
+
+
+def _smart_title_token(tok: str, is_first: bool) -> str:
+    up = tok.upper()
+    if up in _UPPER_KEEP_ACRONYMS:
+        return up
+    if up in _MC_FIXES:
+        return _MC_FIXES[up]
+    if "-" in tok:
+        parts = tok.split("-")
+        return "-".join(_smart_title_token(pt, is_first and idx == 0) for idx, pt in enumerate(parts))
+    low = tok.lower()
+    if not is_first and low in _TITLE_LOWER_WORDS:
+        return low
+    if "'" in low:
+        head, tail = low.split("'", 1)
+        return (head.capitalize() if head else "") + "'" + tail
+    return low.capitalize()
+
+
+def format_public_land_unit_name(
+    unit: str,
+    *,
+    agency_code: str,
+    desig: str = "",
+    from_wildland: bool = False,
+) -> str:
+    """Clean whitespace, humanize ALL-CAPS state GIS names, and expand trailing SP/SF/SB abbreviations."""
+    u = re.sub(r"\s+", " ", (unit or "").strip())
+    if not u:
+        return u
+    # Title-case ALL-CAPS strings (e.g. MD_ProtectedLands DNRName: 'PATAPSCO VALLEY SP' -> 'Patapsco Valley SP')
+    if any(ch.isalpha() for ch in u) and u == u.upper():
+        toks = u.split(" ")
+        u = " ".join(_smart_title_token(t, i == 0) for i, t in enumerate(toks))
+    # Expand state-level trailing abbreviations without altering county/local "Special Park" names
+    if agency_code in ("SPR", "MDDNR", "STATE", "MEBPL"):
+        u = re.sub(r"\bSp$", "State Park", u, flags=re.IGNORECASE)
+        u = re.sub(r"\bSf$", "State Forest", u, flags=re.IGNORECASE)
+        if desig == "SP-B" or agency_code == "SPR":
+            u = re.sub(r"\bSb$", "State Battlefield", u, flags=re.IGNORECASE)
+    # Restore crisp acronym casing on PAD-US mixed-case names (e.g. 'Mckee Beshers Wma' -> 'McKee-Beshers WMA')
+    for acr in ("WMA", "NRMA", "NEA", "FMA", "PFA", "HCF"):
+        u = re.sub(rf"\b{acr}\b", acr, u, flags=re.IGNORECASE)
+    u = re.sub(r"\bMckee\s+Beshers\b", "McKee-Beshers", u, flags=re.IGNORECASE)
+    if from_wildland and "wildland" not in u.lower():
+        u = f"{u} Wildland"
+    return u
+
+
+def _extract_polygonal(geom):
+    if geom is None or geom.is_empty:
+        return None
+    if geom.geom_type in ("Polygon", "MultiPolygon"):
+        return geom
+    if geom.geom_type == "GeometryCollection":
+        polys = [g for g in geom.geoms if g.geom_type in ("Polygon", "MultiPolygon") and not g.is_empty]
+        if not polys:
+            return None
+        flat = [p for sub in polys for p in (sub.geoms if sub.geom_type == "MultiPolygon" else [sub])]
+        return MultiPolygon(flat) if len(flat) > 1 else flat[0]
+    return None
+
+
+def suppress_generic_overlaps_on_state_parks(features: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """W5L3-01 permanent guard: unnamed/generic MDDNR/STATE or overlapping Wildland polygons
+    MUST NEVER obscure official State Park (`SPR`) polygons. Also orders `SPR` after generic
+    layers so State Parks render crisply on top."""
+    if not features:
+        return features
+    spr_geoms = []
+    for ft in features:
+        p = ft.get("properties") or {}
+        if str(p.get("agencyCode") or "").upper() != "SPR":
+            continue
+        raw_g = ft.get("geometry")
+        if not raw_g:
+            continue
+        try:
+            g = shape(raw_g)
+            if not g.is_valid:
+                g = g.buffer(0)
+            pg = _extract_polygonal(g)
+            if pg is not None and not pg.is_empty and pg.area > 0:
+                spr_geoms.append(pg)
+        except Exception:
+            continue
+    if not spr_geoms:
+        return features
+
+    spr_union = unary_union(spr_geoms)
+    spr_prep = prep(spr_union)
+
+    non_spr: list[dict[str, Any]] = []
+    spr_feats: list[dict[str, Any]] = []
+    for ft in features:
+        p = ft.get("properties") or {}
+        ag = str(p.get("agencyCode") or "").upper()
+        un = str(p.get("unitName") or "")
+        if ag == "SPR":
+            spr_feats.append(ft)
+            continue
+        if ag in ("MDDNR", "STATE", "PUBLIC") and (
+            is_generic_public_land_unit(un) or "wildland" in un.lower()
+        ):
+            raw_g = ft.get("geometry")
+            if raw_g:
+                try:
+                    g = shape(raw_g)
+                    if not g.is_valid:
+                        g = g.buffer(0)
+                    pg = _extract_polygonal(g)
+                    if pg is not None and pg.area > 0 and spr_prep.intersects(pg):
+                        diff = _extract_polygonal(pg.difference(spr_union))
+                        if diff is None or diff.is_empty or diff.area < max(pg.area * 0.05, 1e-10):
+                            continue
+                        ft = {**ft, "geometry": mapping(diff)}
+                except Exception:
+                    pass
+        non_spr.append(ft)
+    return non_spr + spr_feats
+
+
 def normalize_public_land_feature(
     feat: dict[str, Any],
     *,
@@ -690,21 +848,27 @@ def normalize_public_land_feature(
     else:
         code = normalize_agency(agency_override, agency_override)
 
-    unit = (
-        clean_str(
-            get_prop_ci(
-                p,
-                "Unit_Nm", "Loc_Nm", "ADMIN_UNIT_NAME", "NAME", "PROP_NAME", "PROPERTY_NAME",
-                "UNIT_NAME", "AREA_NAME", "FOREST_NAME", "SITE_NAME", "WMA_NAME", "ORGNAME", "Des_Tp",
-            )
+    primary_unit = clean_str(
+        get_prop_ci(
+            p,
+            "Unit_Nm", "Loc_Nm", "DNRName", "ADMIN_UNIT_NAME", "NAME", "PROP_NAME", "PROPERTY_NAME",
+            "UNIT_NAME", "AREA_NAME", "FOREST_NAME", "SITE_NAME", "WMA_NAME",
         )
+    )
+    wildland_unit = clean_str(get_prop_ci(p, "WNAME")) if primary_unit is None else None
+    from_wildland = wildland_unit is not None
+    unit = (
+        primary_unit
+        or wildland_unit
+        or clean_str(get_prop_ci(p, "ORGNAME", "Des_Tp"))
         or f"{state_name} {code} Land"
     )
+    unit = re.sub(r"\s+", " ", unit).strip()
     # W4L3-04: Strip ArcGIS XML blobs & pure 9-12 digit parcel account IDs leaking into unitName
     if "<arcgis" in unit.lower() or "arrayofpropertyset" in unit.lower() or re.fullmatch(r"\d{8,14}", unit.strip()):
-        alt_u = clean_str(get_prop_ci(p, "Loc_Nm", "NAME", "SITE_NAME", "PROP_NAME"))
+        alt_u = clean_str(get_prop_ci(p, "Loc_Nm", "DNRName", "NAME", "SITE_NAME", "PROP_NAME"))
         if alt_u and "<arcgis" not in alt_u.lower() and not re.fullmatch(r"\d{8,14}", alt_u.strip()):
-            unit = alt_u
+            unit = re.sub(r"\s+", " ", alt_u).strip()
         else:
             unit = f"{state_name} {code} Land"
     # Fix upstream PAD-US typo "Oaha" -> "Oahe"
@@ -714,12 +878,32 @@ def normalize_public_land_feature(
         r"\bnational\s+forest\b", unit, re.IGNORECASE
     ):
         code = "USFS"
-    # W4L3-04: Baxter State Park & MD/state parks classified as wildlife/trust -> SPR
-    des_tp = (clean_str(get_prop_ci(p, "Des_Tp", "DESIG", "DESIGNATION")) or "").upper()
+    # W4L3-04 / W5L3-01: Baxter State Park & MD/state parks classified as wildlife/trust -> SPR
+    # Genuine MD WMAs & State Forests MUST remain MDDNR wildlife/forest land!
+    des_tp = (clean_str(get_prop_ci(p, "Des_Tp", "DESIG", "DESIGNATION")) or "").strip().upper()
+    managed_by = (clean_str(get_prop_ci(p, "ManagedBy", "MANAGED_BY")) or "").strip().lower()
+    is_wma_or_sf = des_tp in ("WMA", "SF", "SFD", "CFL", "SFN") or bool(
+        re.search(r"\b(?:wildlife\s+management\s+area|wma|state\s+forest|chesapeake\s+forest|sf)\b", unit, re.IGNORECASE)
+    )
     if re.search(r"\bbaxter\s+state\s+park\b", unit, re.IGNORECASE):
         code = "SPR"
-    elif code in ("MDDNR", "MEBPL", "STATE") and (des_tp == "SP" or re.search(r"\bstate\s+park\b", unit, re.IGNORECASE)):
+    elif code in ("MDDNR", "MEBPL", "STATE") and not is_wma_or_sf and (
+        des_tp in ("SP", "SP-B", "NEA", "NRMA", "RT", "HCF")
+        or "maryland park service" in managed_by
+        or re.search(
+            r"\b(?:state\s+park|state\s+battlefield|natural\s+environment\s+area|natural\s+resource\s+management\s+area)\b",
+            unit,
+            re.IGNORECASE,
+        )
+        or re.search(r"\b(?:sp|nrma|nea)$", unit, re.IGNORECASE)
+    ):
         code = "SPR"
+    elif (
+        state_name.strip().lower() == "maryland"
+        and code == "STATE"
+        and re.search(r"\b(?:wildlife\s+management\s+area|wma)\b", unit, re.IGNORECASE)
+    ):
+        code = "MDDNR"
     # W4L1-01 / W4L2-01: USACE civil-works reservoirs misclassified as DOD -> USACE
     if code == "DOD" and re.search(
         r"\b(?:recreation\s+area|public\s+use\s+area|reservoir|lake|dam|lock\s+and\s+dam|rv\s+recreation)\b",
@@ -731,6 +915,7 @@ def normalize_public_land_feature(
         re.IGNORECASE,
     ):
         code = "USACE"
+    unit = format_public_land_unit_name(unit, agency_code=code, desig=des_tp, from_wildland=from_wildland)
     return {
         "type": "Feature",
         "geometry": geom,

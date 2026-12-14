@@ -672,6 +672,111 @@ class TestEngCoreLiveSmoke(unittest.TestCase):
         self.assertTrue(is_unambiguous_gov_owner("USA/DEPT OF INT(US F & W SERV)"))
         self.assertTrue(is_unambiguous_gov_owner("STATE OF SOUTH DAKOTA"))
 
+    def test_w5l3_01_md_state_parks_vs_wma_and_anti_obscure_guard(self):
+        """W5L3-01 regression: MD DNR State Parks (DNRName/DESIG/Maryland Park Service) MUST normalize to
+        SPR with proper names, private CREP/CE easements MUST be dropped, genuine WMAs/State Forests MUST
+        stay green MDDNR, and generic MDDNR polygons MUST NEVER obscure official SPR State Parks."""
+        from pipeline.core.heal_parcel_gov_flags import is_generic_gov_owner, pick_clean_owner_name
+
+        patapsco_poly = {"type": "Polygon", "coordinates": [[[-76.76, 39.21], [-76.74, 39.21], [-76.74, 39.23], [-76.76, 39.23], [-76.76, 39.21]]]}
+        wma_poly = {"type": "Polygon", "coordinates": [[[-77.41, 39.07], [-77.38, 39.07], [-77.38, 39.09], [-77.41, 39.09], [-77.41, 39.07]]]}
+
+        # 1. MD_ProtectedLands FeatureServer/0 State Parks -> SPR + clean humanized full name
+        pvsp = schema.normalize_public_land_feature(
+            {
+                "type": "Feature",
+                "geometry": patapsco_poly,
+                "properties": {
+                    "DNRType": "DNR Owned Property",
+                    "DNRName": "PATAPSCO VALLEY SP",
+                    "ManagedBy": "Maryland Park Service",
+                    "DESIG": "SP",
+                    "LandIntere": "OWN",
+                },
+            },
+            state_name="Maryland",
+            agency_override="MDDNR",
+        )
+        self.assertIsNotNone(pvsp)
+        self.assertEqual(pvsp["properties"]["agencyCode"], "SPR")
+        self.assertEqual(pvsp["properties"]["unitName"], "Patapsco Valley State Park")
+
+        # Leading-space DESIG=' SP' (Bohemia River SP) & SP-B (South Mountain SB) & NEA (Sang Run SP)
+        bohemia = schema.normalize_public_land_feature(
+            {"type": "Feature", "geometry": patapsco_poly, "properties": {"DNRType": "DNR Owned Property", "DNRName": "BOHEMIA RIVER SP", "ManagedBy": "Maryland Park Service", "DESIG": " SP"}},
+            state_name="Maryland", agency_override="MDDNR",
+        )
+        self.assertEqual(bohemia["properties"]["agencyCode"], "SPR")
+        self.assertEqual(bohemia["properties"]["unitName"], "Bohemia River State Park")
+
+        sb = schema.normalize_public_land_feature(
+            {"type": "Feature", "geometry": patapsco_poly, "properties": {"DNRType": "DNR Owned Property", "DNRName": "SOUTH MOUNTAIN SB", "ManagedBy": "Maryland Park Service", "DESIG": "SP-B"}},
+            state_name="Maryland", agency_override="MDDNR",
+        )
+        self.assertEqual(sb["properties"]["agencyCode"], "SPR")
+        self.assertEqual(sb["properties"]["unitName"], "South Mountain State Battlefield")
+
+        # 2. Genuine MD WMAs & State Forests MUST stay green MDDNR with real names!
+        mckee = schema.normalize_public_land_feature(
+            {"type": "Feature", "geometry": wma_poly, "properties": {"DNRType": "DNR Owned Property", "DNRName": "MCKEE BESHERS WMA", "ManagedBy": "Wildlife and Heritage Service", "DESIG": "WMA"}},
+            state_name="Maryland", agency_override="MDDNR",
+        )
+        self.assertEqual(mckee["properties"]["agencyCode"], "MDDNR")
+        self.assertEqual(mckee["properties"]["unitName"], "McKee-Beshers WMA")
+
+        millington = schema.normalize_public_land_feature(
+            {"type": "Feature", "geometry": wma_poly, "properties": {"DNRType": "DNR Owned Property", "DNRName": "MILLINGTON WMA", "ManagedBy": "Wildlife and Heritage Service", "DESIG": "WMA"}},
+            state_name="Maryland", agency_override="MDDNR",
+        )
+        self.assertEqual(millington["properties"]["agencyCode"], "MDDNR")
+        self.assertEqual(millington["properties"]["unitName"], "Millington WMA")
+
+        dans = schema.normalize_public_land_feature(
+            {"type": "Feature", "geometry": wma_poly, "properties": {"DNRType": "DNR Owned Property", "DNRName": "DANS MOUNTAIN WMA", "ManagedBy": "Wildlife and Heritage Service", "DESIG": "WMA"}},
+            state_name="Maryland", agency_override="MDDNR",
+        )
+        self.assertEqual(dans["properties"]["agencyCode"], "MDDNR")
+        self.assertEqual(dans["properties"]["unitName"], "Dans Mountain WMA")
+
+        # Upstream quirk: 'SAVAGE RIVER SF\t' mis-tagged DESIG='SP' MUST remain MDDNR State Forest!
+        savage_quirk = schema.normalize_public_land_feature(
+            {"type": "Feature", "geometry": wma_poly, "properties": {"DNRType": "DNR Owned Property", "DNRName": "SAVAGE RIVER SF\t", "ManagedBy": "Maryland Park Service", "DESIG": "SP"}},
+            state_name="Maryland", agency_override="MDDNR",
+        )
+        self.assertEqual(savage_quirk["properties"]["agencyCode"], "MDDNR")
+        self.assertEqual(savage_quirk["properties"]["unitName"], "Savage River State Forest")
+
+        # 3. Private MD DNR Conservation Easements (CREP / Forest Legacy / CEDNR) MUST be rejected!
+        for bad_ce in (
+            {"DNRType": "DNR Conservation Easement - CREP", "DNRName": "CREP - Central", "DESIG": "CREP", "LandIntere": "CE"},
+            {"DNRType": "DNR Conservation Easement - Forest Legacy", "DNRName": "BSA Oest Forest Legacy Easement", "DESIG": "CEDNR", "LandIntere": "CE"},
+            {"DNRType": "DNR Conservation Easement - Other", "DNRName": "MISCELLANEOUS PROPERTIES - Central Region", "DESIG": "UNDESIGNATED", "LandIntere": "CE"},
+        ):
+            self.assertIsNone(
+                schema.normalize_public_land_feature({"type": "Feature", "geometry": patapsco_poly, "properties": bad_ce}, state_name="Maryland", agency_override="MDDNR"),
+                f"Private conservation easement leaked into public_lands: {bad_ce}",
+            )
+
+        # 4. Spatial anti-obscure guard: generic MDDNR overlapping Patapsco SPR is dropped; genuine WMA kept; SPR sorted last!
+        generic_overlap = {"type": "Feature", "geometry": patapsco_poly, "properties": {"agencyCode": "MDDNR", "unitName": "Maryland MDDNR Land"}}
+        wildland_overlap = {"type": "Feature", "geometry": patapsco_poly, "properties": {"agencyCode": "MDDNR", "unitName": "Patapsco Wildland"}}
+        cleaned = schema.suppress_generic_overlaps_on_state_parks([pvsp, generic_overlap, wildland_overlap, mckee])
+        self.assertEqual(len(cleaned), 2)
+        self.assertEqual(cleaned[0]["properties"], {"agencyCode": "MDDNR", "unitName": "McKee-Beshers WMA"})
+        self.assertEqual(cleaned[1]["properties"], {"agencyCode": "SPR", "unitName": "Patapsco Valley State Park"})
+
+        # 5. Parcel gov healer prefers named SPR over generic MDDNR and recognizes generic gov owners
+        best = pick_clean_owner_name(
+            {("MDDNR", "Maryland MDDNR Land"): 100.0, ("SPR", "Patapsco Valley State Park"): 80.0},
+            "md",
+            existing_owner="Maryland DNR",
+        )
+        self.assertEqual(best, "Patapsco Valley State Park")
+        self.assertTrue(is_generic_gov_owner("Maryland DNR"))
+        self.assertTrue(is_generic_gov_owner("Maryland MDDNR Land"))
+        self.assertFalse(is_generic_gov_owner("Patapsco Valley State Park"))
+        self.assertFalse(is_generic_gov_owner("McKee-Beshers WMA"))
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)
